@@ -3,7 +3,7 @@
 - 当前阶段：Task1 项目基线与环境
 - 当前子任务：Task1.2
 - 状态：已完成待审批
-- 最近更新：2026-12-23 18:50
+- 最近更新：2026-12-23 19:47
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16
 - 已完成子任务：
@@ -19,11 +19,12 @@
   - Task1.2：`java -jar backend/oa-boot/target/oa-boot-0.1.0-SNAPSHOT.jar`（JDK 25）→ Spring Boot v4.2.1 启动成功，Tomcat 11.0.30，端口 8080，`Started OaApplication in 1.574 seconds`
   - Task1.2：`GET http://localhost:8080/api/v1/health` → HTTP 200，`{"status":"UP","service":"oa","timestamp":"2026-12-23T10:49:26.777999200Z"}`
   - Task1.2：验证后已停止进程，8080 端口已释放；构建产物 `target/` 已被 `.gitignore` 排除
-  - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker 未安装
+  - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
   - Flowable 8.0.0（2026-02 发布）与 Spring Boot 4.2.1 的兼容性需在 Task4.1 实测；若冲突，经用户批准后按规则回退 Spring Boot 4.1.4
-  - Docker 未安装且 WSL 无 Linux 发行版：按用户指示到 Task1.3 时再决定方案（Task1.4 的 Compose 验证前必须落定）
+  - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
+  - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
 - 下一步等待：用户批准继续 Task1.3
 
@@ -125,9 +126,26 @@ HTTP 200
 - 之前为旧基线临时安装的便携 Temurin 17（`D:\Tools\Java\jdk-17.0.21.1+2`）已按用户要求删除；`D:\Tools\Java` 现仅保留 `jdk-25.0.5.1+2`。
 - 全局环境未改动：`JAVA_HOME` 仍为 `D:\Tools\Java\jdk-25.0.5.1+2`，PATH 的 `java` 仍为 JDK 21.0.5。
 
-### 2026-12-23 Docker 方案
+### 2026-12-23 Docker Desktop 安装记录（用户直接指令，已完成）
 
-- 按用户指示：暂不处理，**到 Task1.3 时再决定**（Task1.4 的 Docker Compose 验证前必须落定安装 Docker Desktop 还是用本机 MySQL80 + 手动安装 Redis/MinIO）。
+- 用户指令：“D:\Tools 选取最佳版本的 Docker 安装在这个目录下”。
+- 选择版本：**Docker Desktop 4.103.0（build 249122，2026-12-15 最新稳定版）**，内置 Docker Engine 29.10.2、Docker Compose v5.8.1。
+- 安装方式：per-user 模式（无需管理员），安装参数：`install --user --quiet --accept-license --backend=wsl-2 --installation-dir=D:\Tools\Docker --wsl-default-data-root=D:\Tools\DockerData`。
+  - 安装目录：`D:\Tools\Docker`（`Docker Desktop.exe`、`resources\bin\docker.exe`、`docker-compose.exe` 等）。
+  - 数据目录：`D:\Tools\DockerData`（WSL 主发行版 `main\ext4.vhdx` + 数据盘 `disk\docker_data.vhdx`）。Docker 安装器禁止数据目录位于安装目录内部，故单独放在 `D:\Tools\DockerData`。
+  - 用户 PATH 已含 `D:\Tools\Docker\resources\bin`；桌面与开始菜单快捷方式已创建；安装包临时文件已清理。
+  - WSL2 发行版：`docker-desktop`（V2，Stopped 时自动由 Docker Desktop 启动）；原临时 `oa-dataseed` 已注销删除。
+- **本机兼容性问题与规避（重要）**：4.103.0 在本机全新安装后首次启动，自动创建 `docker_data.vhdx` 时失败并弹错：
+  `starting engine: engine linux/wsl failed to start: starting WSL engine: creating distribution storage: creating vhdx: preparing VHDX: creating virtual disk: failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`
+  - 排查：VHDMP 事件日志显示传给 `CreateVirtualDisk` 的路径为 `?\D:\Tools\DockerData\disk\docker_data.vhdx`（异常）→ 状态 `0xC0000033`；且本机直接调用 `CreateVirtualDisk` 也不行，而 WSL 自己创建 VHDX 正常。
+  - 规避：Docker 发现数据盘文件已存在会跳过创建。用临时 WSL 发行版（导入 Alpine minirootfs 3.25.1 到临时目录 → 清空根目录文件系统 → 生成 1TB ext4 VHDX）复制为 `D:\Tools\DockerData\disk\docker_data.vhdx`，随后注销临时发行版；启动 Docker Desktop 后引擎正常启动（约 36s）。
+  - 注：不能直接复制 `main\ext4.vhdx` 当数据盘——VHDX 标识符相同会导致 `wsl-bootstrap` 报 `more than one sd* disk ... wwid ending by ...`；必须用新生成的 ext4 VHDX。
+- 验证结果（2026-12-23 19:46–19:47）：
+  - `docker version`：Client 29.10.2 / Server 29.10.2
+  - `docker info`：OS=Docker Desktop，Driver=overlayfs，CPUs=16，Memory≈7.38 GiB（7923118080 B），DockerRootDir=/var/lib/docker；数据盘挂载 `/mnt/docker-desktop-disk`，容量 1006.9G，可用 954.2G
+  - `docker compose version`：Docker Compose version v5.8.1
+  - `docker run --rm hello-world`：成功拉取并运行，输出 `Hello from Docker!`，EXIT_CODE=0（7.7s）
+  - 备注：调用 `docker` 前若当前 shell 未刷新 PATH 需使用绝对路径 `D:\Tools\Docker\resources\bin\docker.exe` 或把 `D:\Tools\Docker\resources\bin` 放到 PATH 前面（否则 `docker-credential-desktop` 找不到）；新开终端会自动生效。
 
 ---
 
@@ -143,7 +161,7 @@ HTTP 200
 | Node | 24 LTS | 系统默认 v24.15.0（nvm 管理，`C:\Program Files\nodejs` / `C:\nvm4w\nodejs`，nvm 位于 `D:\nvm`）；AI 会话内 PATH 首位另有运行环境自带 v22.23.2 | 可用 |
 | npm | 随 Node | 11.12.1（系统 Node v24.15.0） | 可用 |
 | pnpm | 9+ | 9.15.9（Task1.1 安装，`C:\Users\XieYufeng\AppData\Roaming\npm\pnpm.cmd`） | 可用 |
-| Docker | Docker Desktop / Engine + Compose | `docker` 命令不存在，无 Docker 目录与服务；WSL CLI 存在但未安装任何 Linux 发行版 | ⚠ 缺失，暂缓至 Task1.3 再决定 |
+| Docker | Docker Desktop / Engine + Compose | 审计时缺失；2026-12-23 晚已按用户直接指令安装 Docker Desktop 4.103.0 到 `D:\Tools\Docker`（数据目录 `D:\Tools\DockerData`），Engine 29.10.2 + Compose v5.8.1 实测可用 | 可用（见 Docker Desktop 安装记录） |
 | Git | - | git 2.50.1.windows.1（`F:\Git_\Git`），credential.helper=manager | 可用 |
 | MySQL | 8.0 | 本机服务 `MySQL80` 运行中，8.0.36，监听 3306；客户端 `F:\MySQL\MySQL Server 8.0\bin\mysql.exe` | 可用（凭据待提供） |
 | Redis | 7 | 本机未安装，无 6379 监听 | 计划由 Docker 提供（Task1.4） |
@@ -158,10 +176,11 @@ HTTP 200
 | pnpm | `C:\Program Files\nodejs\npm.cmd install -g pnpm@9`（系统 Node v24.15.0 / npm 11.12.1） | 9.15.9 | 否 |
 | Temurin JDK 17（临时） | Adoptium API 下载 zip 解压到 `D:\Tools\Java` | 17.0.21.1+2 | 否，**已按用户要求删除** |
 | Maven Wrapper | `backend` 下 `mvn -B -N wrapper:wrapper "-Dmaven=3.9.16" "-Dtype=only-script"`（首次 `mvnw.cmd -v` 自动下载 Maven 3.9.16 至 `C:\Users\XieYufeng\.m2\wrapper\dists`） | Wrapper 3.3.4 / Maven 3.9.16 | 否 |
+| Docker Desktop | 官方安装包 `install --user --quiet --accept-license --backend=wsl-2 --installation-dir=D:\Tools\Docker --wsl-default-data-root=D:\Tools\DockerData`；首次启动前用临时 WSL 发行版预置 `D:\Tools\DockerData\disk\docker_data.vhdx`（1TB ext4） | 4.103.0（Engine 29.10.2 / Compose v5.8.1） | 否 |
 
 暂缓项：
 
-- **Docker Desktop**：按用户指示到 Task1.3 时再决定（安装与启用 WSL2 集成需要管理员权限，可能要求重启电脑；备选方案为使用本机 MySQL80 + 手动安装 Redis/MinIO）。
+- 无。Docker Desktop 已安装并验证可用（`AutoStart=false`，Task1.4 前手动启动即可）。
 
 ## 当前目录结构（相对 `D:\Project\Java\OA`）
 
@@ -197,4 +216,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架（等待用户回复“批准继续 Task1.3”后才可执行；届时同时决定 Docker 方案）
+- 下一子任务：Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架（等待用户回复“批准继续 Task1.3”后才可执行）；Docker Desktop 已按用户直接指令在 `D:\Tools` 安装并验证，无需再在 Task1.3 决定 Docker 方案
