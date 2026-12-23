@@ -1,0 +1,185 @@
+# 数据库设计（ER）
+
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）。
+> 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，表结构以迁移脚本为准，禁止手工改库不入脚本。
+
+## 1. RBAC 实体关系
+
+```mermaid
+erDiagram
+    sys_dept ||--o{ sys_dept : "parent_id (0=根)"
+    sys_dept ||--o{ sys_user : "dept_id (RESTRICT)"
+    sys_dept }o--o| sys_user : "leader_user_id (逻辑引用)"
+    sys_user ||--o{ sys_user_role : "user_id (CASCADE)"
+    sys_role ||--o{ sys_user_role : "role_id (CASCADE)"
+    sys_role ||--o{ sys_role_menu : "role_id (CASCADE)"
+    sys_menu ||--o{ sys_role_menu : "menu_id (CASCADE)"
+    sys_menu ||--o{ sys_menu : "parent_id (0=根)"
+```
+
+关系说明：
+
+- **部门树**：`sys_dept.parent_id = 0` 表示根部门；`ancestors` 保存从根到父节点的 ID 路径（不含自身，逗号分隔）。
+  - 根部门示例：`parent_id = 0`、`ancestors = '0'`
+  - 二级部门（父 ID 为 1）：`parent_id = 1`、`ancestors = '0,1'`
+  - 三级部门（父 ID 为 3）：`parent_id = 3`、`ancestors = '0,1,3'`
+  - 查询某部门 `D` 的全部下级：`ancestors = CONCAT((SELECT ancestors FROM sys_dept WHERE id = D), ',', D) OR ancestors LIKE CONCAT((SELECT ancestors FROM sys_dept WHERE id = D), ',', D, ',%')`；更推荐先读取 `D` 的 `ancestors`，拼出 `D` 的完整路径后按前缀匹配走 `idx_sys_dept_ancestors` 索引。
+- **用户与部门**：`sys_user.dept_id` 必填，物理删除部门时若仍有用户则被 `fk_sys_user_dept` 的 `ON DELETE RESTRICT` 拦截；日常删除走 `deleted = 1` 逻辑删除。
+- **部门负责人**：`sys_dept.leader_user_id` 逻辑引用 `sys_user.id`，不建外键以避免部门与用户互相引用的循环依赖；供流程审批中定位“部门主管”使用。
+- **用户与角色**：多对多，通过 `sys_user_role` 关联；关联表复合主键防重复授权，物理删除用户或角色时级联删除关联。
+- **角色与菜单**：多对多，通过 `sys_role_menu` 关联；物理删除角色或菜单时级联删除关联。
+- **菜单树**：`sys_menu.parent_id = 0` 表示根菜单，同样不建自引用外键，由服务层保证父子关系合法。
+
+## 2. 枚举与公共字段约定
+
+| 字段 | 取值 | 语义 |
+| --- | --- | --- |
+| `status` | `1` / `0` | 1 启用，0 停用；登录、鉴权、菜单加载均只使用启用记录 |
+| `deleted` | `0` / `1` | 0 正常，1 已逻辑删除；业务查询默认过滤 `deleted = 0` |
+| `sys_role.data_scope` | `1` / `2` / `3` / `4` | 1 本人，2 本部门，3 本部门及下级，4 全公司 |
+| `sys_role.sort_order` / `sys_dept.sort_order` / `sys_menu.sort_order` | INT | 同级升序排序，值越小越靠前 |
+| `sys_menu.menu_type` | `M` / `C` / `F` | M 目录，C 菜单（页面），F 按钮/操作权限 |
+| `sys_menu.visible` | `1` / `0` | 1 在导航显示，0 隐藏（但仍可被路由/权限引用） |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | 操作人用户 ID，逻辑引用 `sys_user.id`，不建外键以保留历史审计 |
+| `created_at` / `updated_at` | DATETIME | 数据库自动维护；`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP` |
+
+其他约定：
+
+- 所有表统一 `InnoDB`、`utf8mb4`、`utf8mb4_0900_ai_ci`，与 `sys_config` 一致。
+- 唯一键（`username`、`dept_code`、`role_code`、`role_name`、非空 `permission`）不区分大小写，逻辑删除后编码/账号不复用，避免历史日志歧义。
+- 校验约束下沉到数据库：状态/删除/可见性只能为 0 或 1，`data_scope` 只能为 1~4，`menu_type` 只能为 `M/C/F`；MySQL 8.4 会实际执行 `CHECK` 约束。
+- Flyway `V2__init_rbac.sql` 只建表与约束，不写入演示数据；部门、用户、角色、菜单及授权数据由 Task10.2 初始化脚本统一写入。
+
+## 3. 表结构明细
+
+### 3.1 `sys_dept` 部门表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | 否 | AUTO_INCREMENT | 主键 |
+| `parent_id` | BIGINT UNSIGNED | 否 | `0` | 父部门 ID，0 为根 |
+| `ancestors` | VARCHAR(500) | 否 | `'0'` | 祖先路径（不含自身），物化路径用于子树/数据权限查询 |
+| `dept_name` | VARCHAR(100) | 否 | - | 部门名称 |
+| `dept_code` | VARCHAR(64) | 否 | - | 部门编码，唯一键 `uk_sys_dept_code` |
+| `leader_user_id` | BIGINT UNSIGNED | 是 | NULL | 部门负责人用户 ID（逻辑引用） |
+| `sort_order` | INT | 否 | `0` | 同级排序 |
+| `phone` | VARCHAR(32) | 是 | NULL | 联系电话 |
+| `email` | VARCHAR(128) | 是 | NULL | 邮箱 |
+| `status` | TINYINT UNSIGNED | 否 | `1` | 1 启用 / 0 停用 |
+| `deleted` | TINYINT UNSIGNED | 否 | `0` | 逻辑删除 |
+| `remark` | VARCHAR(500) | 是 | NULL | 备注 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | 是 | NULL | 创建人 / 更新人 |
+| `created_at` / `updated_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 创建 / 更新时间 |
+
+索引：`PRIMARY KEY (id)`、`UNIQUE uk_sys_dept_code (dept_code)`、`idx_sys_dept_parent_id`、`idx_sys_dept_ancestors (ancestors(191))`、`idx_sys_dept_leader_user_id`。  
+约束：`chk_sys_dept_status`、`chk_sys_dept_deleted`。
+
+### 3.2 `sys_user` 用户表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | 否 | AUTO_INCREMENT | 主键 |
+| `username` | VARCHAR(64) | 否 | - | 登录账号，唯一键 `uk_sys_user_username` |
+| `password` | VARCHAR(255) | 否 | - | 密码哈希（BCrypt/Argon2），禁止明文 |
+| `real_name` | VARCHAR(64) | 否 | - | 真实姓名 |
+| `nickname` | VARCHAR(64) | 是 | NULL | 显示昵称 |
+| `job_title` | VARCHAR(64) | 是 | NULL | 岗位/职位名称 |
+| `dept_id` | BIGINT UNSIGNED | 否 | - | 所属部门 ID |
+| `email` | VARCHAR(128) | 是 | NULL | 邮箱 |
+| `phone` | VARCHAR(32) | 是 | NULL | 手机号 |
+| `avatar_url` | VARCHAR(500) | 是 | NULL | 头像地址 |
+| `status` | TINYINT UNSIGNED | 否 | `1` | 1 启用 / 0 停用 |
+| `last_login_at` | DATETIME | 是 | NULL | 最后登录时间 |
+| `last_login_ip` | VARCHAR(45) | 是 | NULL | 最后登录 IP（兼容 IPv6 最大长度） |
+| `deleted` | TINYINT UNSIGNED | 否 | `0` | 逻辑删除 |
+| `remark` | VARCHAR(500) | 是 | NULL | 备注 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | 是 | NULL | 创建人 / 更新人 |
+| `created_at` / `updated_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 创建 / 更新时间 |
+
+索引：`PRIMARY KEY (id)`、`UNIQUE uk_sys_user_username`、`idx_sys_user_dept_id`、`idx_sys_user_status_deleted (status, deleted)`。  
+外键：`fk_sys_user_dept (dept_id) → sys_dept(id)`，`ON DELETE RESTRICT ON UPDATE RESTRICT`。  
+约束：`chk_sys_user_status`、`chk_sys_user_deleted`。
+
+### 3.3 `sys_role` 角色表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | 否 | AUTO_INCREMENT | 主键 |
+| `role_name` | VARCHAR(64) | 否 | - | 角色名称，唯一键 `uk_sys_role_name` |
+| `role_code` | VARCHAR(64) | 否 | - | 角色编码，唯一键 `uk_sys_role_code` |
+| `data_scope` | TINYINT UNSIGNED | 否 | `1` | 1 本人 / 2 本部门 / 3 本部门及下级 / 4 全公司 |
+| `sort_order` | INT | 否 | `0` | 排序值 |
+| `status` | TINYINT UNSIGNED | 否 | `1` | 1 启用 / 0 停用 |
+| `deleted` | TINYINT UNSIGNED | 否 | `0` | 逻辑删除 |
+| `remark` | VARCHAR(500) | 是 | NULL | 备注 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | 是 | NULL | 创建人 / 更新人 |
+| `created_at` / `updated_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 创建 / 更新时间 |
+
+索引：`PRIMARY KEY (id)`、`UNIQUE uk_sys_role_name`、`UNIQUE uk_sys_role_code`、`idx_sys_role_status_deleted (status, deleted)`。  
+约束：`chk_sys_role_data_scope (1~4)`、`chk_sys_role_status`、`chk_sys_role_deleted`。
+
+数据权限组合规则（Task3.4 实现时遵循）：一个用户拥有多个启用角色时，取各角色 `data_scope` 的并集；若存在 `4 全公司` 则直接放行全部数据，否则按 `3 > 2 > 1` 取最大范围生成查询条件（更细粒度的“多角色多部门并集”可在实现中按角色分别展开后 OR 合并）。
+
+### 3.4 `sys_menu` 菜单表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | 否 | AUTO_INCREMENT | 主键 |
+| `parent_id` | BIGINT UNSIGNED | 否 | `0` | 父菜单 ID，0 为根 |
+| `menu_name` | VARCHAR(64) | 否 | - | 菜单/权限名称 |
+| `menu_type` | CHAR(1) | 否 | - | `M` 目录 / `C` 菜单 / `F` 按钮 |
+| `path` | VARCHAR(200) | 是 | NULL | 路由路径（M/C） |
+| `component` | VARCHAR(200) | 是 | NULL | 前端组件路径（C） |
+| `redirect` | VARCHAR(200) | 是 | NULL | 重定向路径（M） |
+| `permission` | VARCHAR(128) | 是 | NULL | 权限标识（非空时唯一），如 `system:user:list` |
+| `icon` | VARCHAR(64) | 是 | NULL | 图标名称 |
+| `sort_order` | INT | 否 | `0` | 排序值 |
+| `visible` | TINYINT UNSIGNED | 否 | `1` | 1 显示 / 0 隐藏 |
+| `status` | TINYINT UNSIGNED | 否 | `1` | 1 启用 / 0 停用 |
+| `deleted` | TINYINT UNSIGNED | 否 | `0` | 逻辑删除 |
+| `remark` | VARCHAR(500) | 是 | NULL | 备注 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | 是 | NULL | 创建人 / 更新人 |
+| `created_at` / `updated_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 创建 / 更新时间 |
+
+索引：`PRIMARY KEY (id)`、`UNIQUE uk_sys_menu_permission (permission)`、`idx_sys_menu_parent_id`、`idx_sys_menu_type_status (menu_type, status)`。  
+约束：`chk_sys_menu_type`、`chk_sys_menu_visible`、`chk_sys_menu_status`、`chk_sys_menu_deleted`。
+
+权限标识约定：`模块:资源:动作`，小写英文；目录 `M` 通常不设 `permission`，菜单 `C` 可设列表权限（如 `system:user:list`），按钮 `F` 必须设具体动作权限（如 `system:user:create`、`system:user:delete`）。
+
+### 3.5 `sys_user_role` 用户-角色关联表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `user_id` | BIGINT UNSIGNED | 否 | - | 用户 ID |
+| `role_id` | BIGINT UNSIGNED | 否 | - | 角色 ID |
+| `created_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 授权时间 |
+
+索引：`PRIMARY KEY (user_id, role_id)`（兼作按用户查询的索引）、`idx_sys_user_role_role_id`。  
+外键：`user_id → sys_user(id)` 与 `role_id → sys_role(id)`，均 `ON DELETE CASCADE ON UPDATE RESTRICT`。
+
+### 3.6 `sys_role_menu` 角色-菜单关联表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `role_id` | BIGINT UNSIGNED | 否 | - | 角色 ID |
+| `menu_id` | BIGINT UNSIGNED | 否 | - | 菜单 ID |
+| `created_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 授权时间 |
+
+索引：`PRIMARY KEY (role_id, menu_id)`（兼作按角色查询的索引）、`idx_sys_role_menu_menu_id`。  
+外键：`role_id → sys_role(id)` 与 `menu_id → sys_menu(id)`，均 `ON DELETE CASCADE ON UPDATE RESTRICT`。
+
+## 4. 与后续子任务的衔接
+
+- **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
+- **Task3.3 动态菜单/按钮权限**：用户 → 启用角色 → `sys_role_menu` → `sys_menu`（`status = 1 AND deleted = 0`），按 `menu_type` 区分目录/菜单/按钮，按 `visible` 决定导航显示，按 `permission` 生成按钮权限集合。
+- **Task3.4 数据权限**：依据角色 `data_scope` 与 `sys_dept.ancestors` 生成部门过滤条件；部门负责人可通过 `sys_dept.leader_user_id` 定位。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限及两张关联表授权记录。
+
+## 5. 迁移与验证
+
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`
+- 依赖前置：`V1__init_baseline.sql`（`sys_config`）
+- 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V2（`00:00.421s`），二次启动提示 schema up to date；`GET /api/v1/baseline` 返回 `migrationVersion=2`。
+- 结构验证：6 张表均为 InnoDB + utf8mb4_0900_ai_ci；6 个主键、5 个业务唯一键、5 个外键（1 RESTRICT + 4 CASCADE）、11 个 CHECK 约束生效。
+- 数据验证：事务内插入两级部门、用户、角色、目录/菜单/按钮及两类关联记录，联合权限查询（`menu_count=3`）、部门子树查询、删除角色级联清理关联均通过；回滚后六表行数全部为 0。
+- 负向验证：重复 `username` 返回 1062；`data_scope=9` 与 `menu_type='X'` 返回 3819；部门下有用户时物理删除返回 1451；用户引用不存在部门返回 1452；验证后无残留数据。

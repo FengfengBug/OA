@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task2 设计系统与 App Shell
-- 当前子任务：Task2.5
+- 当前阶段：Task3 认证与 RBAC
+- 当前子任务：Task3.1
 - 状态：已完成待审批
-- 最近更新：2026-12-23 21:59
+- 最近更新：2026-12-23 22:08
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -17,8 +17,9 @@
   - [x] Task2.3 接入 Lenis 阻尼滚动（`lerp 0.09` / `wheelMultiplier 0.9`）与 `prefers-reduced-motion` 降级，表格/表单/弹窗正文内部滚动不被劫持
   - [x] Task2.4 实现 App Shell：悬浮玻璃侧边栏、悬浮玻璃顶栏、⌘K / Ctrl K 命令面板、Dynamic Island 通知容器、主题切换与移动端抽屉导航
   - [x] Task2.5 创建设计系统展示页 `/design-system`，集中演示令牌与六大基础组件，完成视觉/交互验证并输出 5 张截图与 1 段交互录屏
+  - [x] Task3.1 设计并迁移用户、部门、角色、菜单及关联表（Flyway V2 六表 + `docs/ER.md`）
 - 待执行子任务：
-  - [ ] Task3.1 设计并迁移用户、部门、角色、菜单、关联表
+  - [ ] Task3.2 实现 JWT 登录、Spring Security 鉴权、刷新/登出
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -61,7 +62,14 @@
   - Task2.4：backdrop-filter 预算实测：仪表盘 2 个（侧栏+顶栏）、命令面板打开 4 个（+遮罩+面板）、通知胶囊显示 3 个（侧栏+顶栏+胶囊），峰值 4 ≤ 8；light/dark 桌面、暗色命令面板、Dynamic Island 通知、移动端抽屉截图目检正常；`src` 下除 `tokens.css` 外无硬编码十六进制颜色/rgba；验证后已停止 Vite 与 Edge，5173/9333 端口释放，临时验证目录已删除
   - Task2.5：`pnpm build` 类型检查通过，Vite 8.4.5 构建成功（3388 modules transformed，2.17s）；`index-*.css` 47.34 kB（gzip 8.58 kB）、`index-*.js` 399.16 kB（gzip 137.50 kB）、`DesignSystemView-*.css` 15.87 kB（gzip 2.53 kB）、`DesignSystemView-*.js` 23.14 kB（gzip 8.81 kB）
   - Task2.5：Edge headless CDP 实时验证 → **64/64 PASS**：`/design-system` 路由与侧栏 5 项导航激活态；10 个令牌色板与 6 项实时令牌值（`24px` / `blur(24px) saturate(180%)` / `0.97` / `220ms` / `400` / `28`）；暗/亮主题切换、`oa-theme` 持久化与 `theme-color` 同步；GlassSurface regular/strong/subtle 切换、模糊/圆角与鼠标追踪柔光；MagneticButton 点击计数、磁吸位移与回弹（<0.1px）、loading 900ms 自动恢复；FluidTabs 点击/禁用/方向键切换；SpringModal 触发点 origin、焦点进入、滚动锁、取消与提交；ToastIsland 信息/成功/警告/危险（assertive）/折叠/关闭/队列 +1/操作流转；ApprovalCard 点击选中、批准→撤回、重置、驳回；backdrop-filter 预算 base=5 / modal=7 / toast=6；命令面板 7 条命令且搜索“设计”唯一命中设计系统；reduced-motion 下原生滚动、环境动画 none、过渡 0.01ms 且通知可用；390px 移动端无横向溢出、抽屉 inert/焦点归还；无控制台/运行时错误
-  - Task2.5：视觉验证截图 5 张（暗/亮整页、弹窗、审批卡+通知、390px 移动端）目检通过；录屏 551 帧原始 23.80s，编码为 25.33s H.264 1440×900 MP4（1.60 MB）；产物位于 `docs/showcase/task-2.5/`；临时验证脚本、Edge profile、视频依赖与抽取帧均已清理，5173/9333 端口释放
+  - Task2.5：视觉验证截图 5 张（暗/亮整页、弹窗、审批卡+通知、390px 移动端）目检通过；录屏 551 帧原始 23.80s，编码为 24fps H.264 1440×900 MP4（25.33s，1.60 MB）；产物位于 `docs/showcase/task-2.5/`；临时验证脚本、Edge profile、视频依赖与抽取帧均已清理，5173/9333 端口释放
+  - Task3.1：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，单元测试 6/6 通过（oa-common 5 + oa-boot 1）；生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task3.1：MySQL 8.4.13 启动后运行应用 → Flyway 从 V1 增量迁移 V2：`Migrating schema oa to version "2 - init rbac"`、`Successfully applied 1 migration to schema oa, now at version v2 (execution time 00:00.421s)`；二次启动日志 `Schema oa is up to date. No migration necessary.`
+  - Task3.1：`GET /api/v1/health` → HTTP 200；`GET /api/v1/baseline` → HTTP 200，`database=MySQL 8.4.13`、`migrationVersion=2`、`configCount=1`、`systemName=OA 工作流协同办公系统`；`flyway_schema_history` 两条成功记录（V1、V2）
+  - Task3.1：RBAC 六表均为 InnoDB + utf8mb4_0900_ai_ci；库内约束统计为 6 PRIMARY KEY、5 业务 UNIQUE（dept_code、username、role_code、role_name、permission）、5 FOREIGN KEY（1 RESTRICT + 4 CASCADE）、11 CHECK；索引与 `docs/ER.md` 一致
+  - Task3.1：事务内合法 DML 验证通过：创建两级部门（`ancestors=0,1`）、用户、角色（`data_scope=4`）、目录/菜单/按钮、两类关联表；联合查询返回 `menu_count=3`、`permissions=test:user:list,test:user:create`；部门子树查询返回总部+研发部；回滚后六表行数均为 0
+  - Task3.1：外键与约束负向验证通过：删除角色级联清理 `sys_user_role`/`sys_role_menu` 且保留用户；重复 username 返回 1062；`data_scope=9` 返回 3819；`menu_type='X'` 返回 3819；部门下有用户时物理删除返回 1451；用户引用不存在部门返回 1452；所有负向测试后六表残留行数均为 0
+  - Task3.1：验证后已停止应用（8080 释放）并 `docker compose down`（容器/网络移除，3307 释放，命名卷保留已应用的 V2）；临时日志目录 `.tmp-task31` 已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -83,6 +91,12 @@
   - Task2.5：`ApprovalCard` 的 `showActions` 为可选 Boolean，原先直接 `defineProps` 会被 Vue 布尔转换规则把缺省值转成 `false`，导致省略 prop 时不渲染批准/驳回按钮；已改为 `withDefaults(..., { showActions: true })`，展示页与默认调用方现在默认显示操作按钮，显式传 `false` 仍可隐藏
   - Task2.5：展示页 `/design-system` 已加入 `navigation.ts`，命令面板因此在原有 6 条基础上增加“设计系统跳转”共 7 条；后续新增导航/路由仍需同步 `navigation.ts` 并回归命令面板条数与搜索
   - Task2.5：`docs/showcase/task-2.5/` 提交 5 张 PNG 与 1 段 H.264 MP4 录屏（约 3.37 MiB），录屏由 Edge CDP `Page.startScreencast` 采集 551 帧后编码，无音频；后续若改版展示页需同步重拍截图与录屏
+  - Task3.1：Flyway `V2__init_rbac.sql` 只建 6 张 RBAC 表与约束，不含演示数据；Task3.2 登录联调/测试如需账号须使用 BCrypt（`PasswordEncoder`）写入哈希，禁止明文；完整部门/用户/角色/菜单种子留给 Task10.2
+  - Task3.1：`sys_dept` / `sys_menu` 的 `parent_id=0` 为虚拟根，未建自引用外键；服务层必须维护 `ancestors`（不含自身的祖先路径，如 `0,1,3`）并防止把部门移动到自身或其后代下（移动部门需事务内同步更新全部后代 `ancestors`）
+  - Task3.1：`sys_dept.leader_user_id`、各表 `created_by/updated_by` 为逻辑引用无外键；`sys_user.dept_id` 为 RESTRICT 外键，部门下有用户时不能物理删除（业务默认逻辑删除 `deleted=1`）
+  - Task3.1：唯一键 `username`、`dept_code`、`role_code`、`role_name`、非空 `permission` 不受逻辑删除影响（逻辑删除后不可复用）；`sys_menu.permission` 为唯一键，多个 NULL 允许但目录/无权限菜单应保持 NULL，避免按钮权限标识重复
+  - Task3.1：角色 `data_scope` 仅允许 1~4（数据库 CHECK 强制）；Task3.4 实现数据权限时按启用角色取并集（有 4 全公司直接放行，否则按 3 本部门及下级 > 2 本部门 > 1 本人 合并），并始终过滤 `deleted=0` 与启用状态；`sys_user_role`/`sys_role_menu` 仅在物理删除用户/角色/菜单时 CASCADE，逻辑删除不会自动清理关联
+  - Task3.1：RBAC 表结构已应用到本机命名卷 `oa_mysql_data`（V2 已记录在 `flyway_schema_history`）；后续修改不得改 V2 脚本，必须新增 `V3__*.sql`
   - Task2.4：导航菜单与命令面板共享 `src/layouts/navigation.ts`；新增业务路由时同步更新 `shellNavItems`（含图标、关键词），命令面板自动生成跳转命令。全局 Ctrl/⌘+K 监听在 `AppShell.vue`，命令面板使用 Reka Dialog + `lockScroll` + `data-lenis-prevent` 列表滚动
   - Task2.4：响应式断点为 `<= 1024px` 自动收起为 78px 图标栏、`<= 760px` 切换为悬浮抽屉；移动端抽屉打开时对 `#app-sidebar` 移除 `inert/aria-hidden`、workspace 加 `inert`、锁滚动并聚焦当前导航，遮罩/Esc 关闭归还焦点到顶栏菜单按钮，后续修改布局样式时保留这套可访问性语义
   - Task2.4：顶栏铃铛与命令面板“预览通知胶囊”共用固定 id `approval-preview` 的预览通知（重复触发替换而非叠加队列），真实通知在 Task6.5 接入 WebSocket/SSE 时改用唯一 id，并继续复用 `ToastIsland` 与 `useToast`；主题切换的 `meta[name="theme-color"]` 已改为唯一动态 meta（首屏内联脚本 + `theme.ts` 同步），不要恢复 media 双 meta 写法
@@ -94,9 +108,89 @@
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
   - 后端启动依赖数据库：`application.yml` 通过环境变量 `OA_DB_PASSWORD`（可选 `OA_DB_USERNAME` / `OA_DB_URL`）注入密码，仓库不含真实密码；本地联调前需启动 Docker Desktop 并 `docker compose up -d`，再从 `deploy/.env` 注入环境变量运行。`mvnw test` 的 6 个单元测试不依赖数据库，可在无容器时运行
   - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
-  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
+  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V3__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V2（`sys_config` + RBAC 六表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task3.1
+- 下一步等待：用户批准继续 Task3.2
+
+---
+
+## Task3.1 执行记录（2026-12-23 22:08）
+
+### 新增/修改文件
+
+- `backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`（新建）：Flyway V2 认证与 RBAC 表结构
+  - `sys_dept`：部门树（`parent_id`、物化祖先路径 `ancestors`、编码唯一、负责人逻辑引用、排序、联系方式、状态/逻辑删除、审计字段）
+  - `sys_user`：用户（账号唯一、`password` 哈希、真实姓名/昵称/岗位、`dept_id` 外键、联系方式、头像、状态、最后登录时间与 IP、逻辑删除、审计字段）
+  - `sys_role`：角色（名称/编码唯一、`data_scope` 1~4、排序、状态/逻辑删除、审计字段）
+  - `sys_menu`：菜单与按钮权限（`menu_type` M/C/F、路由 `path`、组件 `component`、重定向 `redirect`、唯一 `permission`、图标、排序、可见性、状态/逻辑删除、审计字段）
+  - `sys_user_role`：用户-角色关联（复合主键 + `role_id` 索引 + 双向 CASCADE 外键）
+  - `sys_role_menu`：角色-菜单关联（复合主键 + `menu_id` 索引 + 双向 CASCADE 外键）
+- `docs/ER.md`（新建）：Mermaid ER 图、枚举与公共字段约定、六张表字段明细、索引/外键/约束清单、与 Task3.2~3.4/10.2 的衔接、迁移验证口径
+
+### 关键设计决策
+
+- 部门/菜单树使用 `parent_id = 0` 虚拟根，不建自引用外键；`ancestors` 保存不含自身的祖先路径（根 `0`，子部门 `0,1`），供 Task3.4 数据权限按前缀查询子树
+- `sys_user.dept_id` 必填且外键 `ON DELETE RESTRICT`（部门下有用户时禁止物理删除）；业务日常走 `deleted=1` 逻辑删除
+- 关联表使用复合主键防止重复授权；物理删除用户/角色/菜单时 CASCADE 清理关联，逻辑删除不自动清理，后续查询必须同时过滤启用状态与 `deleted=0`
+- `sys_role.data_scope` 用数据库 CHECK 限制为 1~4：1 本人 / 2 本部门 / 3 本部门及下级 / 4 全公司；`sys_menu.menu_type` 限制为 M/C/F，`permission` 非空时唯一
+- `password` 预留 `VARCHAR(255)` 以兼容 BCrypt/Argon2；`last_login_ip` 用 `VARCHAR(45)` 兼容 IPv6
+- V2 只做结构迁移，不写演示数据；部门/用户/角色/菜单与授权数据留给 Task10.2 统一初始化
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:PATH = 'D:\Tools\Docker\resources\bin;' + $env:PATH
+cd D:\Project\Java\OA\deploy
+docker compose up -d --wait --wait-timeout 180 mysql
+
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+
+# 从 deploy/.env 读取 MYSQL_* 注入 OA_DB_USERNAME / OA_DB_PASSWORD / OA_DB_URL（不输出密码）
+java -jar oa-boot\target\oa-boot-0.1.0-SNAPSHOT.jar
+# 访问 GET /api/v1/health 与 GET /api/v1/baseline；检查日志中 Flyway V2 迁移记录
+
+# 通过 docker exec oa-mysql mysql 查询 information_schema 约束/索引，并执行事务内合法 DML、回滚、级联删除与 5 项负向约束测试
+# 二次启动应用验证 Flyway 幂等；随后停止应用、docker compose down、删除临时日志目录 .tmp-task31
+```
+
+### 验证结果摘要
+
+```text
+mvnw -B clean package：
+  ✓ 7 模块 BUILD SUCCESS；单元测试 6/6（oa-common 5 + oa-boot 1）；可执行 Jar 生成成功
+
+Flyway（MySQL 8.4.13，V1 → V2 增量）：
+  Migrating schema `oa` to version "2 - init rbac"
+  Successfully applied 1 migration to schema `oa`, now at version v2 (execution time 00:00.421s)
+  二次启动：Schema `oa` is up to date. No migration necessary.
+  flyway_schema_history：V1 success=1、V2 success=1
+
+接口验证：
+  GET /api/v1/health   -> 200 code=0 status=UP service=oa
+  GET /api/v1/baseline -> 200 code=0 database=MySQL 8.4.13 migrationVersion=2 configCount=1
+                           systemName=OA 工作流协同办公系统
+
+结构验证（RBAC 六表）：
+  全部 InnoDB + utf8mb4_0900_ai_ci
+  PRIMARY KEY 6、业务 UNIQUE 5（dept_code/username/role_code/role_name/permission）
+  FOREIGN KEY 5（fk_sys_user_dept RESTRICT；user_role/role_menu 双向 CASCADE）
+  CHECK 11（状态/删除/菜单类型/可见性/data_scope 1~4）
+
+业务规则验证（事务内执行后全部 ROLLBACK，六表残留 0 行）：
+  两级部门 ancestors=0,1；用户、角色 data_scope=4、目录/菜单/按钮、user_role、role_menu 联合查询
+    -> menu_count=3，permissions=test:user:list,test:user:create
+  部门子树查询 -> 测试总部、测试研发部
+  删除角色 -> sys_user_role=0、sys_role_menu=0、sys_user 仍存在（CASCADE 生效）
+  重复 username -> ERROR 1062（uk_sys_user_username）
+  data_scope=9 -> ERROR 3819（chk_sys_role_data_scope）
+  menu_type='X' -> ERROR 3819（chk_sys_menu_type）
+  部门含用户时 DELETE sys_dept -> ERROR 1451（fk_sys_user_dept RESTRICT）
+  用户引用不存在部门 -> ERROR 1452（fk_sys_user_dept）
+
+清理：应用进程停止，8080 释放；docker compose down，3307 释放；命名卷 oa_mysql_data 保留 V2；.tmp-task31 已删除
+```
 
 ---
 
