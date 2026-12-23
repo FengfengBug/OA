@@ -1,17 +1,18 @@
 # 项目进度
 
 - 当前阶段：Task1 项目基线与环境
-- 当前子任务：Task1.3
+- 当前子任务：Task1.4
 - 状态：已完成待审批
-- 最近更新：2026-12-23 20:03
+- 最近更新：2026-12-23 20:13
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
-- 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3
+- 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
   - [x] Task1.1 环境审计与文档落盘
   - [x] Task1.2 创建后端 Maven 多模块骨架（Java 25 LTS + Spring Boot 4.2.1），健康检查 `/api/v1/health`
   - [x] Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架，能启动并显示 App Shell 占位
+  - [x] Task1.4 编写 `deploy/docker-compose.yml`（MySQL 8.4、Redis 7.4、MinIO）与 `.env.example`，验证容器启动与连通性
 - 待执行子任务：
-  - [ ] Task1.4 编写 `deploy/docker-compose.yml`：MySQL 8、Redis 7、MinIO；提供 `.env.example`；验证容器启动
+  - [ ] Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常；提交基线验证报告
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -24,6 +25,12 @@
   - Task1.3：`pnpm build`（`vue-tsc -b && vite build`）→ 类型检查通过，Vite 8.4.5 构建成功（43 modules transformed，258ms），产物输出到 `frontend/dist/`（已被 `.gitignore` 排除）
   - Task1.3：`pnpm dev` → `VITE v8.4.5 ready in 684 ms`，`GET http://127.0.0.1:5173/dashboard` → HTTP 200
   - Task1.3：Edge headless 渲染验证 → `/dashboard` 显示“前端骨架已就绪”“App Shell 占位”“Task1.3 骨架占位”；`/approvals`、`/applications`、`/collaboration` 均在 App Shell 内渲染对应标题；`/not-a-page` 显示“页面未找到”（App Shell 内 404）；验证后已停止 dev server，5173 端口已释放
+  - Task1.4：`docker compose config --quiet` → exit 0（project `oa`；镜像 `mysql:8.4.13`、`redis:7.4.12-alpine`、`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
+  - Task1.4：`docker compose up -d --wait` → `oa-mysql`、`oa-redis`、`oa-minio` 三个容器全部 `Up (healthy)`，exit 0
+  - Task1.4：MySQL 以宿主机 `127.0.0.1:3307` 使用 `oa` 用户登录 `oa` 库成功 → `VERSION()=8.4.13`，`character_set_server=utf8mb4`，`collation_server=utf8mb4_0900_ai_ci`；本机原有 MySQL80 仍在 3306 正常监听
+  - Task1.4：Redis `redis-cli ping` → `PONG`；`CONFIG GET appendonly` → `yes`；未认证访问 → `NOAUTH Authentication required.`
+  - Task1.4：MinIO `GET http://127.0.0.1:9000/minio/health/live` → HTTP 200；控制台 `http://127.0.0.1:9001/` → HTTP 200；容器内 `mc` 创建/列出/删除 `oa-verify` 桶成功（`MINIO_MC_OK`）
+  - Task1.4：验证后执行 `docker compose down`，容器与 `oa_oa-net` 已移除，3307/6379/9000/9001 端口已释放；命名卷 `oa_mysql_data`、`oa_redis_data`、`oa_minio_data` 保留；本地 `deploy/.env` 已生成并被 `.gitignore` 忽略（未提交）
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -32,8 +39,68 @@
   - 当前前端样式为 Task1.3 的朴素占位外观，不是最终 Liquid Glass 设计；Task2 将建立设计令牌与 GlassSurface 等基础组件并重构 App Shell，页面禁止私写玻璃样式
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
   - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
+  - 本机 MySQL80 占用 3306，因此 Compose 中 MySQL 默认映射宿主机 `3307`；后续后端本地联调（Task1.5+）须使用 `127.0.0.1:3307` 或在 `deploy/.env` 中改 `MYSQL_PORT`
+  - MinIO 官方社区版镜像自 2025-10 停止发布且 `minio/minio` 仓库已归档，Compose 采用持续维护的社区构建 `pgsty/minio` 并固定版本 `RELEASE.2026-08-04T00-00-00Z`（与 MinIO S3 API/环境变量兼容，镜像内含 `mc`/`curl`）；最终交付文档需说明镜像来源，如后续改用 MinIO AIStor 或 Chainguard 镜像只需替换 `image`
+  - 本地 `deploy/.env` 存有 Task1.4 生成的随机开发密码（仅本机，`git status` 已被 `.gitignore` 忽略）；禁止提交。若 `.env` 丢失，可复制 `.env.example` 重新设置
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
-- 下一步等待：用户批准继续 Task1.4
+- 下一步等待：用户批准继续 Task1.5
+
+---
+
+## Task1.4 执行记录（2026-12-23 20:13）
+
+### 服务与镜像版本
+
+| 服务 | 镜像 | 宿主机端口 | 说明 |
+| --- | --- | --- | --- |
+| MySQL | `mysql:8.4.13`（8.4 LTS，2026-12-22 发布） | `${MYSQL_PORT:-3307}` → 3306 | 避开本机 MySQL80 占用的 3306；`utf8mb4` / `utf8mb4_0900_ai_ci` |
+| Redis | `redis:7.4.12-alpine`（7.4 最新补丁，2026-12-19） | `${REDIS_PORT:-6379}` → 6379 | `--appendonly yes` + 密码认证（`--requirepass`） |
+| MinIO | `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` | `${MINIO_API_PORT:-9000}` → 9000；`${MINIO_CONSOLE_PORT:-9001}` → 9001 | 官方社区镜像已停更（见已知风险），采用社区维护构建；控制台启用 |
+
+### 新增/修改文件（`deploy/`）
+
+- `deploy/docker-compose.yml`：Compose Spec（`name: oa`），定义 `mysql`、`redis`、`minio` 三个服务，共用 bridge 网络 `oa-net`，命名卷 `mysql_data` / `redis_data` / `minio_data`，全部配置健康检查与 `restart: unless-stopped`
+- `deploy/.env.example`：环境变量模板（端口、库名、用户、密码占位符；不含任何真实密钥）
+- 删除 `deploy/.gitkeep`
+- 本地生成 `deploy/.env`（随机开发密码，已被 `.gitignore` 的 `.env` 规则忽略，未提交）
+
+### Compose 设计要点
+
+- 所有敏感变量用 `${VAR:?...}` 必填校验，未配置 `deploy/.env` 时明确报错，不在仓库中写默认密码
+- MySQL：`MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` / `MYSQL_USER` 初始化，`command` 显式指定 `--character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci`
+- Redis：`--appendonly yes` 开启 AOF 持久化；`REDISCLI_AUTH` 供容器内健康检查 `redis-cli ping` 使用；未认证连接返回 `NOAUTH`
+- MinIO：`MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`，启动命令 `server /data --console-address ":9001"`；健康检查 `curl -fsS http://127.0.0.1:9000/minio/health/live`
+- 健康检查参数：MySQL `start_period: 30s`，Redis `10s`，MinIO `15s`，`interval: 10s` / `timeout: 5s`
+
+### 执行/验证命令（PowerShell，在 `D:\Project\Java\OA\deploy` 下）
+
+```powershell
+$env:PATH = 'D:\Tools\Docker\resources\bin;' + $env:PATH
+# 首次：复制模板并填写密码（本次已生成并使用随机开发密码）
+# Copy-Item .env.example .env
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 240
+docker compose ps
+# MySQL 宿主机验证（密码从 .env 读取，不在此明文记录）
+mysql --protocol=TCP -h 127.0.0.1 -P 3307 -u oa -p -D oa -e "SELECT VERSION(); SHOW TABLES;"
+docker exec oa-redis redis-cli ping
+docker exec oa-minio sh -c 'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mb local/oa-verify && mc rb local/oa-verify'
+docker compose down
+```
+
+### 验证输出摘要
+
+```text
+NAME       IMAGE                                      STATUS                    PORTS
+oa-minio   pgsty/minio:RELEASE.2026-08-04T00-00-00Z   Up (healthy)              0.0.0.0:9000-9001->9000-9001/tcp
+oa-mysql   mysql:8.4.13                               Up (healthy)              0.0.0.0:3307->3306/tcp
+oa-redis   redis:7.4.12-alpine                        Up (healthy)              0.0.0.0:6379->6379/tcp
+
+MySQL: 8.4.13 | utf8mb4 | utf8mb4_0900_ai_ci | db=oa
+Redis: PONG | appendonly=yes | 未认证 => NOAUTH Authentication required.
+MinIO: /minio/health/live => HTTP 200 | console / => HTTP 200 | mc create/list/remove bucket => MINIO_MC_OK
+验证后已 docker compose down：容器/网络已移除，端口 3307/6379/9000/9001 已释放；命名卷 oa_mysql_data / oa_redis_data / oa_minio_data 保留
+```
 
 ---
 
@@ -292,7 +359,10 @@ OA/
 │     └─ design-system/                        # 占位 .gitkeep（Task2 建立）
 ├─ docs/
 │  └─ PROGRESS.md
-├─ deploy/         （占位 .gitkeep）
+├─ deploy/
+│  ├─ docker-compose.yml                       # Task1.4：MySQL 8.4 / Redis 7.4 / MinIO
+│  ├─ .env.example                             # 环境变量模板（密码占位符）
+│  └─ .env                                     # 本地随机开发密码（.gitignore 忽略，未提交）
 └─ scripts/        （占位 .gitkeep）
 ```
 
@@ -303,4 +373,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task1.4 编写 `deploy/docker-compose.yml`：MySQL 8、Redis 7、MinIO；提供 `.env.example`；验证容器启动（等待用户回复“批准继续 Task1.4”后才可执行）；Docker Desktop 已按用户直接指令在 `D:\Tools` 安装并验证，Task1.4 前需先启动 Docker Desktop
+- 下一子任务：Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常；提交基线验证报告（等待用户回复“批准继续 Task1.5”后才可执行）；本地 `deploy/.env` 已生成，Task1.5 前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d` 启动 MySQL 8.4（宿主机 3307）、Redis 7.4（6379）、MinIO（9000/9001）
