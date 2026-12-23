@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，表结构以迁移脚本为准，禁止手工改库不入脚本。
 
 ## 1. RBAC 实体关系
@@ -40,6 +40,9 @@ erDiagram
 | `sys_role.sort_order` / `sys_dept.sort_order` / `sys_menu.sort_order` | INT | 同级升序排序，值越小越靠前 |
 | `sys_menu.menu_type` | `M` / `C` / `F` | M 目录，C 菜单（页面），F 按钮/操作权限 |
 | `sys_menu.visible` | `1` / `0` | 1 在导航显示，0 隐藏（但仍可被路由/权限引用） |
+| `sys_login_log.status` / `sys_oper_log.status` | `1` / `0` | 审计结果：1 成功，0 失败（与 RBAC 的启用状态语义不同） |
+| `sys_oper_log.oper_type` | `LOGIN` / `LOGOUT` / `REFRESH` / `CREATE` / `UPDATE` / `DELETE` / `QUERY` / `EXPORT` / `IMPORT` / `OTHER` | 操作类型，与 Java 枚举 `OperationType` 一致 |
+| `sys_login_log.user_id` / `sys_oper_log.user_id` | BIGINT UNSIGNED | 操作人/登录用户 ID，逻辑引用 `sys_user.id`，不建外键以保留历史审计；登录账号不存在时为空 |
 | `created_by` / `updated_by` | BIGINT UNSIGNED | 操作人用户 ID，逻辑引用 `sys_user.id`，不建外键以保留历史审计 |
 | `created_at` / `updated_at` | DATETIME | 数据库自动维护；`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP` |
 
@@ -48,7 +51,8 @@ erDiagram
 - 所有表统一 `InnoDB`、`utf8mb4`、`utf8mb4_0900_ai_ci`，与 `sys_config` 一致。
 - 唯一键（`username`、`dept_code`、`role_code`、`role_name`、非空 `permission`）不区分大小写，逻辑删除后编码/账号不复用，避免历史日志歧义。
 - 校验约束下沉到数据库：状态/删除/可见性只能为 0 或 1，`data_scope` 只能为 1~4，`menu_type` 只能为 `M/C/F`；MySQL 8.4 会实际执行 `CHECK` 约束。
-- Flyway `V2__init_rbac.sql` 只建表与约束，不写入演示数据；部门、用户、角色、菜单及授权数据由 Task10.2 初始化脚本统一写入。
+- Flyway `V2__init_rbac.sql`、`V3__init_audit_log.sql` 只建表与约束，不写入演示数据；部门、用户、角色、菜单及授权数据由 Task10.2 初始化脚本统一写入。
+- 审计日志只追加不更新/不逻辑删除：`sys_login_log` 记录每次登录成功/失败，`sys_oper_log` 记录标注 `@OperationLog` 的控制器调用；请求参数落库前已脱敏并截断。
 
 ## 3. 表结构明细
 
@@ -168,18 +172,58 @@ erDiagram
 索引：`PRIMARY KEY (role_id, menu_id)`（兼作按角色查询的索引）、`idx_sys_role_menu_menu_id`。  
 外键：`role_id → sys_role(id)` 与 `menu_id → sys_menu(id)`，均 `ON DELETE CASCADE ON UPDATE RESTRICT`。
 
+### 3.7 `sys_login_log` 登录日志表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | 否 | AUTO_INCREMENT | 主键 |
+| `user_id` | BIGINT UNSIGNED | 是 | NULL | 用户 ID（逻辑引用，账号不存在时为空） |
+| `username` | VARCHAR(64) | 否 | - | 登录账号（失败时记录输入账号） |
+| `status` | TINYINT UNSIGNED | 否 | - | 登录结果：1 成功 / 0 失败 |
+| `ip` | VARCHAR(45) | 是 | NULL | 客户端 IP（兼容 IPv6） |
+| `user_agent` | VARCHAR(500) | 是 | NULL | 客户端 User-Agent |
+| `message` | VARCHAR(500) | 是 | NULL | 结果说明（失败为通用原因，不记录密码） |
+| `login_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 登录时间 |
+
+索引：`PRIMARY KEY (id)`、`idx_sys_login_log_user_id`、`idx_sys_login_log_username`、`idx_sys_login_log_login_at`、`idx_sys_login_log_status`。
+约束：`chk_sys_login_log_status`（`status IN (0,1)`）。不建外键，保证用户/账号删除后仍保留历史登录记录。
+
+### 3.8 `sys_oper_log` 操作日志表
+
+| 字段 | 类型 | 空 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | 否 | AUTO_INCREMENT | 主键 |
+| `user_id` | BIGINT UNSIGNED | 是 | NULL | 操作人用户 ID（逻辑引用） |
+| `username` | VARCHAR(64) | 是 | NULL | 操作人登录账号 |
+| `module` | VARCHAR(64) | 否 | - | 业务模块 |
+| `operation` | VARCHAR(128) | 否 | - | 操作名称 |
+| `oper_type` | VARCHAR(16) | 否 | - | 操作类型 |
+| `request_method` | VARCHAR(10) | 是 | NULL | HTTP 方法 |
+| `request_uri` | VARCHAR(500) | 是 | NULL | 请求路径 |
+| `java_method` | VARCHAR(255) | 否 | - | 切点方法（全限定类名#方法名） |
+| `request_params` | TEXT | 是 | NULL | 脱敏并截断（≤4000 字符）后的请求参数 JSON |
+| `status` | TINYINT UNSIGNED | 否 | `1` | 操作结果：1 成功 / 0 失败 |
+| `error_msg` | VARCHAR(1000) | 是 | NULL | 失败异常信息 |
+| `cost_ms` | BIGINT UNSIGNED | 否 | `0` | 耗时（毫秒） |
+| `ip` | VARCHAR(45) | 是 | NULL | 客户端 IP |
+| `user_agent` | VARCHAR(500) | 是 | NULL | 客户端 User-Agent |
+| `oper_at` | DATETIME | 否 | CURRENT_TIMESTAMP | 操作时间 |
+
+索引：`PRIMARY KEY (id)`、`idx_sys_oper_log_user_id`、`idx_sys_oper_log_oper_at`、`idx_sys_oper_log_type_status (oper_type, status)`、`idx_sys_oper_log_module`。
+约束：`chk_sys_oper_log_status`（`status IN (0,1)`）、`chk_sys_oper_log_type`（`oper_type` 只能为约定枚举值）。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
 - **Task3.3 动态菜单/按钮权限**：用户 → 启用角色 → `sys_role_menu` → `sys_menu`（`status = 1 AND deleted = 0`），按 `menu_type` 区分目录/菜单/按钮，按 `visible` 决定导航显示，按 `permission` 生成按钮权限集合。
 - **Task3.4 数据权限（已完成）**：`DataScopeService` 依据启用角色的 `data_scope` 实时解析最终范围，`OaDataPermissionHandler` 通过 MyBatis-Plus `DataPermissionInterceptor` 为标注 `@DataPermission` 的 Mapper 语句注入 `created_by = ?` / `dept_id IN (...)` / `1 = 0` 条件；`DEPT_AND_CHILD` 使用 `sys_dept.ancestors` 物化路径查询启用且未删除的部门子树。使用约定与验证见 `docs/DATA_PERMISSION.md`，无新增表结构与迁移脚本。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限及两张关联表授权记录。
+- **Task3.5 登录日志与操作日志（已完成）**：`AuthService` 在登录成功/失败路径写入 `sys_login_log`；`@OperationLog` AOP 切面在标注的控制器方法（刷新令牌、退出登录、系统菜单查询）执行后写入 `sys_oper_log`，成功与异常均记录且请求参数递归脱敏；`GET /api/v1/system/login-logs`、`GET /api/v1/system/oper-logs` 提供分页查询并受 `system:log:list` 按钮权限保护。详见 `docs/AUDIT_LOG.md`。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
-- 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V2（`00:00.421s`），二次启动提示 schema up to date；`GET /api/v1/baseline` 返回 `migrationVersion=2`。
-- 结构验证：6 张表均为 InnoDB + utf8mb4_0900_ai_ci；6 个主键、5 个业务唯一键、5 个外键（1 RESTRICT + 4 CASCADE）、11 个 CHECK 约束生效。
-- 数据验证：事务内插入两级部门、用户、角色、目录/菜单/按钮及两类关联记录，联合权限查询（`menu_count=3`）、部门子树查询、删除角色级联清理关联均通过；回滚后六表行数全部为 0。
-- 负向验证：重复 `username` 返回 1062；`data_scope=9` 与 `menu_type='X'` 返回 3819；部门下有用户时物理删除返回 1451；用户引用不存在部门返回 1452；验证后无残留数据。
+- 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
+- 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
+- 数据验证：`PermissionHttpIT` 真实 HTTP 测试实际写入登录成功/失败与操作成功/失败记录，字段均符合设计；测试清理后 RBAC 六表与两张日志表行数全部为 0。

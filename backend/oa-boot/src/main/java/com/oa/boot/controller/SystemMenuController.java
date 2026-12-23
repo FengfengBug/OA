@@ -5,6 +5,8 @@ import java.util.List;
 import com.oa.boot.dto.menu.MenuNode;
 import com.oa.boot.service.RbacQueryService;
 import com.oa.common.api.Result;
+import com.oa.common.log.OperationLog;
+import com.oa.common.log.OperationType;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -32,6 +34,8 @@ public class SystemMenuController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('system:menu:list')")
+    @OperationLog(module = "系统菜单", operation = "查询全部启用菜单树",
+            type = OperationType.QUERY, saveParams = false)
     @Operation(summary = "查询全部启用菜单树",
             description = "需要按钮权限 system:menu:list；返回全部启用目录、菜单、按钮与隐藏节点，按 sort_order、id 排序")
     public Result<List<MenuNode>> listMenus() {

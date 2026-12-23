@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task3 认证与 RBAC
-- 当前子任务：Task3.4
+- 当前子任务：Task3.5
 - 状态：已完成待审批
-- 最近更新：2026-12-23 23:15
+- 最近更新：2026-12-23 23:42
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -21,8 +21,9 @@
   - [x] Task3.2 实现 JWT 登录、Spring Security 鉴权、刷新/登出
   - [x] Task3.3 实现动态菜单/路由与按钮权限（实时 RBAC 查询、登录页/路由守卫/动态侧栏、v-permission、`/system/access` 验证页）
   - [x] Task3.4 实现数据权限拦截器（本人/本部门/本部门及下级/全公司；`@DataPermission` + MyBatis-Plus `DataPermissionInterceptor` + 真实 MySQL 集成验证）
+  - [x] Task3.5 实现登录日志与操作日志 AOP；完成权限测试（Flyway V3 两表、登录日志链路、`@OperationLog` 切面与递归脱敏、日志分页查询 API、`PermissionHttpIT` 10/10 + `DataPermissionMysqlIT` 12/12）
 - 待执行子任务：
-  - [ ] Task3.5 实现登录日志与操作日志 AOP；完成权限测试
+  - [ ] Task4.1 集成 Flowable 8.0.0，初始化表，验证与 Spring Boot 4.2.1 兼容性；如有问题按规则回退 Spring Boot 4.1.4 并记录
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -88,6 +89,11 @@
   - Task3.4：真实 MySQL 8.4.13 集成测试（`OA_RUN_MYSQL_IT=true`，`.\mvnw.cmd -B -pl oa-boot -am test -Dtest=DataPermissionMysqlIT -Dsurefire.failIfNoSpecifiedTests=false`）→ Spring Boot 4.2.1 完整上下文启动成功（`Started DataPermissionMysqlIT in 5.012 seconds`，确认无拦截器循环依赖），**12/12 PASS**：`ALL` 13 条；`DEPT_AND_CHILD` 10 条（本部门 + 启用下级研发一组 + 更深层研发一组A，排除停用研发二组、兄弟市场部/市场一组）；`DEPT` 仅本部门（研发中心 8、研发一组 1、市场部 1、研发一组A 1）；`SELF` 跨部门 `created_by=本人` 3 条；多角色 `本人+本部门` 生效本部门、`本人+本部门及下级` 生效下级；无角色与停用全公司角色按本人各 1 条；所属部门停用 0 条；未认证 0 条；带别名 SQL 保留原 WHERE 返回 10 条；分页 total=10 / 每页 4 条；`UPDATE` 仅更新本部门 8 条、不可见部门 0 条；`@InterceptorIgnore(dataPermission="true")` 返回 13 条；测试事务回滚后 RBAC 六表行数均为 0
   - Task3.4：真实打包 jar HTTP 回归冒烟（JDK 25 + MySQL 8.4.13 + Redis 7.4.12，临时冒烟账号/角色/菜单）→ **11/11 PASS**：健康检查 200；未认证 `/api/v1/baseline` 401 JSON；错误密码 401；登录成功返回令牌；`/auth/me` 返回用户/`IT_SMOKE_ADMIN`/`dashboard:view`；`/auth/menus` 返回 1 个动态菜单；无 `system:menu:list` 访问 `/system/menus` 仍为 HTTP 403 `code=40300`；Bearer `/baseline` 200 且 `migrationVersion=2`；`/v3/api-docs` 可访问含 `/api/v1/auth/me`；登出 200；登出后访问令牌立即 401
   - Task3.4：验证后清理：停止后端进程；删除临时 MySQL 数据（RBAC 六表 0 行）与 Redis `oa:auth:*` 键（0 个）；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；临时目录 `.tmp-task34` 已删除；命名卷保留
+  - Task3.5：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，单元测试 **62/62 通过**（oa-common 5；oa-boot 57 = 原有 38 + `LoginLogServiceTest` 3、`OperLogServiceTest` 3、`OperationLogAspectTest` 7、`AuthServiceTest` 4、`LogQueryServiceTest` 2）；生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task3.5：启动 MySQL 8.4.13 + Redis 7.4.12 后执行 `PermissionHttpIT,DataPermissionMysqlIT`（`OA_RUN_MYSQL_IT=true`，真实 Spring Boot 4.2.1 上下文 + 嵌入式 Tomcat + MySQL + Redis）→ **22/22 PASS**（`DataPermissionMysqlIT` 12/12 回归 + `PermissionHttpIT` 10/10），Flyway 自动应用 `V3__init_audit_log.sql`（`flyway_schema_history` V1/V2/V3 均 success=1）
+  - Task3.5：`PermissionHttpIT` 覆盖：健康检查公开/未认证 401；错误密码/未知账号/停用账号三类登录失败日志且不更新 `last_login`；登录成功写登录日志并更新 `last_login_at`；`/auth/me` 权限与 `/auth/menus` 动态菜单（排除隐藏/停用）；无按钮权限 403 且不写操作日志；授权查询系统菜单写操作日志元数据；刷新令牌成功/失败操作日志脱敏（成功从 `Result<AuthTokenResponse>` 补齐 `user_id/username`，失败匿名为空）；登出日志脱敏并注销访问/刷新令牌；日志查询接口过滤/分页/参数校验（`status=2`、`size=101` → 400 `code=40001`；`startDate>endDate` → 400 `code=40000`）；撤销 `system:menu:list`/`system:log:list` 后同一访问令牌立即 403、恢复后 200
+  - Task3.5：打包 jar 冒烟（JDK 25 + MySQL/Redis）→ `GET /api/v1/health` 200 `status=UP`；未认证 `/api/v1/baseline` 401 `code=40100`；`/v3/api-docs` 200 `info.version=v0.4.0`，含 `/api/v1/system/login-logs` 与 `/api/v1/system/oper-logs`
+  - Task3.5：验证后清理：MySQL 8 张表（RBAC 六表 + `sys_login_log` + `sys_oper_log`）行数均为 0，Redis `DBSIZE=0`；停止后端进程；`docker compose down` 后端口释放；临时目录 `.tmp-task35` 已删除；命名卷保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -137,7 +143,7 @@
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
   - 后端启动依赖数据库：`application.yml` 通过环境变量 `OA_DB_PASSWORD`（可选 `OA_DB_USERNAME` / `OA_DB_URL`）注入密码，仓库不含真实密码；本地联调前需启动 Docker Desktop 并 `docker compose up -d`，再从 `deploy/.env` 注入环境变量运行。`mvnw test` 的 6 个单元测试不依赖数据库，可在无容器时运行
   - Task1.5/Task3.2：Knife4j 文档 `/doc.html`、`/swagger-ui/**`、`/v3/api-docs/**` 已在 Task3.2 的 `SecurityConfig` 白名单中显式放行（开发期公开）；生产前应关闭或加访问控制
-  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V3__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V2（`sys_config` + RBAC 六表），结构说明见 `docs/ER.md`
+  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V4__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V3（`sys_config` + RBAC 六表 + 登录日志/操作日志两表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
 - Task3.4：数据权限是显式 opt-in（只对标注 `@DataPermission` 的 Mapper 语句生效）；未标注的 Mapper、`JdbcTemplate`、原生 JDBC 不会自动隔离。Task5 业务单据（请假/报销/采购/用印）及后续所有需隔离的列表、详情、导出、修改、删除语句必须标注注解，并确保业务表包含 `created_by`/`dept_id`（或显式指定列名）；服务层创建单据时写入当前用户 ID 与部门 ID
   - Task3.4：单条语句只支持一个 `@DataPermission` 规则（一个物理表）；多表关联仅过滤目标表；纯 XML 且无对应 Java Mapper 方法的语句不会被识别，需要时拆分查询或扩展注册机制
@@ -145,7 +151,73 @@
   - Task3.4：每个带数据权限的查询会额外查询用户、角色与（按需）部门子树，当前未做请求级缓存；角色 `data_scope`、部门状态/部门树变更下一次查询立即生效。后续如出现性能压力可在请求级缓存解析结果并配套版本失效
   - Task3.4：`ALL` 不追加部门过滤，已停用/已删除业务数据仍由业务查询自身的状态/逻辑删除条件控制；`SELF`/`DEPT` 依赖 `created_by`/`dept_id` 非空且准确，归属字段为 `NULL` 的记录在本人/部门范围下不可见；停用或删除所属部门的 `DEPT`/`DEPT_AND_CHILD` 用户按无可见数据处理，不降级为本人
   - Task3.4：`@DataPermission` 在 MappedStatement 首次执行时解析并缓存（`ConcurrentHashMap`），非法表名/列名（非 SQL 标识符）会 fail-fast 抛 `IllegalStateException`；新增或修改注解配置后需回归对应测试
-  - 下一步等待：用户批准继续 Task3.5
+  - Task3.5：操作日志 AOP 只记录显式标注 `@OperationLog` 的控制器方法（当前为刷新令牌、退出登录、系统菜单查询）；后续新增写接口需按规范标注，未标注接口不会自动审计
+  - Task3.5：方法级 `@PreAuthorize` 在进入控制器方法前拒绝的 403 请求不会进入切面，因此不写 `sys_oper_log`；如需越权拒绝审计，应在安全拦截层补充独立事件
+  - Task3.5：审计日志为只追加表，当前无归档/清理接口与保留期策略；日志写入同步 + `REQUIRES_NEW` 独立事务，会增加一次短数据库连接，高并发下后续可改为有界队列异步写入
+  - Task3.5：客户端 IP 仅取 `remoteAddr`，不信任 `X-Forwarded-For`；部署反代后需配置可信转发头策略；请求参数脱敏规则为字段名（忽略大小写/下划线/连字符）包含 password/passwd/pwd/secret/token/authorization/credential/privatekey；超过 4000 字符截断后可能不是合法 JSON
+  - Task3.5：`system:log:list` 菜单/按钮种子数据随 Task10.2 初始化；日志查询不参与数据权限过滤，仅由按钮权限保护
+  - 下一步等待：用户批准继续 Task4.1
+
+---
+
+## Task3.5 执行记录（2026-12-23 23:42）
+
+### 新增/修改文件
+
+- `backend/oa-boot/src/main/resources/db/migration/V3__init_audit_log.sql`（新建）：创建 `sys_login_log`、`sys_oper_log` 两表、8 个二级索引与 3 个 CHECK 约束
+- `backend/oa-common/src/main/java/com/oa/common/api/PageResult.java`（新建）：通用分页返回体 `{total, page, size, records}`
+- `backend/oa-common/src/main/java/com/oa/common/log/OperationLog.java`、`OperationType.java`（新建）：操作日志注解与操作类型枚举
+- `backend/oa-system/src/main/java/com/oa/system/entity/SysLoginLog.java`、`SysOperLog.java`、`mapper/SysLoginLogMapper.java`、`SysOperLogMapper.java`（新建）：审计日志实体与 MyBatis-Plus Mapper
+- `backend/oa-boot/src/main/java/com/oa/boot/audit/AuditValues.java`、`ClientRequestInfo.java`、`AuditLogWriter.java`、`LoginLogService.java`、`OperLogService.java`、`OperationLogSanitizer.java`、`OperationLogAspect.java`（新建）：字段截断、请求信息解析（不信任 XFF）、`REQUIRES_NEW` 独立事务写入、登录/操作日志服务、递归脱敏与 AOP 切面
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/log/LoginLogItem.java`、`OperLogItem.java`、`service/LogQueryService.java`、`controller/SystemLogController.java`（新建）：日志分页查询接口
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/AuthController.java`（修改）：登录传递客户端 IP/UA；刷新、退出登录标注 `@OperationLog`
+- `backend/oa-boot/src/main/java/com/oa/boot/service/AuthService.java`（修改）：`login(request, remoteIp, userAgent)` 在各结果分支写登录日志（失败原因仅内部记录，对外统一 `用户名或密码错误`）
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/SystemMenuController.java`（修改）：菜单查询标注 `@OperationLog(QUERY, saveParams=false)`
+- `backend/oa-boot/pom.xml`（修改）：新增 `org.springframework.boot:spring-boot-starter-aspectj`
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.3.0` → `v0.4.0`
+- `backend/oa-boot/src/test/java/com/oa/boot/audit/LoginLogServiceTest.java`、`OperLogServiceTest.java`、`OperationLogAspectTest.java`、`service/AuthServiceTest.java`、`service/LogQueryServiceTest.java`、`it/PermissionHttpIT.java`（新建）：19 个新增单元测试与 10 个真实 HTTP 集成测试
+- `docs/AUDIT_LOG.md`（新建）：审计日志设计、脱敏规则、查询 API、验证与限制
+- `docs/ER.md`、`docs/API.md`、`docs/PROGRESS.md`（修改）：V3 表结构、日志接口文档、验证与进度记录
+
+### 关键设计决策
+
+- **独立事务与失败隔离**：`AuditLogWriter` 使用 `@Transactional(propagation = REQUIRES_NEW)`，日志写入异常被业务服务捕获为 WARN，绝不改变登录/业务接口返回或异常语义
+- **登录日志**：账号不存在不写 `user_id`；停用账号保留 `user_id`，内部原因 `账号已停用或不可用`；错误密码 `用户名或密码错误`；成功写 `登录成功`；登录接口不加操作日志注解，避免重复记录
+- **操作日志切面**：`@Around` 环绕通知，支持方法级/类级注解；成功/异常均记录并原样抛出异常；`costMs` 为方法执行耗时；`OperationLogSanitizer` 跳过多类不可序列化/敏感参数并递归脱敏 `password/passwd/pwd/secret/token/authorization/credential/privatekey`，参数 JSON 截断 4000 字符
+- **刷新令牌操作人补齐**：刷新请求通常不带访问令牌，切面在无 JWT 时从返回值 `Result.data()` 解包 `AuthTokenResponse.user()` 补齐 `userId/username`（成功有操作人，失败匿名）
+- **日志查询**：仅提供只读分页 API，受 `system:log:list` 按钮权限保护，不做数据权限过滤；`status`/`page`/`size` 参数校验（`size` 1~100），日期区间起止校验（`startDate > endDate` 返回 400 `40000`），`operType` 自动转大写精确匹配
+- **客户端信息**：`ClientRequestInfo` 取 `remoteAddr` 与 `User-Agent`，不信任 `X-Forwarded-For`
+
+### 对外接口
+
+- `GET /api/v1/system/login-logs`：登录日志分页查询（`system:log:list`）
+- `GET /api/v1/system/oper-logs`：操作日志分页查询（`system:log:list`）
+- OpenAPI 版本 `v0.4.0`；既有登录/刷新/登出响应契约不变，新增登录日志与操作日志审计副作用
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+# 启动 MySQL/Redis 容器并加载 deploy/.env、随机 OA_JWT_SECRET 后：
+$env:OA_RUN_MYSQL_IT = 'true'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=DataPermissionMysqlIT,PermissionHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 启动打包 jar 冒烟：/api/v1/health、/api/v1/baseline 401、/v3/api-docs
+# 清理临时目录、数据、进程与容器
+```
+
+### 验证结果摘要
+
+- 单元测试：**62/62 PASS**（`oa-common` 5；`oa-boot` 57 = 原有 38 + 新增 19）；7 模块 `BUILD SUCCESS`
+- 真实环境集成测试：**22/22 PASS**（`DataPermissionMysqlIT` 12/12 回归 + `PermissionHttpIT` 10/10）；Flyway V3 自动应用成功
+- 打包 jar 冒烟：健康检查 200 `UP`；未认证 `/api/v1/baseline` 401 `code=40100`；`/v3/api-docs` 200 `version=v0.4.0` 且包含两个日志查询接口
+- 清理：8 张表均 0 行、Redis `DBSIZE=0`；后端进程与容器停止；`.tmp-task35` 已删除；命名卷保留
+
+### 已知风险/待确认
+
+- 已按规则完成 Task3.5 并停止，不提前执行 Task4.1；等待用户回复“批准继续 Task4.1”。
+- 审计日志限制（仅标注方法、方法级 403 不写操作日志、只追加无归档、同步写入额外一次 DB 连接、IP 不信任 XFF、脱敏字段名规则与 4000 字符截断）见 `docs/AUDIT_LOG.md` 第 8 节及本文件“已知风险”Task3.5 条目。
 
 ---
 
@@ -1213,4 +1285,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task2.3 Lenis 平滑滚动与 `prefers-reduced-motion` 降级（表格/表单不劫持；等待用户回复“批准继续 Task2.3”后才可执行）。后续后端联调前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d`，再以 `OA_DB_USERNAME` / `OA_DB_PASSWORD` 环境变量启动后端
+- 下一子任务：Task4.1 集成 Flowable 8.0.0，初始化表，验证与 Spring Boot 4.2.1 兼容性；如有问题按规则回退 Spring Boot 4.1.4 并记录（等待用户回复“批准继续 Task4.1”后才可执行）。

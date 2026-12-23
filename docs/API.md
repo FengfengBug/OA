@@ -1,7 +1,7 @@
-# OA 认证、RBAC 与数据权限 API 文档（Task3.2–3.4）
+# OA 认证、RBAC、数据权限与审计日志 API 文档（Task3.2–3.5）
 
 - 更新日期：2026-12-23
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · MySQL 8.4.13 · Redis 7.4.12
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -170,6 +170,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 - 响应不包含密码哈希。
 - 成功登录会更新 `sys_user.last_login_at` 与 `sys_user.last_login_ip`（IP 取 `HttpServletRequest.getRemoteAddr()`，按 45 字符截断兼容 IPv6）。
+- 每次登录尝试（成功/账号不存在/密码错误/账号停用）都会写入 `sys_login_log`（`status=1/0`，不记录密码）；日志写入失败不影响登录响应，详见 `docs/AUDIT_LOG.md`。
 - `user.roles` 只包含 `sys_role.deleted = 0 AND status = 1` 的角色，按 `sort_order, id` 排序；停用/逻辑删除的角色不会签发。
 
 失败响应：
@@ -209,7 +210,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | 刷新令牌对应用户已停用或逻辑删除 | 401 | 40100 | `登录状态已失效，请重新登录` |
 | 缺少或空白 `refreshToken` | 400 | 40001 | `refreshToken: 刷新令牌不能为空` 等 |
 
-注意：刷新令牌采用一次性轮换；客户端必须用响应中的新刷新令牌覆盖旧值，使用旧令牌重放必然失败。并发刷新同一令牌时只有一个请求会成功。
+注意：刷新令牌采用一次性轮换；客户端必须用响应中的新刷新令牌覆盖旧值，使用旧令牌重放必然失败。并发刷新同一令牌时只有一个请求会成功。该接口由操作日志切面记录 `oper_type=REFRESH`：成功日志从返回用户资料补齐 `user_id/username`，成功/失败日志中的 `refreshToken` 均脱敏为 `***`，失败且匿名时操作人为空。
 
 ### 4.3 退出登录
 
@@ -246,6 +247,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 当前访问令牌的 `jti` 写入 Redis 黑名单，之后访问任何受保护接口返回 `401`。
 - 当前刷新令牌从 Redis 删除，之后刷新返回 `401`。
 - 若 `refreshToken` 不属于当前用户或已失效，不报错（避免信息泄露），仍注销当前访问令牌。
+- 该接口由操作日志切面记录 `oper_type=LOGOUT`，操作人取当前访问令牌主体，请求参数中的 `refreshToken` 脱敏为 `***`。
 
 失败响应：
 
@@ -270,7 +272,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
     "status": "UP",
     "application": "oa",
     "database": "MySQL 8.4.13",
-    "migrationVersion": "2",
+    "migrationVersion": "3",
     "configCount": 1,
     "systemName": "OA 工作流协同办公系统"
   }
@@ -398,6 +400,102 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 方法级鉴权异常由 `SecurityExceptionHandler`（`@Order(HIGHEST_PRECEDENCE)`）处理，避免被 `oa-common` 的兜底 `Exception` 处理器误转为 500。
 
+该接口由操作日志切面记录 `oper_type=QUERY`（`module=系统菜单`、`operation=查询全部启用菜单树`、`saveParams=false`）；因方法级鉴权在进入控制器方法前已拒绝，缺少 `system:menu:list` 的 403 请求不会产生操作日志。
+
+### 4.8 登录日志分页查询
+
+`GET /api/v1/system/login-logs`
+
+- 认证：Bearer 访问令牌
+- 方法级权限：`@PreAuthorize("hasAuthority('system:log:list')")`
+- 排序：`login_at DESC, id DESC`；日志查询不做数据权限过滤，由按钮权限控制
+- 参数均通过 URL Query 传递：
+
+| 参数 | 类型 | 默认 | 校验 | 说明 |
+|---|---|---|---|---|
+| `page` | int | `1` | ≥1 | 页码（服务层再次保护） |
+| `size` | int | `20` | 1~100 | 每页条数（服务层再次限制最大 100） |
+| `username` | string | - | ≤64 | 账号模糊过滤 |
+| `status` | int | - | 0 或 1 | 1 成功 / 0 失败 |
+| `startDate` | `YYYY-MM-DD` | - | ISO 日期 | 起始日期（含当日 00:00:00） |
+| `endDate` | `YYYY-MM-DD` | - | ISO 日期，且不早于 `startDate` | 结束日期（含当日，查询 `< 次日 00:00:00`） |
+
+成功响应 `200`：
+
+```json
+{
+  "code": 0,
+  "message": "操作成功",
+  "data": {
+    "total": 1,
+    "page": 1,
+    "size": 20,
+    "records": [
+      {
+        "id": 1,
+        "userId": 100,
+        "username": "zhangsan",
+        "status": 1,
+        "ip": "127.0.0.1",
+        "userAgent": "Mozilla/5.0 ...",
+        "message": "登录成功",
+        "loginAt": "2026-12-23T15:30:00"
+      }
+    ]
+  },
+  "timestamp": "2026-12-23T15:31:00Z"
+}
+```
+
+### 4.9 操作日志分页查询
+
+`GET /api/v1/system/oper-logs`
+
+- 认证：Bearer 访问令牌
+- 方法级权限：`@PreAuthorize("hasAuthority('system:log:list')")`
+- 排序：`oper_at DESC, id DESC`；仅只读查询，不提供修改/删除日志接口
+
+| 参数 | 类型 | 默认 | 校验 | 说明 |
+|---|---|---|---|---|
+| `page` / `size` | int | `1` / `20` | 同 4.8 | 分页 |
+| `username` | string | - | ≤64 | 操作人账号模糊过滤 |
+| `module` | string | - | ≤64 | 业务模块模糊过滤 |
+| `operType` | string | - | ≤16 | 操作类型精确过滤（大小写不敏感，服务层转大写；`LOGIN/LOGOUT/REFRESH/CREATE/UPDATE/DELETE/QUERY/EXPORT/IMPORT/OTHER`） |
+| `status` | int | - | 0 或 1 | 1 成功 / 0 失败 |
+| `startDate` / `endDate` | `YYYY-MM-DD` | - | ISO 日期，起 ≤ 止 | 操作日期闭区间 |
+
+成功响应 `200`：`data` 为 `PageResult`，`records[]` 字段：
+
+```json
+{
+  "id": 2,
+  "userId": 100,
+  "username": "zhangsan",
+  "module": "认证管理",
+  "operation": "退出登录",
+  "operType": "LOGOUT",
+  "requestMethod": "POST",
+  "requestUri": "/api/v1/auth/logout",
+  "javaMethod": "com.oa.boot.controller.AuthController#logout",
+  "requestParams": "[{\"refreshToken\":\"***\"}]",
+  "status": 1,
+  "errorMsg": null,
+  "costMs": 12,
+  "ip": "127.0.0.1",
+  "userAgent": "Mozilla/5.0 ...",
+  "operAt": "2026-12-23T15:30:10"
+}
+```
+
+错误响应：
+
+| 场景 | HTTP | code | message |
+|---|---|---|---|
+| 未认证/令牌无效 | 401 | 40100 | `未登录或登录已过期` |
+| 缺少 `system:log:list` 权限 | 403 | 40300 | `无权访问该资源` |
+| `page<1`、`size` 超出 1~100、`status` 非 0/1、字段超长、日期格式非法 | 400 | 40001 | 参数校验明细 |
+| `startDate` 晚于 `endDate` | 400 | 40000 | `开始日期不能晚于结束日期` |
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -408,6 +506,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 当 Redis 不可用时，需要访问刷新/黑名单校验的认证接口会失败（fail-closed），不会跳过黑名单校验。
 - 前端集成、动态路由与 `v-permission` 约定详见 `docs/RBAC.md`。
 - 数据权限（Task3.4）：本任务不新增 HTTP 接口；标注 `@DataPermission` 的 Mapper 查询/更新/删除语句由 MyBatis-Plus `DataPermissionInterceptor` 按当前认证用户实时追加 `created_by = ?`、`dept_id IN (...)` 或 `1 = 0` 条件，多角色按 `全公司 > 本部门及下级 > 本部门 > 本人` 合并；完整规则与使用方式见 `docs/DATA_PERMISSION.md`。
+- 审计日志（Task3.5）：登录尝试写 `sys_login_log`；控制器方法标注 `@OperationLog` 时由 AOP 环绕切面写 `sys_oper_log`，成功/异常均记录且不影响业务，参数递归脱敏（敏感字段名替换 `***`）并截断；写入使用 `REQUIRES_NEW` 独立事务。日志查询仅需 `system:log:list` 权限，不做数据权限过滤；设计和限制见 `docs/AUDIT_LOG.md`。
 
 ## 6. 代码索引
 
@@ -431,9 +530,19 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/.../service/RbacQueryService.java` | 实时角色/权限查询、菜单树组装、当前用户上下文 |
 | `oa-boot/.../controller/AuthController.java` | `/api/v1/auth/login`、`/refresh`、`/logout`、`/me`、`/menus` |
 | `oa-boot/.../controller/SystemMenuController.java` | `GET /api/v1/system/menus`（`system:menu:list`） |
-| `oa-boot/.../dto/auth/*.java`、`dto/menu/MenuNode.java` | 登录/刷新/登出/当前用户上下文与菜单节点 DTO |
+| `oa-boot/.../controller/SystemLogController.java` | `GET /api/v1/system/login-logs`、`/oper-logs`（`system:log:list`） |
+| `oa-boot/.../service/LogQueryService.java` | 登录日志/操作日志分页查询、日期范围校验与分页边界保护 |
+| `oa-common/.../log/OperationLog.java`、`OperationType.java` | 操作日志注解与操作类型枚举 |
+| `oa-common/.../api/PageResult.java` | 通用分页返回体（`total/page/size/records`） |
+| `oa-system/.../entity/SysLoginLog.java`、`SysOperLog.java`、`mapper/SysLoginLogMapper.java`、`SysOperLogMapper.java` | 审计日志实体与 Mapper |
+| `oa-boot/.../audit/LoginLogService.java`、`OperLogService.java`、`AuditLogWriter.java` | 登录/操作日志记录、字段归一化、`REQUIRES_NEW` 独立事务与失败隔离 |
+| `oa-boot/.../audit/OperationLogAspect.java`、`OperationLogSanitizer.java`、`AuditValues.java`、`ClientRequestInfo.java` | 操作日志 AOP 切面、递归脱敏/截断、字段截断与请求信息解析 |
+| `oa-boot/src/main/resources/db/migration/V3__init_audit_log.sql` | Flyway V3：`sys_login_log`、`sys_oper_log` |
+| `oa-boot/.../dto/auth/*.java`、`dto/menu/MenuNode.java`、`dto/log/LoginLogItem.java`、`OperLogItem.java` | 登录/刷新/登出/当前用户上下文、菜单节点与日志响应 DTO |
 | `oa-boot/src/test/java/com/oa/boot/security/*.java` | JWT、黑名单校验、用户状态校验、Redis 令牌存储单元测试 |
-| `oa-boot/src/test/java/com/oa/boot/service/RbacQueryServiceTest.java` | 菜单树组装/权限合并/当前用户上下文单元测试 |
+| `oa-boot/src/test/java/com/oa/boot/service/RbacQueryServiceTest.java`、`AuthServiceTest.java`、`LogQueryServiceTest.java` | 菜单树/权限合并/当前用户上下文、登录日志、日志查询校验单元测试 |
+| `oa-boot/src/test/java/com/oa/boot/audit/LoginLogServiceTest.java`、`OperLogServiceTest.java`、`OperationLogAspectTest.java` | 审计日志服务与 AOP 切面单元测试（3 + 3 + 7） |
+| `oa-boot/src/test/java/com/oa/boot/it/PermissionHttpIT.java` | 权限、动态菜单、登录/操作日志与日志查询的真实 HTTP 集成测试（默认不执行，`OA_RUN_MYSQL_IT=true` 启用） |
 | `oa-boot/src/test/java/com/oa/boot/datascope/DataScopeServiceTest.java`、`OaDataPermissionHandlerTest.java` | 数据权限解析与 SQL 改写单元测试（10 + 12） |
 | `oa-boot/src/test/java/com/oa/boot/it/DataPermissionMysqlIT.java`、`it/mapper/DataScopeUserMapper.java` | 数据权限真实 MySQL 集成测试（默认不执行，`OA_RUN_MYSQL_IT=true` 启用） |
 | 前端 `src/api/*`、`src/stores/auth.ts`、`src/router/*`、`src/directives/permission.ts`、`src/layouts/navigation.ts`、`src/views/LoginView.vue`、`ForbiddenView.vue`、`SystemAccessView.vue` | 登录会话、单飞刷新、动态路由、动态侧栏/命令面板、按钮权限指令与权限演示页 |
@@ -459,5 +568,13 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 - 单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，43/43 通过（`oa-common` 5；`oa-boot` 38 = 原有 21 + `DataScopeServiceTest` 10 + `OaDataPermissionHandlerTest` 12）；无新增迁移，仍为 V2。
 - 真实 MySQL 集成验证：`DataPermissionMysqlIT` **12/12 PASS**（`OA_RUN_MYSQL_IT=true` 手动运行）：覆盖全公司/本部门及下级（含多级下级、排除停用部门）/本部门/本人、多角色取最大范围、无角色与停用角色按本人兜底、停用部门无数据、未认证无数据、表别名与原有 WHERE、分页 count、UPDATE 行数限制、`@InterceptorIgnore(dataPermission="true")` 跳过；测试事务回滚后 RBAC 六表 0 行。
-- HTTP 回归冒烟 **11/11 PASS**（真实打包 jar + MySQL/Redis）：健康检查、未认证 401、错误密码 401、登录、`/auth/me`、`/auth/menus`、`/system/menus` 403 `code=40300`、`/baseline` 200 `migrationVersion=2`、OpenAPI、登出、登出后 401。
+- HTTP 回归冒烟 **11/11 PASS**（真实打包 jar + MySQL/Redis）：健康检查、未认证 401、错误密码 401、登录、`/auth/me`、`/auth/menus`、`/system/menus` 403 `code=40300`、`/baseline` 200 `migrationVersion=2`（Task3.4 当时）、OpenAPI 检查、登出、登出后 401。
 - 清理：临时冒烟数据与 Redis 键归零，后端进程/容器已停止，端口释放，临时目录 `.tmp-task34` 已删除；详细设计见 `docs/DATA_PERMISSION.md`。
+
+### 7.4 Task3.5（登录日志、操作日志 AOP 与权限测试）
+
+- 迁移：Flyway 升至 **V3**（新增 `V3__init_audit_log.sql`，创建 `sys_login_log`、`sys_oper_log` 共 2 表 8 个二级索引 3 个 CHECK 约束）；本机 `flyway_schema_history` V1/V2/V3 均成功，`GET /api/v1/baseline` 启动后 `migrationVersion=3`。
+- 单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，**62/62 PASS**（`oa-common` 5；`oa-boot` 57，含 Task3.5 新增 19：`LoginLogServiceTest` 3、`OperLogServiceTest` 3、`OperationLogAspectTest` 7、`AuthServiceTest` 4、`LogQueryServiceTest` 2）。
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12，随机端口嵌入式 Tomcat）：`PermissionHttpIT` **10/10 PASS**、`DataPermissionMysqlIT` 回归 **12/12 PASS**，合计 **22/22 PASS**。覆盖健康检查公开/未认证 401、错误密码/未知账号/停用账号登录失败日志且不改 `last_login`、成功登录日志与 `last_login` 更新、`/auth/me` 权限与 `/auth/menus` 动态菜单（排除隐藏/停用）、无按钮权限 403 且不写操作日志、授权菜单查询写操作日志元数据、刷新成功/失败日志脱敏（成功补齐操作人，失败匿名为空）、登出日志脱敏并注销访问/刷新令牌、日志查询分页/过滤/参数校验（`status=2`、`size=101`→400 `40001`；`startDate>endDate`→400 `40000`）、同一访问令牌撤销/恢复权限立即 403/200。
+- 打包 jar 冒烟：Java 25 启动成功；`GET /api/v1/health` 200 `status=UP`；未认证 `GET /api/v1/baseline` 401 `code=40100`；`GET /v3/api-docs` 返回 `info.version=v0.4.0` 且包含 `/api/v1/system/login-logs` 与 `/api/v1/system/oper-logs`。
+- 清理：测试后 8 张表（RBAC 六表 + 两张日志表）行数均为 0，Redis `DBSIZE=0`；临时目录、后端进程与 Docker 容器已停止。

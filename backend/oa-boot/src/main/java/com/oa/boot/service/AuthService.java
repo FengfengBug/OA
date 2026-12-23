@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.oa.boot.audit.LoginLogService;
 import com.oa.boot.dto.auth.AuthTokenResponse;
 import com.oa.boot.dto.auth.LoginRequest;
 import com.oa.boot.dto.auth.UserProfile;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 public class AuthService {
 
     public static final String LOGIN_FAILED_MESSAGE = "用户名或密码错误";
+    public static final String ACCOUNT_UNAVAILABLE_MESSAGE = "账号已停用或不可用";
     public static final String SESSION_INVALID_MESSAGE = "登录状态已失效，请重新登录";
     private static final int LAST_LOGIN_IP_MAX_LENGTH = 45;
 
@@ -33,34 +35,45 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final TokenStoreService tokenStoreService;
+    private final LoginLogService loginLogService;
 
     public AuthService(SysUserMapper userMapper, RbacQueryService rbacQueryService,
             PasswordEncoder passwordEncoder, JwtTokenService jwtTokenService,
-            TokenStoreService tokenStoreService) {
+            TokenStoreService tokenStoreService, LoginLogService loginLogService) {
         this.userMapper = userMapper;
         this.rbacQueryService = rbacQueryService;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.tokenStoreService = tokenStoreService;
+        this.loginLogService = loginLogService;
     }
 
     /**
      * 账号密码登录。账号不存在、密码错误、用户被禁用或逻辑删除时返回同一提示，避免账号枚举。
+     * 每次登录尝试（成功或失败）都会写入登录日志；登录日志写入失败不影响登录结果。
      *
-     * @param request  登录请求
-     * @param remoteIp 客户端 IP
+     * @param request   登录请求
+     * @param remoteIp  客户端 IP
+     * @param userAgent 客户端 User-Agent
      * @return 令牌与用户资料
      */
-    public AuthTokenResponse login(LoginRequest request, String remoteIp) {
+    public AuthTokenResponse login(LoginRequest request, String remoteIp, String userAgent) {
         String username = request.username().trim();
         SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery()
                 .eq(SysUser::getUsername, username)
                 .eq(SysUser::getDeleted, 0)
                 .last("LIMIT 1"));
-        if (user == null
-                || !Integer.valueOf(1).equals(user.getStatus())
-                || user.getPassword() == null
-                || !passwordEncoder.matches(request.password(), user.getPassword())) {
+        if (user == null) {
+            loginLogService.recordFailure(null, username, remoteIp, userAgent, LOGIN_FAILED_MESSAGE);
+            throw new BusinessException(ResultCode.UNAUTHORIZED, LOGIN_FAILED_MESSAGE);
+        }
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            loginLogService.recordFailure(user.getId(), username, remoteIp, userAgent,
+                    ACCOUNT_UNAVAILABLE_MESSAGE);
+            throw new BusinessException(ResultCode.UNAUTHORIZED, LOGIN_FAILED_MESSAGE);
+        }
+        if (user.getPassword() == null || !passwordEncoder.matches(request.password(), user.getPassword())) {
+            loginLogService.recordFailure(user.getId(), username, remoteIp, userAgent, LOGIN_FAILED_MESSAGE);
             throw new BusinessException(ResultCode.UNAUTHORIZED, LOGIN_FAILED_MESSAGE);
         }
 
@@ -69,7 +82,9 @@ public class AuthService {
                 .set(SysUser::getLastLoginAt, LocalDateTime.now())
                 .set(SysUser::getLastLoginIp, truncateIp(remoteIp)));
 
-        return issueTokens(user, rbacQueryService.findRoleCodes(user.getId()));
+        AuthTokenResponse response = issueTokens(user, rbacQueryService.findRoleCodes(user.getId()));
+        loginLogService.recordSuccess(user.getId(), user.getUsername(), remoteIp, userAgent);
+        return response;
     }
 
     /**
