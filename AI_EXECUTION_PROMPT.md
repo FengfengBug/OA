@@ -19,10 +19,10 @@
 
 这是一个企业级 OA 工作流协同办公系统，后端必须是 Java 技术栈：
 
-- Java 17
-- Spring Boot 3.2.x
-- MyBatis-Plus 3.5.x
-- Flowable 7.x
+- Java 25 LTS
+- Spring Boot 4.2.1
+- MyBatis-Plus 3.5.19
+- Flowable 8.0.0
 - MySQL 8、Redis 7、MinIO
 - Spring Security + JWT
 - Flyway、Knife4j、EasyExcel、WebSocket/SSE

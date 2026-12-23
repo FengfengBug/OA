@@ -145,27 +145,27 @@
 
 ### 4.1 后端（必须使用 Java）
 
-- **Java 17 LTS**（Temurin 17；不锁定 Java 21，避免兼容风险）
-- **Maven 3.9+**
-- **Spring Boot 3.2.x**
+- **Java 25 LTS**（Eclipse Temurin 25.0.5.1+2，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2`；2026-12-23 经用户批准升级基线）
+- **Maven 3.9.16**（以项目内 Maven Wrapper 固定版本，不依赖全局 Maven）
+- **Spring Boot 4.2.1**（Spring Framework 7 / Spring Security 7 / Jackson 3 / JUnit 6）
 - **Spring Security + JWT**
-- **MyBatis-Plus 3.5.x**
+- **MyBatis-Plus 3.5.19**（`mybatis-plus-spring-boot4-starter`）
 - **MySQL 8.0**
 - **Redis 7**
-- **Flowable 7.0.x**（Spring Boot 3 适配；若 Task4.1 验证存在兼容问题，经用户批准后回退 Spring Boot 2.7.18 + Flowable 6.8.0，并记录决策）
+- **Flowable 8.0.0**（Spring Boot 4 / Spring Framework 7 / Jackson 3；若 Task4.1 验证与 Spring Boot 4.2.1 存在兼容问题，经用户批准后回退 Spring Boot 4.1.4，并记录决策）
 - **Flyway** 数据库迁移
 - **MinIO** 文件存储
 - **WebSocket / SSE** 实时通知
-- **Knife4j / Swagger** 接口文档
-- **EasyExcel** 导入导出
+- **Knife4j 5.0.0**（`knife4j-openapi3-boot4-spring-boot-starter`，OpenAPI 3 / springdoc 3.x）接口文档
+- **EasyExcel** 导入导出（若与 Spring Boot 4 / JDK 25 不兼容，经确认后改用维护更活跃的 FastExcel）
 - **Spring Scheduled / Quartz** 定时任务
 - **RabbitMQ 可选**，非必需；未批准不引入
 
 ### 4.2 前端
 
-- Node 20+
-- pnpm 9+
-- Vue 3.4+ + TypeScript + Vite 5+
+- Node 24 LTS（已安装 v24.15.0）
+- pnpm 9+（已安装 9.15.9）
+- Vue 3.5+ + TypeScript + Vite 8+
 - Pinia + Vue Router
 - Tailwind CSS 或 UnoCSS
 - motion-v（Vue 版 Framer Motion 风格）做布局动画/弹簧/共享元素
@@ -266,7 +266,7 @@ Java 包名统一：`com.oa.*`。Controller 不写业务 SQL；Service 层负责
 1. **一次只执行一个子任务**，完成后必须更新 `docs/PROGRESS.md` 并等待用户批准，禁止连续执行下一子任务。
 2. 所有路径使用项目根目录相对路径，禁止写到 `D:\Project\Java\OA` 之外。
 3. 代码必须可编译、可启动、可验证；不能只给伪代码。
-4. 后端必须使用 Java 17 + Spring Boot + MyBatis-Plus；不得用 Node/Python 替代核心后端。
+4. 后端必须使用 Java 25 LTS + Spring Boot 4 + MyBatis-Plus；不得用 Node/Python 替代核心后端。
 5. 数据库变更必须写 Flyway 脚本。
 6. 接口统一 `/api/v1`，统一 `Result<T>`，统一异常码。
 7. 前端必须复用设计系统组件，禁止页面私写玻璃样式。
@@ -318,7 +318,7 @@ Java 包名统一：`com.oa.*`。Controller 不写业务 SQL；Service 层负责
 
 ### Task1 项目基线与环境
 - **Task1.1** 环境审计与文档落盘：检查 Java/Maven/Node/pnpm/Docker；创建目录结构；确认本文件与 Prompt 存在；生成 `docs/PROGRESS.md`。
-- **Task1.2** 创建后端 Maven 多模块骨架：`oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot`，Spring Boot 启动成功，健康检查 `/api/v1/health`。
+- **Task1.2** 创建后端 Maven 多模块骨架（Java 25 LTS + Spring Boot 4.2.1）：`oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot`，Spring Boot 启动成功，健康检查 `/api/v1/health`。
 - **Task1.3** 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架，能启动并显示 App Shell 占位。
 - **Task1.4** 编写 `deploy/docker-compose.yml`：MySQL 8、Redis 7、MinIO；提供 `.env.example`；验证容器启动。
 - **Task1.5** 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常；提交基线验证报告。
@@ -338,7 +338,7 @@ Java 包名统一：`com.oa.*`。Controller 不写业务 SQL；Service 层负责
 - **Task3.5** 实现登录日志与操作日志 AOP；完成权限测试。
 
 ### Task4 Flowable 工作流核心
-- **Task4.1** 集成 Flowable 7，初始化表，验证兼容性；如有问题按规则回退并记录。
+- **Task4.1** 集成 Flowable 8.0.0，初始化表，验证与 Spring Boot 4.2.1 的兼容性；如有问题按规则回退 Spring Boot 4.1.4 并记录。
 - **Task4.2** 实现流程定义部署、版本、启用/挂起、列表查询。
 - **Task4.3** 实现统一 `WorkflowService`：启动、同意、驳回、撤回、转办、加签、催办、委派。
 - **Task4.4** 实现待办/已办/我发起/抄送 API 与分页。
@@ -411,9 +411,9 @@ Java 包名统一：`com.oa.*`。Controller 不写业务 SQL；Service 层负责
 
 AI 在 Task1.1 检查并按需安装/升级：
 
-- JDK 17（Temurin）
-- Maven 3.9+
-- Node 20+、pnpm 9+
+- JDK 25 LTS（Temurin 25，已安装）
+- Maven 3.9.16（项目内 Maven Wrapper）
+- Node 24 LTS、pnpm 9+
 - Docker Desktop / Docker Engine + Compose
 - Git
 - MySQL 客户端（可选）
