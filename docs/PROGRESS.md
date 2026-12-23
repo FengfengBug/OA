@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task3 认证与 RBAC
-- 当前子任务：Task3.2
+- 当前子任务：Task3.3
 - 状态：已完成待审批
-- 最近更新：2026-12-23 22:32
+- 最近更新：2026-12-23 23:02
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -19,8 +19,9 @@
   - [x] Task2.5 创建设计系统展示页 `/design-system`，集中演示令牌与六大基础组件，完成视觉/交互验证并输出 5 张截图与 1 段交互录屏
   - [x] Task3.1 设计并迁移用户、部门、角色、菜单及关联表（Flyway V2 六表 + `docs/ER.md`）
   - [x] Task3.2 实现 JWT 登录、Spring Security 鉴权、刷新/登出
+- [x] Task3.3 实现动态菜单/路由与按钮权限（实时 RBAC 查询、登录页/路由守卫/动态侧栏、v-permission、`/system/access` 验证页）
 - 待执行子任务：
-  - [ ] Task3.3 实现动态菜单/路由与按钮权限
+  - [ ] Task3.4 实现数据权限拦截器（本人/本部门/本部门及下级/全公司）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -77,6 +78,11 @@
   - Task3.2：持久化测试数据采用临时部门/用户/角色（`9001/9002`，用户密码为临时生成 BCrypt 哈希，临时 JWT 密钥为每次运行随机生成且只存在于临时环境变量），执行 `verify-auth.ps1` HTTP 集成验证 → **26/26 PASS**：健康检查公开 200；`/api/v1/baseline` 未登录/伪造令牌返回 401 统一 JSON；`/v3/api-docs` 含 `bearerAuth` 与认证接口；错误密码、不存在账号、停用账号均返回同一 401 `用户名或密码错误`；空密码 400/40001；正确登录返回 `tokenType=Bearer`、三段式 JWT（HS256）、刷新令牌≥43 字符、`expiresIn=1800`、用户资料正确且响应不含 `password`；JWT `iss=oa`、`sub=9001`、`username=task32_admin`、`roles=[TASK32_ADMIN]`（停用角色已过滤）、`token_type=access`、`jti` 非空、`exp-iat=1800`；Redis `oa:auth:refresh:<sha256>` 值为 `9001`、TTL>604000、无原始令牌键；携带 Bearer 访问 `/api/v1/baseline` 200（`migrationVersion=2`）；篡改签名 401；刷新成功且新令牌与旧不同，旧刷新重放 401，旧键删除新键存在；新访问令牌访问 baseline 200；未认证登出 401；登出缺刷新令牌 400/40001；登出成功 200 `已退出登录`；登出后原访问令牌 401、原刷新令牌 401；Redis 黑名单 `oa:auth:blacklist:<jti>` 存在且 TTL 为访问令牌剩余寿命（1600~1800 秒）
   - Task3.2：动态补充验证通过：登录后 MySQL `sys_user.last_login_at` 非空、`last_login_ip=127.0.0.1`；将用户 `status=0` 后其刷新令牌返回 401 `登录状态已失效，请重新登录`；将角色 `status=0` 后刷新返回 200 且 `roles=[]`，恢复角色 `status=1` 后刷新恢复 `roles=[TASK32_ADMIN]`（刷新实时加载启用角色）
   - Task3.2：验证后清理：停止 Java 进程，MySQL 临时部门/用户/角色/关联表行数均为 0，Redis `oa:auth:*` 键数量 0，`docker compose down` 后 8080/3307/6379 均未监听；临时目录 `.tmp-task32`（含临时 SQL/脚本/日志/密钥文件）已删除；命名卷 `oa_mysql_data` 等保留
+  - Task3.3：`.\mvnw.cmd -B test` / `clean package` → 7 模块 BUILD SUCCESS，单元测试 **26/26 通过**（oa-common 5；oa-boot 21：HealthControllerTest 1、JwtTokenServiceTest 4、AccessTokenValidatorTest 3、TokenStoreServiceTest 5、ActiveUserValidatorTest 2、RbacQueryServiceTest 6；不依赖数据库/Redis）；生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task3.3：前端 `npm run type-check`（`vue-tsc -b`）与 `npm run build`（`vue-tsc -b && vite build`）通过；Vite 8.4.5 构建 3406 modules，新增 `LoginView`、`ForbiddenView`、`SystemAccessView` 路由分包
+  - Task3.3：启动 MySQL 8.4.13 + Redis 7.4.12 与 JDK 25 后端（无新增 Flyway 迁移，V2 保持），临时写入部门/用户/角色/目录/菜单/按钮/关联（ID 段 9001/9100+，密码为临时 BCrypt 哈希，JWT 密钥每次随机生成且仅存临时环境变量），执行 `api-test.mjs` HTTP 集成验证 → **15/15 PASS**：健康检查 200；未认证访问 `/auth/me`、`/system/menus`、`/baseline` 统一 401 JSON；OpenAPI v0.3.0 含新增接口；错误密码 401；管理员登录及 `/auth/me` 返回 9 项权限（含 `system:menu:list`、`system:user:create`，不含 `system:user:delete`、`disabled:view`）；`/auth/menus` 返回 2 个目录/6 个菜单并排除按钮/隐藏/停用；`/system/menus` 管理员 200 返回 12 节点（含按钮与隐藏节点）；基础权限账号菜单裁剪为工作台+菜单与权限、权限集 3 项；其访问 `/system/menus` 返回 HTTP 403 `code=40300`（方法级 `@PreAuthorize` 拒绝经 `SecurityExceptionHandler` 输出，非 500）；同一访问令牌下收回/恢复按钮权限立即 403/200；停用/恢复菜单立即移除/恢复路由与权限；停用/恢复用户立即 401/200（`ActiveUserValidator`）；刷新轮换/旧刷新重放 401/登出黑名单/`/baseline` 回归全部通过
+  - Task3.3：Edge headless CDP 浏览器端到端验证 → **13/13 PASS**：未登录访问 `/dashboard` 重定向 `/login?redirect=/dashboard`；错误密码展示后端提示且不写本地会话；管理员登录后动态侧栏 6 项/2 个目录分组（隐藏与停用菜单未出现）、顶栏真实用户“测试管理员/研发中心”；侧栏跳转动态路由 `/system/access`，按钮显隐正确（读取系统菜单/新增用户可见、删除用户隐藏），点击读取系统菜单得到 HTTP 200/根节点 2 个/共 12 节点；刷新 `/system/access` 恢复会话并重新注册动态路由；命令面板 6 个动态页面 + 3 个快捷操作（含退出登录），搜索“菜单”跳转正常；顶栏登出清空本地会话并重新拦截 `/dashboard`；基础权限账号仅渲染工作台+菜单与权限 2 项，直接访问 `/approvals` 落到 404（动态路由未注册），`/system/access` 仅删除用户演示按钮可见（读取系统菜单/新增用户隐藏），页面直接 fetch `/api/v1/system/menus` 返回 HTTP 403 `code=40300`；篡改本地 accessToken 后刷新页面，`/auth/me` 与 `/auth/menus` 并发 401 触发单飞刷新并轮换 refreshToken，恢复动态路由；命令面板“退出登录”完成登出；390×844 登录页无横向溢出；无未捕获异常与控制台错误
+  - Task3.3：验证后清理：停止 Java/Vite/Edge 验证进程；MySQL RBAC 六表行数均为 0；Redis `oa:auth:*` 键数量 0；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；临时目录 `.tmp-task33`（SQL/脚本/截图/Edge profile/临时密钥文件）已删除；命名卷 `oa_mysql_data` 等保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -107,11 +113,15 @@
   - Task3.2：`OA_JWT_SECRET` 为必填环境变量，UTF-8 至少 32 字节；缺失或过短会在启动绑定 `JwtProperties` 时 fail-fast；`deploy/.env.example` 仅含占位符，禁止把真实密钥或本地 `.env` 提交到仓库。本地联调前需在 shell 设置 `OA_JWT_SECRET`/`OA_DB_*`/`OA_REDIS_*`（可后续将本机 `deploy/.env` 补充 `OA_JWT_SECRET` 便于复用）
   - Task3.2：访问令牌为无状态 HS256 JWT（默认 30 分钟），登出只把当前访问令牌 `jti` 写入 Redis 黑名单并撤销当前刷新令牌；刷新轮换前签发且未登出的旧访问令牌在自然过期前仍有效。若后续要求“退出后所有设备/全部历史访问令牌立即失效”，需增加按用户的令牌版本号或全量黑名单策略
   - Task3.2：刷新令牌采用一次性轮换（Redis `GETDEL`）；客户端必须保存最新 `refreshToken`，旧令牌重放返回 401；并发刷新同一令牌只有一个能成功。Redis 中只存刷新令牌的 SHA-256 摘要，不存原值；Redis 不可用时认证接口 fail-closed（不会跳过黑名单校验）
-  - Task3.2：JWT 中 `roles` 是签发时启用角色快照；角色变更/停用不会立即影响已签发访问令牌（最长 30 分钟），刷新令牌或重新登录会重新加载最新启用角色；后续 Task3.3 做菜单/按钮权限时需明确该延迟窗口或增加主动失效策略
+  - Task3.2/3.3：JWT 中的 `roles` 仍是签发时启用角色快照，仅作展示/排障；Task3.3 起接口 `ROLE_*` 与权限标识改为每次请求通过 `RbacQueryService` 实时查库生成，角色停用、按钮权限收回或菜单停用/隐藏在同一访问令牌的下一次请求立即生效。用户停用/逻辑删除由 `ActiveUserValidator` 在令牌校验阶段立即返回 401。代价是每个已认证请求增加数据库查询（用户状态、角色、菜单/权限），后续如成为瓶颈可在角色/菜单变更处引入短 TTL 缓存或版本号失效
   - Task3.2：`SecurityConfig` 白名单当前包含 `/api/v1/health`、`/api/v1/auth/login`、`/api/v1/auth/refresh`、OpenAPI/Knife4j 文档与 `/error`；`/api/v1/baseline` 等其余接口均需 Bearer 令牌；`/v3/api-docs`、`/doc.html` 目前为开发期公开，生产部署前应关闭或加访问控制
   - Task3.2：`JwtTokenService` 的 `iss` 默认值为普通字符串 `oa`（不是 URL）；Spring Security 的 `Jwt.getIssuer()` 会按 URL 解析并抛错，后续读取签发者请用 `getClaimAsString("iss")` 或配置合法 URL 格式 issuer
-  - Task3.2：当前只提供登录/刷新/登出接口，`TokenResponse.user` 已包含部门名与启用角色列表；尚未实现 `/api/v1/auth/me` 获取当前用户接口（Task3.2 未要求），后续前端接入时可按需补充并复用 `Jwt` principal / `sub`
-  - Task2.4：导航菜单与命令面板共享 `src/layouts/navigation.ts`；新增业务路由时同步更新 `shellNavItems`（含图标、关键词），命令面板自动生成跳转命令。全局 Ctrl/⌘+K 监听在 `AppShell.vue`，命令面板使用 Reka Dialog + `lockScroll` + `data-lenis-prevent` 列表滚动
+  - Task3.2（已由 Task3.3 扩展）：Task3.3 已新增 `GET /api/v1/auth/me`（当前用户资料 + 权限标识集合）、`GET /api/v1/auth/menus`（可见目录/菜单树）与 `GET /api/v1/system/menus`（受 `system:menu:list` 保护的只读菜单树），详见 `docs/API.md` 与 `docs/RBAC.md`
+  - Task2.4/3.3：导航已改为后端动态菜单驱动，`src/layouts/navigation.ts` 不再硬编码 `shellNavItems`，仅保留图标映射、菜单树分组与扁平化工具；新增前端页面必须在 `src/router/menuRegistry.ts` 登记 `component` 白名单键（如 `system/access/index`）并在 `sys_menu` 配置路径，否则不会注册路由/显示侧栏。侧栏与命令面板均读取 `useAuthStore().navGroups/navItems`，动态路由名固定 `menu-<菜单ID>` 并挂在 `shell` 父路由下；全局 Ctrl/⌘+K 监听仍在 `AppShell.vue`
+  - Task3.3：前端会话保存在 `localStorage['oa.auth.session']`（accessToken + refreshToken）以支持刷新恢复；生产环境建议将 refreshToken 改为 HttpOnly + Secure + SameSite Cookie，并配合 CSP 降低 XSS 风险。`http.ts` 401 单飞刷新在同一页面并发请求间共享，但多标签页共用同一刷新令牌时可能因一次性轮换互相失效，后续可增加 `BroadcastChannel` 同步或服务端宽限期
+  - Task3.3：`SecurityExceptionHandler` 以 `@Order(HIGHEST_PRECEDENCE)` 单独处理控制器方法级 `AccessDeniedException`/`AuthenticationException`，避免被 `oa-common` 的兜底 `Exception` 处理器误转为 500；后续新增全局异常处理器时保持该优先级，并确保 `@PreAuthorize` 拒绝返回 HTTP 403 `code=40300`
+  - Task3.3：`sys_menu.component` 仅为前端白名单键，禁止直接动态 `import()` 后端返回值；`sys_menu.icon` 未命中回退 `Circle`；隐藏菜单（`visible=0`）不进入路由树但权限集合仍包含其 `permission`，禁止访问应使用 `status=0`。权限标识精确匹配，不支持通配符；空目录/不可访问父节点下的孤立菜单会被服务层裁剪
+  - Task3.3：`/system/access` 仅作按钮权限演示与验证页，其中 `system:user:create`/`system:user:delete` 触发前端 Toast；真实用户管理接口后续必须各自加 `@PreAuthorize("hasAuthority('...')")`。数据库无种子数据与新增迁移（仍为 V2），演示账号/菜单统一留待 Task10.2 初始化
   - Task2.4：响应式断点为 `<= 1024px` 自动收起为 78px 图标栏、`<= 760px` 切换为悬浮抽屉；移动端抽屉打开时对 `#app-sidebar` 移除 `inert/aria-hidden`、workspace 加 `inert`、锁滚动并聚焦当前导航，遮罩/Esc 关闭归还焦点到顶栏菜单按钮，后续修改布局样式时保留这套可访问性语义
   - Task2.4：顶栏铃铛与命令面板“预览通知胶囊”共用固定 id `approval-preview` 的预览通知（重复触发替换而非叠加队列），真实通知在 Task6.5 接入 WebSocket/SSE 时改用唯一 id，并继续复用 `ToastIsland` 与 `useToast`；主题切换的 `meta[name="theme-color"]` 已改为唯一动态 meta（首屏内联脚本 + `theme.ts` 同步），不要恢复 media 双 meta 写法
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
@@ -124,7 +134,87 @@
   - Task1.5/Task3.2：Knife4j 文档 `/doc.html`、`/swagger-ui/**`、`/v3/api-docs/**` 已在 Task3.2 的 `SecurityConfig` 白名单中显式放行（开发期公开）；生产前应关闭或加访问控制
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V3__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V2（`sys_config` + RBAC 六表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task3.3
+- 下一步等待：用户批准继续 Task3.4
+
+---
+
+## Task3.3 执行记录（2026-12-23 23:02）
+
+### 新增/修改文件
+
+- `backend/oa-system/.../entity/SysMenu.java`（新建）：菜单实体（目录 M / 菜单 C / 按钮 F），普通 POJO 手写 getter/setter
+- `backend/oa-system/.../mapper/SysMenuMapper.java`（新建）：`selectEnabledMenusByUserId`（按启用角色/启用菜单联查去重排序）、`selectAllEnabledMenus`、`selectPermissionsByUserId`（非空权限去重排序）
+- `backend/oa-boot/.../dto/menu/MenuNode.java`（新建）：菜单树节点 record（id/parentId/name/type/path/component/redirect/permission/icon/sortOrder/visible/children）
+- `backend/oa-boot/.../dto/auth/CurrentUserResponse.java`（新建）：当前用户上下文（user + permissions）
+- `backend/oa-boot/.../service/RbacQueryService.java`（新建）：实时角色/权限/菜单树查询、当前用户上下文、`loadAuthorities`、`hasPermission`、空目录与孤立节点裁剪
+- `backend/oa-boot/.../service/AuthService.java`（修改）：复用 `RbacQueryService.findRoleCodes/buildUserProfile`，移除重复角色/部门查询逻辑
+- `backend/oa-boot/.../security/ActiveUserValidator.java`（新建）：JWT 解码校验阶段实时确认用户启用且未删除
+- `backend/oa-boot/.../security/SecurityExceptionHandler.java`（新建）：控制器方法级 401/403 统一 JSON 响应（最高优先级）
+- `backend/oa-boot/.../config/SecurityConfig.java`（修改）：`JwtDecoder` 追加 `ActiveUserValidator`；`JwtAuthenticationConverter` 改为调用 `RbacQueryService.loadAuthorities`
+- `backend/oa-boot/.../controller/AuthController.java`（修改）：新增 `GET /api/v1/auth/me`、`GET /api/v1/auth/menus`
+- `backend/oa-boot/.../controller/SystemMenuController.java`（新建）：`GET /api/v1/system/menus`（`@PreAuthorize("hasAuthority('system:menu:list')")`）
+- `backend/oa-boot/.../config/OpenApiConfig.java`（修改）：文档版本 `v0.3.0`，补充方法级鉴权说明
+- `backend/oa-boot/src/test/java/com/oa/boot/service/RbacQueryServiceTest.java`（新建）：菜单树裁剪/排序/按钮排除、完整菜单树、权限合并去重、当前用户上下文、停用/删除用户拒绝（6 个测试）
+- `backend/oa-boot/src/test/java/com/oa/boot/security/ActiveUserValidatorTest.java`（新建）：活跃用户通过、停用/不存在/非法 sub 拒绝（2 个测试）
+- `frontend/src/api/types.ts`、`session.ts`、`http.ts`、`auth.ts`、`system.ts`、`index.ts`（新建）：统一响应/菜单/用户类型、本地会话存储、Bearer 请求 + 401 单飞刷新、认证与系统菜单 API；删除 `frontend/src/api/.gitkeep`
+- `frontend/src/stores/auth.ts`（新建）：认证上下文 Pinia store（会话/用户/权限/菜单/登录/登出/ensureContext/reloadContext/hasPermission）
+- `frontend/src/router/menuRegistry.ts`（新建）：动态组件白名单、路径规范化、可导航判断
+- `frontend/src/router/dynamicRoutes.ts`（新建）：菜单树 → 动态路由同步/重置
+- `frontend/src/router/index.ts`（修改）：静态路由缩减为 `/login`、AppShell 外壳（home/forbidden/404）+ 路由守卫（登录态、上下文加载、动态路由注册、redirect 处理）
+- `frontend/src/directives/permission.ts`（新建）：`v-permission` 全局指令与 `usePermission` 组合式函数
+- `frontend/src/main.ts`（修改）：注册全局 `permission` 指令
+- `frontend/src/layouts/navigation.ts`（修改）：移除硬编码 `shellNavItems`，改为图标注册表、菜单树→侧栏分组与扁平化工具
+- `frontend/src/layouts/AppShell.vue`（修改）：动态侧栏分组、真实用户 chip、顶栏退出登录按钮、动态通知跳转逻辑、命令面板 logout 事件
+- `frontend/src/layouts/CommandPalette.vue`（修改）：页面命令改为动态菜单，新增退出登录快捷操作
+- `frontend/src/views/LoginView.vue`（新建）：Liquid Glass 登录页（账号/密码/错误提示/loading/主题切换）
+- `frontend/src/views/ForbiddenView.vue`（新建）：无菜单权限提示、重新同步权限与退出登录
+- `frontend/src/views/SystemAccessView.vue`（新建）：`/system/access` 权限演示页（身份/权限集合/动态菜单树/按钮权限演示/真实接口探测结果）
+- `frontend/src/views/DashboardView.vue`、`NotFoundView.vue`（修改）：工作台文案与动态入口、404 返回可访问页面
+- `docs/API.md`（修改）：补充 `/auth/me`、`/auth/menus`、`/system/menus`、验证链与鉴权说明、代码索引与 Task3.3 验证摘要
+- `docs/RBAC.md`（新建）：动态菜单/路由/按钮权限设计、字段约定、白名单、前端流程、安全限制与验证摘要
+- `docs/PROGRESS.md`（修改）：更新当前任务状态、验证记录、风险与执行记录
+
+### 关键设计决策
+
+- **权限实时化**：JWT 仍保存 `roles` 声明作展示/排障，但接口权限不再信任 JWT 快照；每次请求通过 `RbacQueryService` 查库生成 `ROLE_<roleCode>` 与 `permission` 权限标识，角色/按钮权限收回、菜单停用/隐藏立即生效（不等待 30 分钟令牌过期）；`ActiveUserValidator` 让用户停用/删除立即 401
+- **动态菜单树**：`/auth/menus` 只返回可见目录/菜单并裁剪空目录与孤立节点，按 `sort_order,id` 排序；`/system/menus` 返回全部启用节点（含按钮/隐藏节点）受 `system:menu:list` 保护，用于验证方法级鉴权
+- **按钮权限双层防线**：前端 `v-permission` 按 `/auth/me` 权限集合设置 `hidden`/`aria-hidden`/`data-permission-denied`（可逆），并提供 `usePermission`；后端统一 `@PreAuthorize("hasAuthority('...')")`，`SecurityExceptionHandler` 输出统一 HTTP 403 `code=40300` JSON（修复被兜底异常处理器转 500 的隐患）
+- **前端动态路由**：静态路由只保留登录/外壳/403/404；守卫在认证后并发拉取 `/auth/me` + `/auth/menus`，将 C 菜单映射为组件白名单页面并 `addRoute('shell', ...)`；首次注册后重解析当前地址；无菜单账号进入 `/forbidden`；退出登录清理会话并移除动态路由
+- **前端会话与刷新**：`localStorage['oa.auth.session']` 持久化令牌支持刷新恢复；`http.ts` 在 401 时对 `/auth/refresh` 做单飞刷新并重试一次，刷新令牌一次性轮换；登录/登出接口跳过自动刷新避免误用已消费的刷新令牌
+- **组件/图标白名单**：`menuRegistry.ts` 登记 6 个组件键；`navigation.ts` 登记 Lucide 图标名；避免后端数据注入任意动态导入；侧栏与命令面板统一读取 `useAuthStore` 动态菜单；未授权路径不注册路由，直接访问显示 404
+- **演示与验证范围**：新增 `/system/access` 权限验证页（真实调用 `GET /system/menus` + 两个演示按钮）；不新增数据库迁移（保持 V2），不写入种子数据（留给 Task10.2）；临时验证数据/脚本/截图全量清理
+
+### 接口一览（Task3.3 新增）
+
+| 方法 | 路径 | 认证 / 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/v1/auth/me` | Bearer 登录 | 当前用户资料 + 启用角色 + 权限标识集合 |
+| GET | `/api/v1/auth/menus` | Bearer 登录 | 当前用户可见动态菜单树（目录 M + 菜单 C） |
+| GET | `/api/v1/system/menus` | Bearer + `system:menu:list` | 全部启用菜单树（含按钮/隐藏节点），受 `@PreAuthorize` 保护 |
+
+详细字段与示例见 `docs/API.md`，前后端约定见 `docs/RBAC.md`。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+cd D:\Project\Java\OA\frontend
+npm run type-check
+npm run build
+# 启动 MySQL/Redis 容器，注入 OA_DB_*/OA_REDIS_*/随机 OA_JWT_SECRET 后以 JDK 25 启动 jar
+# 写入临时 RBAC 测试数据（9001/9100+）后：
+node .tmp-task33\api-test.mjs      # 15/15 PASS
+# 启动 Vite dev server 后：
+node .tmp-task33\browser-test.mjs  # 13/13 PASS（Edge headless CDP）
+# 验证后清理临时数据/Redis oa:auth:* 键，停止进程，docker compose down，删除 .tmp-task33
+```
+
+### 已知风险/待确认
+
+- 已按用户要求完成后停止在 Task3.3，不提前执行 Task3.4（数据权限拦截器）；等待用户回复“批准继续 Task3.4”。
+- 全量风险与后续约定见 `docs/RBAC.md` 第 4.4 节及本文件“已知风险”新增条目（localStorage 令牌、多标签页刷新、每请求 DB 查询、组件/图标白名单、隐藏菜单权限含义等）。
 
 ---
 

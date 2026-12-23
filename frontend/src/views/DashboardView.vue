@@ -1,32 +1,41 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
-const stackBadges = ['Vue 3.5', 'Vite 8', 'Pinia 4', 'Vue Router 5', 'Lenis 1.3', 'Liquid Glass'] as const
+const authStore = useAuthStore()
+
+const stackBadges = ['Vue 3.5', 'Vue Router 5', 'Pinia 4', 'JWT RBAC', 'Liquid Glass'] as const
 
 const checklist = [
-  'Task2.5：设计系统展示页已就绪，集中演示令牌与六大基础组件',
-  'GlassSurface / MagneticButton / FluidTabs / SpringModal / ApprovalCard 可交互体验',
-  'ToastIsland 由 App Shell 全局挂载，支持信息、成功、警告、危险与队列通知',
-  '暗/亮主题可一键切换并持久化，滚动与动效继续尊重 reduced-motion',
+  'JWT 登录、刷新与登出已接通，30 分钟访问令牌 + 一次性刷新令牌',
+  '后端 /auth/me 与 /auth/menus 实时下发权限集合与动态菜单树',
+  '前端路由守卫按菜单动态注册路由，未授权地址不再注册对应页面',
+  'v-permission 控制按钮显隐，后端 @PreAuthorize 独立鉴权',
 ] as const
 
-const entries = [
-  { to: '/design-system', title: '设计系统', desc: '令牌 / 六大组件 / 交互演示', stage: 'Task2.5' },
-  { to: '/approvals', title: '审批中心', desc: '待办 / 已办 / 流程时间线', stage: 'Task6' },
-  { to: '/applications', title: '业务单据', desc: '请假 / 报销 / 采购用印', stage: 'Task5' },
-  { to: '/collaboration', title: '协同办公', desc: '公告 / 会议室 / 文件中心', stage: 'Task7' },
-] as const
+const entries = computed(() =>
+  authStore.navItems
+    .filter((item) => item.to !== '/dashboard')
+    .slice(0, 4)
+    .map((item) => ({
+      to: item.to,
+      title: item.label,
+      desc: item.hint,
+      stage: '动态菜单',
+    })),
+)
 </script>
 
 <template>
   <div class="page">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">TASK 2.5 · DESIGN SYSTEM</p>
-        <h2>设计系统展示页已就绪</h2>
+        <p class="eyebrow">TASK 3.3 · DYNAMIC MENU &amp; BUTTON PERMISSION</p>
+        <h2>登录鉴权与动态导航已就绪</h2>
         <p class="lead">
-          设计令牌、六类基础组件与交互演示已汇总到「设计系统」页面；悬浮玻璃 App Shell、⌘K 命令面板与
-          Dynamic Island 通知可继续联动体验，业务模块将在后续任务中逐一落位。
+          登录后按角色实时下发菜单与权限标识，前端动态注册路由并由 v-permission 控制按钮显隐；
+          菜单隐藏、权限收回或用户停用后，后端在下次请求立即生效。
         </p>
       </div>
       <div class="pills" aria-label="前端技术栈">
@@ -54,7 +63,7 @@ const entries = [
 
     <section class="grid">
       <article class="panel">
-        <h3>App Shell 能力清单</h3>
+        <h3>鉴权与动态导航能力清单</h3>
         <ul class="checklist">
           <li v-for="item in checklist" :key="item">
             <span class="check-mark" aria-hidden="true">✓</span>
@@ -64,8 +73,8 @@ const entries = [
       </article>
 
       <article class="panel">
-        <h3>后续模块入口</h3>
-        <div class="entry-list">
+        <h3>后续模块与权限入口</h3>
+        <div v-if="entries.length > 0" class="entry-list">
           <RouterLink v-for="entry in entries" :key="entry.to" :to="entry.to" class="entry">
             <span class="entry-copy">
               <strong>{{ entry.title }}</strong>
@@ -74,6 +83,9 @@ const entries = [
             <span>{{ entry.stage }} →</span>
           </RouterLink>
         </div>
+        <p v-else class="empty-entries">
+          当前账号暂无其他动态菜单入口；侧栏与 ⌘K 命令面板仅展示后端已授权页面。
+        </p>
       </article>
     </section>
   </div>
@@ -294,6 +306,16 @@ const entries = [
   font-weight: var(--font-weight-semibold);
   color: var(--accent-blue-ink);
   white-space: nowrap;
+}
+
+.empty-entries {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
 }
 
 @media (max-width: 720px) {

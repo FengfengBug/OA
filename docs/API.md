@@ -1,7 +1,8 @@
-# OA 认证与鉴权 API 文档（Task3.2）
+# OA 认证与 RBAC API 文档（Task3.2–3.3）
 
 - 更新日期：2026-12-23
-- 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MySQL 8.4.13 · Redis 7.4.12
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）
+- 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · MySQL 8.4.13 · Redis 7.4.12
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
 
@@ -97,10 +98,12 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `exp` | number | 过期时间（Unix 秒），默认 `iat + 1800` |
 | `jti` | string | 令牌唯一 ID（UUID） |
 | `username` | string | 登录账号；也是 Spring Security `Authentication.getName()` 的 principal 名 |
-| `roles` | string[] | 启用角色编码列表；映射为 `ROLE_<roleCode>` 权限 |
+| `roles` | string[] | 启用角色编码列表；仅保留作展示/排障，接口权限改为按请求实时查库生成 |
 | `token_type` | string | 固定 `access`，刷新/其他类型令牌不能用于访问接口 |
 
-校验链：`NimbusJwtDecoder`（HS256 验签）+ `JwtValidators.createDefaultWithIssuer(issuer)`（时间戳与 `iss`）+ `AccessTokenValidator`（`token_type=access`、`sub` 为数字、`jti` 非空且不在 Redis 黑名单）。
+校验链（Task3.3 扩展）：`NimbusJwtDecoder`（HS256 验签）+ `JwtValidators.createDefaultWithIssuer(issuer)`（时间戳与 `iss`）+ `AccessTokenValidator`（`token_type=access`、`sub` 为数字、`jti` 非空且不在 Redis 黑名单）+ `ActiveUserValidator`（实时确认 `sub` 对应用户存在、`status=1` 且 `deleted=0`，用户停用/删除后已签发访问令牌下一次请求即 401）。
+
+认证后的 `JwtAuthenticationConverter` 不使用 JWT `roles` 声明，而是通过 `RbacQueryService.loadAuthorities(userId)` 实时查询数据库，生成 `ROLE_<roleCode>` 与菜单/按钮权限标识（`sys_menu.permission`）的 `GrantedAuthority` 集合。
 
 ### 3.2 刷新令牌（不透明随机串）
 
@@ -285,36 +288,162 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 }
 ```
 
+### 4.5 当前登录用户上下文
+
+`GET /api/v1/auth/me`
+
+- 认证：Bearer 访问令牌
+- 实时返回当前用户资料（含启用角色）与权限标识集合（启用角色关联的启用菜单/按钮权限并集，去重后按字典序排序）
+
+成功响应 `200`：
+
+```json
+{
+  "code": 0,
+  "message": "操作成功",
+  "data": {
+    "user": {
+      "id": 1,
+      "username": "zhangsan",
+      "realName": "张三",
+      "nickname": "三三",
+      "avatarUrl": null,
+      "deptId": 2,
+      "deptName": "研发部",
+      "roles": ["ADMIN"]
+    },
+    "permissions": [
+      "dashboard:view",
+      "system:menu:list",
+      "system:user:create"
+    ]
+  },
+  "timestamp": "2026-12-23T15:10:00Z"
+}
+```
+
+说明：`permissions` 包含可见目录/菜单/按钮上的所有非空 `permission`（`status=1 AND deleted=0` 且角色启用）；隐藏菜单（`visible=0`）的权限仍会下发，但不会出现在 `/auth/menus` 中。权限收回/恢复后同一访问令牌下一次调用立即反映。
+
+### 4.6 当前用户动态菜单树
+
+`GET /api/v1/auth/menus`
+
+- 认证：Bearer 访问令牌
+- 返回当前用户经启用角色获授的启用菜单，仅包含可见目录（M）与可见菜单（C）；不含按钮（F）、隐藏节点（`visible=0`）与停用节点（`status=0`）
+- 按 `sort_order ASC, id ASC` 排序；父节点不可访问的孤儿节点与没有可见子菜单的空目录会被裁剪
+
+成功响应 `200`（示例）：
+
+```json
+{
+  "code": 0,
+  "message": "操作成功",
+  "data": [
+    {
+      "id": 100,
+      "parentId": 0,
+      "name": "工作空间",
+      "type": "M",
+      "path": null,
+      "component": null,
+      "redirect": null,
+      "permission": null,
+      "icon": "LayoutGrid",
+      "sortOrder": 10,
+      "visible": 1,
+      "children": [
+        {
+          "id": 101,
+          "parentId": 100,
+          "name": "工作台",
+          "type": "C",
+          "path": "/dashboard",
+          "component": "dashboard/index",
+          "redirect": null,
+          "permission": "dashboard:view",
+          "icon": "LayoutDashboard",
+          "sortOrder": 10,
+          "visible": 1,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "timestamp": "2026-12-23T15:10:00Z"
+}
+```
+
+前端将 `component` 映射到 `docs/RBAC.md` 的组件白名单后生成路由，`icon` 映射到 Lucide 图标；未登记组件会被忽略。按钮权限通过 `/auth/me` 的 `permissions` 下发，不进入路由树。
+
+### 4.7 系统菜单只读查询（按钮权限保护示例）
+
+`GET /api/v1/system/menus`
+
+- 认证：Bearer 访问令牌
+- 方法级权限：`@PreAuthorize("hasAuthority('system:menu:list')")`
+- 返回全部启用菜单树（包含目录 M、菜单 C、按钮 F、隐藏节点 `visible=0`；不包含停用/逻辑删除节点），用于菜单管理与验证按钮级权限
+
+成功响应 `200`：`data` 为 `MenuNode[]`（结构同 4.6，节点可能包含 `"type":"F"` 与 `"visible":0`）。
+
+无权限响应 `403`（已登录但缺少 `system:menu:list`）：
+
+```json
+{
+  "code": 40300,
+  "message": "无权访问该资源",
+  "data": null,
+  "timestamp": "2026-12-23T15:10:00Z"
+}
+```
+
+方法级鉴权异常由 `SecurityExceptionHandler`（`@Order(HIGHEST_PRECEDENCE)`）处理，避免被 `oa-common` 的兜底 `Exception` 处理器误转为 500。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
-- 认证转换：`JwtAuthenticationConverter` 以 `username` 作为 principal 名，`roles` 声明加前缀 `ROLE_` 转 `GrantedAuthority`；后续 Task3.3 可用 `@PreAuthorize("hasRole('ADMIN')")` 或扩展权限声明。
-- 方法级鉴权：`SecurityConfig` 已开启 `@EnableMethodSecurity`。
-- 异常输出：`SecurityErrorHandler` 同时实现 `AuthenticationEntryPoint`（401）与 `AccessDeniedHandler`（403），使用 Spring Boot 注入的 `JsonMapper` 写 `Result`。
-- 已认证但权限不足（如后续 `@PreAuthorize` 拒绝）返回 `403`、`code=40300`、`message=无权访问该资源`。
+- 认证转换：`JwtAuthenticationConverter` 以 `username` 作为 principal 名；权限集合由 `RbacQueryService.loadAuthorities` 实时查库生成（`ROLE_<roleCode>` + 权限标识），JWT 中的 `roles` 仅作展示/排障。
+- 方法级鉴权：`SecurityConfig` 开启 `@EnableMethodSecurity`；接口使用 `@PreAuthorize("hasAuthority('模块:资源:动作')")` 精确匹配权限标识。
+- 异常输出：`SecurityErrorHandler` 同时实现 `AuthenticationEntryPoint`（401）与 `AccessDeniedHandler`（403），使用 Spring Boot 注入的 `JsonMapper` 写 `Result`；控制器方法级 `AccessDeniedException` / `AuthenticationException` 由 `SecurityExceptionHandler` 输出统一 403/401 JSON。
+- 已认证但权限不足返回 HTTP `403`、`code=40300`、`message=无权访问该资源`。
 - 当 Redis 不可用时，需要访问刷新/黑名单校验的认证接口会失败（fail-closed），不会跳过黑名单校验。
+- 前端集成、动态路由与 `v-permission` 约定详见 `docs/RBAC.md`。
 
 ## 6. 代码索引
 
 | 位置 | 说明 |
 |---|---|
-| `oa-system/.../entity/SysUser.java`、`SysDept.java`、`SysRole.java` | RBAC 核心实体（普通 POJO，无 Lombok） |
-| `oa-system/.../mapper/SysUserMapper.java`、`SysDeptMapper.java`、`SysRoleMapper.java` | MyBatis-Plus Mapper；`SysRoleMapper.selectRoleCodesByUserId` 联查启用角色 |
+| `oa-system/.../entity/SysUser.java`、`SysDept.java`、`SysRole.java`、`SysMenu.java` | RBAC 核心实体（普通 POJO，无 Lombok） |
+| `oa-system/.../mapper/SysUserMapper.java`、`SysDeptMapper.java`、`SysRoleMapper.java`、`SysMenuMapper.java` | MyBatis-Plus Mapper；`SysRoleMapper.selectRoleCodesByUserId` 与 `SysMenuMapper.selectEnabledMenusByUserId/selectAllEnabledMenus/selectPermissionsByUserId` 联查启用角色/菜单 |
 | `oa-boot/.../config/JwtProperties.java` | `oa.security.jwt` 配置绑定与启动校验 |
-| `oa-boot/.../config/SecurityConfig.java` | 无状态过滤链、白名单、JWT 解码校验、`PasswordEncoder`、`JwtAuthenticationConverter` |
+| `oa-boot/.../config/SecurityConfig.java` | 无状态过滤链、白名单、JWT 解码校验（含 `ActiveUserValidator`）、实时权限转换、`PasswordEncoder` |
 | `oa-boot/.../security/JwtTokenService.java` | Nimbus HS256 访问令牌签发 |
 | `oa-boot/.../security/TokenStoreService.java` | 刷新令牌摘要存储/GETDEL 轮换/黑名单 |
 | `oa-boot/.../security/AccessTokenValidator.java` | 访问令牌业务校验（类型、subject、黑名单） |
-| `oa-boot/.../security/SecurityErrorHandler.java` | 401/403 统一 JSON 输出 |
+| `oa-boot/.../security/ActiveUserValidator.java` | 访问令牌用户状态实时校验（停用/删除立即 401） |
+| `oa-boot/.../security/SecurityErrorHandler.java` | 过滤链 401/403 统一 JSON 输出 |
+| `oa-boot/.../security/SecurityExceptionHandler.java` | 控制器方法级鉴权 401/403 统一 JSON 输出 |
 | `oa-boot/.../service/AuthService.java` | 登录、刷新、登出业务逻辑与最后登录更新 |
-| `oa-boot/.../controller/AuthController.java` | `/api/v1/auth/*` 三个接口 |
-| `oa-boot/.../dto/auth/*.java` | 登录/刷新/登出请求与令牌、用户资料响应 DTO |
-| `backend/oa-boot/src/test/java/com/oa/boot/security/*.java` | JWT、黑名单校验、Redis 令牌存储单元测试 |
+| `oa-boot/.../service/RbacQueryService.java` | 实时角色/权限查询、菜单树组装、当前用户上下文 |
+| `oa-boot/.../controller/AuthController.java` | `/api/v1/auth/login`、`/refresh`、`/logout`、`/me`、`/menus` |
+| `oa-boot/.../controller/SystemMenuController.java` | `GET /api/v1/system/menus`（`system:menu:list`） |
+| `oa-boot/.../dto/auth/*.java`、`dto/menu/MenuNode.java` | 登录/刷新/登出/当前用户上下文与菜单节点 DTO |
+| `oa-boot/src/test/java/com/oa/boot/security/*.java` | JWT、黑名单校验、用户状态校验、Redis 令牌存储单元测试 |
+| `oa-boot/src/test/java/com/oa/boot/service/RbacQueryServiceTest.java` | 菜单树组装/权限合并/当前用户上下文单元测试 |
+| 前端 `src/api/*`、`src/stores/auth.ts`、`src/router/*`、`src/directives/permission.ts`、`src/layouts/navigation.ts`、`src/views/LoginView.vue`、`ForbiddenView.vue`、`SystemAccessView.vue` | 登录会话、单飞刷新、动态路由、动态侧栏/命令面板、按钮权限指令与权限演示页 |
 
-## 7. Task3.2 验证口径（摘要）
+## 7. 验证口径（摘要）
 
-- 单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，测试 18/18 通过（`oa-common` 5，`oa-boot` 13：`HealthControllerTest` 1、`JwtTokenServiceTest` 4、`AccessTokenValidatorTest` 3、`TokenStoreServiceTest` 5）。
+### 7.1 Task3.2（回归保持）
+
+- 单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS（Task3.3 时总测试 26/26 通过）。
 - 真实环境：MySQL 8.4.13 + Redis 7.4.12 容器，应用以 Java 25 启动，Flyway V2 保持；临时测试用户/部门/角色写入后执行 HTTP 集成验证，全部用完删除。
-- 集成验证 26/26 PASS：健康检查公开；`/api/v1/baseline` 未登录/伪造令牌均 401 JSON；OpenAPI 含 Bearer 方案；错误密码/不存在账号/停用账号统一 401；登录成功返回令牌与正确用户资料且不含密码；JWT 声明与 1800 秒有效期正确；Role 过滤停用角色；Redis 刷新令牌为摘要键且 TTL≈7 天；Bearer 访问 `/api/v1/baseline` 成功；篡改令牌 401；刷新轮换成功且旧刷新重放 401、旧键删除；登出需认证、缺刷新令牌 400；登出后访问令牌 401、刷新令牌 401；黑名单键 TTL 为剩余寿命。
+- 集成验证 26/26 PASS（Task3.2 当时）：健康检查公开；`/api/v1/baseline` 未登录/伪造令牌均 401 JSON；OpenAPI 含 Bearer 方案；错误密码/不存在账号/停用账号统一 401；登录成功返回令牌与正确用户资料且不含密码；JWT 声明与 1800 秒有效期正确；Role 过滤停用角色；Redis 刷新令牌为摘要键且 TTL≈7 天；Bearer 访问 `/api/v1/baseline` 成功；篡改令牌 401；刷新轮换成功且旧刷新重放 401、旧键删除；登出需认证、缺刷新令牌 400；登出后访问令牌 401、刷新令牌 401；黑名单键 TTL 为剩余寿命。
 - 补充动态验证：登录后 `last_login_at` 与 `last_login_ip=127.0.0.1` 写入；用户停用后刷新返回 401；角色停用后刷新返回空角色列表，恢复启用后刷新重新获得 `TASK32_ADMIN`。
-- 清理结果：临时用户/部门/角色数据行数 0；Redis `oa:auth:*` 键数量 0；应用进程停止；`docker compose down` 后 8080/3307/6379 均未监听；临时目录 `.tmp-task32` 已删除；命名卷保留。
+
+### 7.2 Task3.3（动态菜单/路由与按钮权限）
+
+- 单元测试：`.\mvnw.cmd -B test` → 26/26 通过（`oa-common` 5；`oa-boot` 21：`HealthControllerTest` 1、`JwtTokenServiceTest` 4、`AccessTokenValidatorTest` 3、`TokenStoreServiceTest` 5、`ActiveUserValidatorTest` 2、`RbacQueryServiceTest` 6）。
+- 打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS；前端 `npm run build`（`vue-tsc -b && vite build`）通过。
+- 后端 HTTP 集成 15/15 PASS（真实 MySQL/Redis，临时 RBAC 测试数据）：`/auth/me` 权限集合、`/auth/menus` 树（排除按钮/隐藏/停用/空目录）、`/system/menus` 管理员 200（12 节点含按钮与隐藏）、基础权限账号 403 `code=40300`（非 500）、同一 JWT 下收回/恢复按钮权限立即 403/200、停用/恢复菜单立即移除/恢复路由与权限、停用/恢复用户立即 401/200、刷新轮换/重放/登出黑名单回归、OpenAPI v0.3.0。
+- 浏览器端到端 13/13 PASS（Edge headless CDP）：未登录重定向 `/login?redirect=/dashboard`、错误密码提示、管理员 6 个动态菜单/基础账号 2 个动态菜单、隐藏/停用菜单不出现、`/system/access` 按钮显隐与真实接口 200/403、刷新恢复会话与动态路由、访问令牌失效并发 401 单飞刷新并轮换令牌、命令面板动态命令（9/5 条）与退出登录、未授权地址 404、390×844 登录页无横向溢出；无未捕获异常与控制台错误。
+- 清理结果：MySQL RBAC 六表行数均为 0；Redis `oa:auth:*` 键数量 0；应用、Vite 与 Edge 进程停止；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；临时目录 `.tmp-task33` 已删除；命名卷保留，仍为 V2 无新增迁移。

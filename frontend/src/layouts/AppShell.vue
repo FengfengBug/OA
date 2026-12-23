@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import {
   Bell,
+  LogOut,
   Menu,
   Moon,
   PanelLeftClose,
@@ -24,18 +25,21 @@ import {
 } from '@/design-system'
 import type { ThemeMode } from '@/design-system'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
+import { resetDynamicRoutes } from '@/router/dynamicRoutes'
 import CommandPalette from './CommandPalette.vue'
-import { shellNavItems } from './navigation'
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
+const authStore = useAuthStore()
 const { push: pushToast } = useToast()
 
 const isMobile = useMediaQuery('(max-width: 760px)')
 const isCompact = useMediaQuery('(max-width: 1024px)')
 const mobileNavOpen = ref(false)
 const commandOpen = ref(false)
+const loggingOut = ref(false)
 const theme = ref<ThemeMode>(resolveTheme())
 
 const collapsedVisual = computed(
@@ -91,17 +95,36 @@ function toggleTheme() {
 }
 
 function showNotificationPreview() {
+  const canOpenApprovals = authStore.navItems.some((item) => item.to === '/approvals')
   pushToast({
     id: 'approval-preview',
     title: '待审批 · 差旅报销',
     description: '张伟提交的差旅报销 ¥6,800 已进入部门主管审批节点，等待你的处理。',
     tone: 'info',
     duration: 6000,
-    actionLabel: '前往审批中心',
-    onAction: () => {
-      void router.push('/approvals')
-    },
+    ...(canOpenApprovals
+      ? {
+          actionLabel: '前往审批中心',
+          onAction: () => {
+            void router.push('/approvals')
+          },
+        }
+      : {}),
   })
+}
+
+async function handleLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  commandOpen.value = false
+  mobileNavOpen.value = false
+  try {
+    await authStore.logout()
+    resetDynamicRoutes(router)
+    await router.replace({ name: 'login' })
+  } finally {
+    loggingOut.value = false
+  }
 }
 
 watch([mobileNavOpen, isMobile], async ([open, mobile]) => {
@@ -194,30 +217,39 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <nav class="shell-nav" aria-label="工作空间">
-        <span class="shell-nav__label">Workspace</span>
-        <RouterLink
-          v-for="item in shellNavItems"
-          :key="item.to"
-          :to="item.to"
-          class="nav-item"
-          :title="collapsedVisual ? item.label : undefined"
-        >
-          <span class="nav-item__icon" aria-hidden="true">
-            <component :is="item.icon" :size="18" :stroke-width="1.75" />
-          </span>
-          <span class="nav-copy">
-            <span class="nav-label">{{ item.label }}</span>
-            <span class="nav-hint">{{ item.hint }}</span>
-          </span>
-        </RouterLink>
+      <nav class="shell-nav" aria-label="主导航" data-lenis-prevent>
+        <template v-if="authStore.navGroups.length > 0">
+          <div
+            v-for="group in authStore.navGroups"
+            :key="group.key"
+            class="nav-group"
+          >
+            <span v-if="group.label" class="shell-nav__label">{{ group.label }}</span>
+            <RouterLink
+              v-for="item in group.items"
+              :key="item.to"
+              :to="item.to"
+              class="nav-item"
+              :title="collapsedVisual ? item.label : undefined"
+            >
+              <span class="nav-item__icon" aria-hidden="true">
+                <component :is="item.icon" :size="18" :stroke-width="1.75" />
+              </span>
+              <span class="nav-copy">
+                <span class="nav-label">{{ item.label }}</span>
+                <span class="nav-hint">{{ item.hint }}</span>
+              </span>
+            </RouterLink>
+          </div>
+        </template>
+        <p v-else class="nav-empty">当前账号暂无可见菜单</p>
       </nav>
 
       <div class="sidebar-foot">
         <span class="status-dot" aria-hidden="true"></span>
         <div class="sidebar-foot__copy">
           <strong>系统运行正常</strong>
-          <span>Task2.5 Design System</span>
+          <span>Task3.3 Dynamic RBAC</span>
         </div>
       </div>
     </GlassSurface>
@@ -301,13 +333,28 @@ onBeforeUnmount(() => {
             <span class="notification-dot" aria-hidden="true"></span>
           </MagneticButton>
 
-          <div class="user-chip" aria-label="当前用户：管理员">
-            <span class="avatar" aria-hidden="true">管</span>
+          <div class="user-chip" :aria-label="`当前用户：${authStore.displayName}`">
+            <span class="avatar" aria-hidden="true">{{ authStore.avatarText }}</span>
             <span class="user-meta">
-              <strong>管理员</strong>
-              <small>系统管理员</small>
+              <strong data-testid="current-user-chip">{{ authStore.displayName }}</strong>
+              <small>{{ authStore.userSubtitle || 'OA 用户' }}</small>
             </span>
           </div>
+
+          <MagneticButton
+            variant="ghost"
+            size="md"
+            icon-only
+            :magnetic="false"
+            class="logout-btn"
+            data-testid="logout-btn"
+            aria-label="退出登录"
+            title="退出登录"
+            :disabled="loggingOut"
+            @click="handleLogout"
+          >
+            <LogOut :size="18" :stroke-width="1.75" aria-hidden="true" />
+          </MagneticButton>
         </div>
       </GlassSurface>
 
@@ -325,6 +372,7 @@ onBeforeUnmount(() => {
       :theme="theme"
       @toggle-theme="toggleTheme"
       @preview-notification="showNotificationPreview"
+      @logout="handleLogout"
     />
     <ToastIsland position="top-center" />
   </div>
@@ -456,19 +504,39 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 12px;
   min-height: 0;
   padding-top: 22px;
+  padding-right: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-empty {
+  margin: var(--space-4) 8px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
 }
 
 .shell-nav__label {
-  padding: 0 10px 6px;
+  padding: 0 10px 4px;
   font-size: 10px;
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-caps);
   text-transform: uppercase;
   color: var(--text-tertiary);
   white-space: nowrap;
+}
+
+.is-collapsed .nav-empty {
+  display: none;
 }
 
 .nav-item {

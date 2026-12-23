@@ -3,9 +3,11 @@ package com.oa.boot.config;
 import java.util.List;
 
 import com.oa.boot.security.AccessTokenValidator;
+import com.oa.boot.security.ActiveUserValidator;
 import com.oa.boot.security.JwtTokenService;
 import com.oa.boot.security.SecurityErrorHandler;
 import com.oa.boot.security.TokenStoreService;
+import com.oa.boot.service.RbacQueryService;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -24,7 +26,6 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
@@ -84,25 +85,37 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(JwtTokenService jwtTokenService, TokenStoreService tokenStoreService) {
+    public JwtDecoder jwtDecoder(JwtTokenService jwtTokenService, TokenStoreService tokenStoreService,
+            RbacQueryService rbacQueryService) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtTokenService.signingKey())
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(jwtTokenService.issuer()),
-                new AccessTokenValidator(tokenStoreService)));
+                new AccessTokenValidator(tokenStoreService),
+                new ActiveUserValidator(rbacQueryService)));
         return decoder;
     }
 
     @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
-        authoritiesConverter.setAuthoritiesClaimName(JwtTokenService.CLAIM_ROLES);
-        authoritiesConverter.setAuthorityPrefix("ROLE_");
-
+    public JwtAuthenticationConverter jwtAuthenticationConverter(RbacQueryService rbacQueryService) {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setPrincipalClaimName(JwtTokenService.CLAIM_USERNAME);
-        converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            Long userId = parseUserId(jwt.getSubject());
+            return userId == null ? List.of() : rbacQueryService.loadAuthorities(userId);
+        });
         return converter;
+    }
+
+    private static Long parseUserId(String subject) {
+        if (subject == null || subject.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(subject);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

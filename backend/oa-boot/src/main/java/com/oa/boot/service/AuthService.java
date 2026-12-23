@@ -12,10 +12,7 @@ import com.oa.boot.security.JwtTokenService;
 import com.oa.boot.security.TokenStoreService;
 import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
-import com.oa.system.entity.SysDept;
 import com.oa.system.entity.SysUser;
-import com.oa.system.mapper.SysDeptMapper;
-import com.oa.system.mapper.SysRoleMapper;
 import com.oa.system.mapper.SysUserMapper;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,18 +29,16 @@ public class AuthService {
     private static final int LAST_LOGIN_IP_MAX_LENGTH = 45;
 
     private final SysUserMapper userMapper;
-    private final SysDeptMapper deptMapper;
-    private final SysRoleMapper roleMapper;
+    private final RbacQueryService rbacQueryService;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final TokenStoreService tokenStoreService;
 
-    public AuthService(SysUserMapper userMapper, SysDeptMapper deptMapper, SysRoleMapper roleMapper,
+    public AuthService(SysUserMapper userMapper, RbacQueryService rbacQueryService,
             PasswordEncoder passwordEncoder, JwtTokenService jwtTokenService,
             TokenStoreService tokenStoreService) {
         this.userMapper = userMapper;
-        this.deptMapper = deptMapper;
-        this.roleMapper = roleMapper;
+        this.rbacQueryService = rbacQueryService;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.tokenStoreService = tokenStoreService;
@@ -74,7 +69,7 @@ public class AuthService {
                 .set(SysUser::getLastLoginAt, LocalDateTime.now())
                 .set(SysUser::getLastLoginIp, truncateIp(remoteIp)));
 
-        return issueTokens(user, loadRoleCodes(user.getId()));
+        return issueTokens(user, rbacQueryService.findRoleCodes(user.getId()));
     }
 
     /**
@@ -97,7 +92,7 @@ public class AuthService {
                 || !Integer.valueOf(1).equals(user.getStatus())) {
             throw new BusinessException(ResultCode.UNAUTHORIZED, SESSION_INVALID_MESSAGE);
         }
-        return issueTokens(user, loadRoleCodes(user.getId()));
+        return issueTokens(user, rbacQueryService.findRoleCodes(user.getId()));
     }
 
     /**
@@ -120,28 +115,9 @@ public class AuthService {
         String refreshToken = tokenStoreService.issueRefreshToken(
                 user.getId(), jwtTokenService.refreshTokenTtl());
 
-        SysDept dept = user.getDeptId() == null ? null : deptMapper.selectById(user.getDeptId());
-        String deptName = dept == null || Integer.valueOf(1).equals(dept.getDeleted())
-                ? null
-                : dept.getDeptName();
-        UserProfile profile = new UserProfile(
-                user.getId(),
-                user.getUsername(),
-                user.getRealName(),
-                user.getNickname(),
-                user.getAvatarUrl(),
-                user.getDeptId(),
-                deptName,
-                safeRoles);
+        UserProfile profile = rbacQueryService.buildUserProfile(user, safeRoles);
         return new AuthTokenResponse(
                 "Bearer", accessToken.token(), refreshToken, accessToken.expiresInSeconds(), profile);
-    }
-
-    private List<String> loadRoleCodes(Long userId) {
-        List<String> roleCodes = roleMapper.selectRoleCodesByUserId(userId);
-        return roleCodes == null ? List.of() : roleCodes.stream()
-                .filter(code -> code != null && !code.isBlank())
-                .toList();
     }
 
     private String truncateIp(String remoteIp) {

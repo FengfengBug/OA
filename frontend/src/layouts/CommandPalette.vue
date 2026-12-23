@@ -11,10 +11,20 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { ArrowDown, ArrowUp, Bell, CornerDownLeft, Moon, Search, SearchX, Sun } from '@lucide/vue'
+import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
+  CornerDownLeft,
+  LogOut,
+  Moon,
+  Search,
+  SearchX,
+  Sun,
+} from '@lucide/vue'
 import { GlassSurface, lockScroll, springPresets, unlockScroll } from '@/design-system'
 import type { ThemeMode } from '@/design-system/theme'
-import { shellNavItems } from './navigation'
+import { useAuthStore } from '@/stores/auth'
 
 type CommandGroup = '页面' | '快捷操作'
 
@@ -37,9 +47,11 @@ const emit = defineEmits<{
   'update:open': [value: boolean]
   'toggle-theme': []
   'preview-notification': []
+  logout: []
 }>()
 
 const router = useRouter()
+const authStore = useAuthStore()
 const reducedMotion = useReducedMotion()
 
 const query = ref('')
@@ -50,7 +62,7 @@ let scrollLocked = false
 let returnFocusTo: HTMLElement | null = null
 
 const commands = computed<PaletteCommand[]>(() => {
-  const navigationCommands: PaletteCommand[] = shellNavItems.map((item) => ({
+  const navigationCommands: PaletteCommand[] = authStore.navItems.map((item) => ({
     id: `nav-${item.to}`,
     group: '页面',
     label: item.label,
@@ -89,6 +101,18 @@ const commands = computed<PaletteCommand[]>(() => {
       run: () => {
         emit('update:open', false)
         emit('preview-notification')
+      },
+    },
+    {
+      id: 'logout',
+      group: '快捷操作',
+      label: '退出登录',
+      description: '撤销刷新令牌、清理本地会话与动态路由，返回登录页',
+      keywords: ['退出', '登出', '注销', '切换账号', 'logout', 'sign out'],
+      icon: LogOut,
+      run: () => {
+        emit('update:open', false)
+        emit('logout')
       },
     },
   ]
@@ -221,7 +245,7 @@ onBeforeUnmount(() => {
           <GlassSurface class="command-panel__surface" variant="strong" radius="card">
             <DialogTitle class="sr-only">命令面板</DialogTitle>
             <DialogDescription class="sr-only">
-              搜索并跳转到页面，或执行主题切换与通知预览等快捷操作。
+              搜索并跳转到已授权页面，或执行主题切换、通知预览与退出登录等快捷操作。
             </DialogDescription>
 
             <div class="command-panel__search">

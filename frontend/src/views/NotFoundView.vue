@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
 </script>
 
 <template>
@@ -7,8 +10,8 @@ import { RouterLink } from 'vue-router'
     <div class="card">
       <span class="code">404</span>
       <h2>页面未找到</h2>
-      <p>你访问的地址不存在，或该模块尚未启用。</p>
-      <RouterLink to="/dashboard" class="back-link">返回工作台</RouterLink>
+      <p>你访问的地址不存在，或当前账号未被授予该菜单权限。</p>
+      <RouterLink :to="authStore.firstAccessiblePath" class="back-link">返回可访问页面</RouterLink>
     </div>
   </section>
 </template>

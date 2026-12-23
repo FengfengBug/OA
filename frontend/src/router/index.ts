@@ -1,57 +1,40 @@
+import { defineComponent, h } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { resizeSmoothScroll, scrollTo, scrollToTop } from '@/design-system/scroll'
 import AppShell from '@/layouts/AppShell.vue'
+import { useAuthStore } from '@/stores/auth'
+import { syncDynamicRoutes } from './dynamicRoutes'
+
+const HomeRoute = defineComponent({
+  name: 'HomeRoute',
+  setup() {
+    return () => h('span')
+  },
+})
 
 const routes: RouteRecordRaw[] = [
   {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { title: '登录', public: true },
+  },
+  {
     path: '/',
+    name: 'shell',
     component: AppShell,
-    redirect: '/dashboard',
     children: [
       {
-        path: 'dashboard',
-        name: 'dashboard',
-        component: () => import('@/views/DashboardView.vue'),
+        path: '',
+        name: 'home',
+        component: HomeRoute,
         meta: { title: '工作台' },
       },
       {
-        path: 'approvals',
-        name: 'approvals',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          stage: 'Task6 · 审批中心前端',
-          title: '审批中心',
-          description: '待办卡片流、审批抽屉与流程时间线将在 Task6 中实现。',
-        },
-        meta: { title: '审批中心' },
-      },
-      {
-        path: 'applications',
-        name: 'applications',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          stage: 'Task5 · 动态表单与业务单据',
-          title: '业务单据',
-          description: '请假、报销、采购/用印与动态表单将在 Task5 中实现。',
-        },
-        meta: { title: '业务单据' },
-      },
-      {
-        path: 'collaboration',
-        name: 'collaboration',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          stage: 'Task7 · 协同办公模块',
-          title: '协同办公',
-          description: '公告通知、会议室预约、考勤与文件中心将在 Task7 中实现。',
-        },
-        meta: { title: '协同办公' },
-      },
-      {
-        path: 'design-system',
-        name: 'design-system',
-        component: () => import('@/views/DesignSystemView.vue'),
-        meta: { title: '设计系统' },
+        path: 'forbidden',
+        name: 'forbidden',
+        component: () => import('@/views/ForbiddenView.vue'),
+        meta: { title: '无访问权限' },
       },
       {
         path: ':pathMatch(.*)*',
@@ -78,6 +61,63 @@ const router = createRouter({
     scrollToTop(true)
     return false
   },
+})
+
+function loginRedirectQuery(fullPath: string): Record<string, string> {
+  return fullPath && fullPath !== '/' ? { redirect: fullPath } : {}
+}
+
+function resolvePostLoginTarget(
+  rawRedirect: string,
+  fallback: string,
+): string {
+  if (!rawRedirect || !rawRedirect.startsWith('/') || rawRedirect.startsWith('//')) {
+    return fallback
+  }
+  if (rawRedirect === '/login' || rawRedirect.startsWith('/login?') || rawRedirect.startsWith('/login/')) {
+    return fallback
+  }
+  const resolved = router.resolve(rawRedirect)
+  if (resolved.name === 'not-found' || resolved.name === 'forbidden' || resolved.name === 'home') {
+    return fallback
+  }
+  return rawRedirect
+}
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+
+  if (to.meta.public) {
+    if (to.name === 'login' && auth.isAuthenticated) {
+      const ok = auth.loaded ? true : await auth.ensureContext()
+      if (ok) {
+        syncDynamicRoutes(router, auth.menus)
+        const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : ''
+        return resolvePostLoginTarget(redirect, auth.firstAccessiblePath)
+      }
+    }
+    return true
+  }
+
+  if (!auth.isAuthenticated) {
+    return { name: 'login', query: loginRedirectQuery(to.fullPath) }
+  }
+
+  const ok = await auth.ensureContext()
+  if (!ok) {
+    return { name: 'login', query: loginRedirectQuery(to.fullPath) }
+  }
+
+  const routesChanged = syncDynamicRoutes(router, auth.menus)
+
+  if (to.name === 'home') {
+    return auth.firstAccessiblePath
+  }
+  if (routesChanged) {
+    // 当前地址可能刚被注册为动态路由（此前匹配到 404 兜底），重新解析一次
+    return { path: to.fullPath, replace: true }
+  }
+  return true
 })
 
 export default router
