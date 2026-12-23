@@ -1,0 +1,36 @@
+# ===== Java / Maven =====
+target/
+*.class
+*.jar
+*.war
+*.iml
+.idea/
+*.ipr
+*.iws
+
+# ===== Node / Frontend =====
+node_modules/
+dist/
+dist-ssr/
+.vite/
+coverage/
+*.local
+.pnpm-store/
+
+# ===== Env & Secrets =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===== Logs / Temp =====
+logs/
+*.log
+*.tmp
+
+# ===== OS / Editor =====
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
