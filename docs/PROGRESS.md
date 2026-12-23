@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task2 设计系统与 App Shell
-- 当前子任务：Task2.3
+- 当前子任务：Task2.4
 - 状态：已完成待审批
-- 最近更新：2026-12-23 21:18
+- 最近更新：2026-12-23 21:39
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -15,8 +15,9 @@
   - [x] Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量（`src/design-system/tokens.css` + `theme.ts`，首屏无闪烁主题初始化）
   - [x] Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`，统一从 `src/design-system/index.ts` 导出
   - [x] Task2.3 接入 Lenis 阻尼滚动（`lerp 0.09` / `wheelMultiplier 0.9`）与 `prefers-reduced-motion` 降级，表格/表单/弹窗正文内部滚动不被劫持
+  - [x] Task2.4 实现 App Shell：悬浮玻璃侧边栏、悬浮玻璃顶栏、⌘K / Ctrl K 命令面板、Dynamic Island 通知容器、主题切换与移动端抽屉导航
 - 待执行子任务：
-  - [ ] Task2.4 App Shell：悬浮玻璃侧边栏、顶栏、⌘K 命令面板、Dynamic Island 通知容器
+  - [ ] Task2.5 创建设计系统展示页，验证视觉与交互，输出截图/录屏
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -54,24 +55,30 @@
   - Task2.3：安装并锁定 `lenis@1.3.32`（当前最新稳定版）；`pnpm build` 类型检查通过，Vite 8.4.5 构建成功（48 modules transformed，350ms）；产物 `index-*.css` 17.53 kB（gzip 4.34 kB）、`index-*.js` 135.03 kB（gzip 49.70 kB）
   - Task2.3：临时验证页 `ScrollProbeView.vue`（已删除，不提交）+ Edge headless CDP 真实滚轮事件测试 → **41/41 PASS**：Lenis 初始化（`data-smooth-scroll=lenis`、`.lenis`、`window.lenis.version=1.3.32`）；普通区域滚轮 `deltaY=360` 呈渐进阻尼（`y=0→53→166→275→324`，`wheelMultiplier=0.9`）；`scrollToTop` 即时回顶、`scrollTo('#probe-anchor')` 平滑锚点；可滚动表格、textarea、`[data-lenis-prevent]` 区域均不被 Lenis `preventDefault` 且内部原生滚动、页面保持不动；select 与 number input 也不被劫持（按浏览器原生行为滚动页面）；打开 `SpringModal` 后 `oa-scroll-locked` + `.lenis-stopped` 锁住背景、遮罩滚轮保持页面不动、弹窗正文原生滚动，关闭后锁与平滑滚动恢复；运行时切换 `prefers-reduced-motion: reduce` 直接销毁 Lenis（移除全部 `lenis*` class，原生滚轮立即生效），reduce 下弹窗锁背景与正文原生滚动仍生效，切回后重建 Lenis 并恢复阻尼；路由跳转 `/dashboard` 即时回顶、Lenis 保持、浏览器后退恢复离开前滚动位置（`expected=267 got=267`）
   - Task2.3：验证后已停止 Vite dev server（5173）与 Edge headless（9333），端口已释放；临时探针页、探针路由与验证目录均已删除并确认 `git diff` 还原路由
+  - Task2.4：`pnpm build` 类型检查通过，Vite 8.4.5 构建成功（3385 modules transformed，1.99s）；产物 `index-*.css` 35.90 kB（gzip 7.15 kB）、`index-*.js` 371.27 kB（gzip 129.13 kB）；`DashboardView` 分包 CSS 4.57 kB / JS 2.89 kB
+  - Task2.4：Edge headless CDP 实时交互验证 → **53/53 PASS**：悬浮玻璃侧边栏与顶栏（GlassSurface、圆角 24px、backdrop-filter、距视口 16px、顶栏左缘在侧栏右侧外）；桌面侧栏 248↔78 折叠/展开与 `aria-expanded`；顶栏/命令面板暗亮主题切换、`localStorage['oa-theme']` 持久化、刷新恢复、`meta[name="theme-color"]` 同步、`color-scheme` 同步；Ctrl+K 打开命令面板、输入聚焦、6 条命令、↑↓ 循环选中、关键词过滤“审批”唯一命中审批中心、Enter 跳转 `/approvals` 并解锁滚动、空状态、Esc 关闭并还原焦点到触发按钮、命令面板内主题切换/通知预览生效；Dynamic Island 顶栏铃铛与命令面板均可预览待审批通知（固定 id 替换不叠加队列）、role=status、操作跳转 `/approvals` 并自动关闭、关闭按钮生效；900px 紧凑视口自动 78px 侧栏且隐藏切换按钮；390px 移动端抽屉隐藏（inert + aria-hidden + opacity 0）、打开后锁滚动并聚焦当前导航、workspace inert、遮罩/Esc 关闭并归还焦点、点击导航跳转并自动关闭；`prefers-reduced-motion: reduce` 下环境动画 `none`、过渡降至 0.01ms、命令面板仍即时可用；`html { scrollbar-gutter: stable }` 生效、桌面/移动端无横向溢出
+  - Task2.4：backdrop-filter 预算实测：仪表盘 2 个（侧栏+顶栏）、命令面板打开 4 个（+遮罩+面板）、通知胶囊显示 3 个（侧栏+顶栏+胶囊），峰值 4 ≤ 8；light/dark 桌面、暗色命令面板、Dynamic Island 通知、移动端抽屉截图目检正常；`src` 下除 `tokens.css` 外无硬编码十六进制颜色/rgba；验证后已停止 Vite 与 Edge，5173/9333 端口释放，临时验证目录已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
   - Flowable 8.0.0（2026-02 发布）与 Spring Boot 4.2.1 的兼容性需在 Task4.1 实测；若冲突，经用户批准后按规则回退 Spring Boot 4.1.4
   - 前端采用 2026-12 最新主版本（Vue Router 5.7.6 / Pinia 4.1.1 / Vite 8.4.5 / TypeScript 6.0.3），与旧教程 API 可能有差异，后续开发以官方文档 + 类型检查实测为准
-  - 当前前端样式为 Task1.3 的朴素占位外观，不是最终 Liquid Glass 设计；Task2 将建立设计令牌与 GlassSurface 等基础组件并重构 App Shell，页面禁止私写玻璃样式
-  - Task2.1：当前主题默认跟随系统 `prefers-color-scheme`，页面内尚无主题切换按钮；Task2.4 实现 App Shell 时调用 `applyTheme(theme, { persist: true })` 写入 `oa-theme` 并补充交互验证。`<meta name="theme-color">` 目前仅随系统 media 切换，手动切换主题时可在 Task2.4 同步更新
-  - Task2.1：`AppShell.vue` 仍为 Task1.3 的占位结构（侧栏暂直接引用玻璃令牌），Task2.4 将用 `GlassSurface` 等基础组件重构为最终悬浮玻璃 App Shell；Task2.2 完成后业务页面不得再私写玻璃材质
-  - Task2.1：双主题视觉验证基于 Edge headless 截图，尚未人工交互走查全部组件状态；Task2.5 设计系统展示页将补齐系统化视觉与交互验收
+  - 当前前端 App Shell 已为 Task2.4 的悬浮 Liquid Glass 外壳（`AppShell.vue` 仅布局，玻璃材质由 `GlassSurface` 统一提供）；业务占位页仍为实色表面卡片，后续页面禁止私写玻璃材质
+  - Task2.1/2.4：主题默认跟随系统 `prefers-color-scheme`（仅启动时解析），手动切换已接入顶栏按钮与命令面板，调用 `applyTheme(theme, { persist: true })` 写入 `oa-theme` 并同步更新唯一的动态 `meta[name="theme-color"]`；未持久化时运行中不监听系统主题变化
+  - Task2.1/2.4：`AppShell.vue` 已用 `GlassSurface` 重构为悬浮玻璃侧边栏 + 顶栏，并完成桌面/紧凑/移动端适配；Task2.5 设计系统展示页将补齐系统化视觉与交互验收及截图/录屏
   - Task2.2：`motion-v@2.15.0`、`reka-ui@2.12.0`、`@lucide/vue@1.96.0` 为当前较新版本并已精确/主版本锁定；后续升级需重新跑 Task2.2 的交互验证（Reka UI 的 Tabs 以 `mousedown` 激活标签、Dialog 支持 `forceMount`，勿照搬旧版 Radix Vue API）。`lucide-vue-next@1.0.0` 已弃用，统一使用 `@lucide/vue`
-  - Task2.2：六个基础组件尚未被 `AppShell` 或业务页面引用，最终 `pnpm build` 会将其 tree-shake（45 modules 与 Task2.1 一致）；Task2.4 重构 App Shell 时才进入主包。组件内已全部使用设计令牌（静态 grep 无硬编码颜色/rgba），使用 `color-mix()` 做语义色混合，依赖现代常青浏览器（与 Vue 3.5/Vite 8 基线一致）
-  - Task2.2：`ToastIsland` 使用全局单例队列（`useToast`），整个应用只应挂载一次（计划在 Task2.4 App Shell 顶部挂载）；重复挂载会导致同一条通知渲染多次。`SpringModal` 为保留退出动画使用 `forceMount`，关闭态通过 `inert` + `pointer-events: none` 阻断交互（已在 Edge 实测关闭后不拦截底层点击），不要移除这些关闭态约束
-  - Task2.2：同一视口 `backdrop-filter` 预算需在 Task2.4 App Shell 接入后复核（浮层 ≤5~8 个：侧边栏、顶栏、弹窗遮罩/面板、通知胶囊）；`GlassSurface` 默认全部开启 blur，非浮层内容请用实色 `--surface-*` 而非玻璃
+  - Task2.2/2.4：`GlassSurface`、`MagneticButton`、`ToastIsland` 已进入 App Shell 主包；`SpringModal`、`FluidTabs`、`ApprovalCard` 仍待业务页面接入后进入按需分包。组件内已全部使用设计令牌（静态 grep 无硬编码颜色/rgba），使用 `color-mix()` 做语义色混合，依赖现代常青浏览器（与 Vue 3.5/Vite 8 基线一致）
+  - Task2.2/2.4：`ToastIsland` 全局单例队列已在 `AppShell.vue` 挂载一次（位于根节点末尾）；其他页面禁止再次挂载，否则同一通知会重复渲染。`SpringModal` 为保留退出动画使用 `forceMount`，关闭态通过 `inert` + `pointer-events: none` 阻断交互（已在 Edge 实测关闭后不拦截底层点击），不要移除这些关闭态约束
+  - Task2.2/2.4：同一视口 `backdrop-filter` 预算已于 Task2.4 实测（仪表盘 2、命令面板打开 4、通知胶囊 3，峰值 4 ≤ 8）；新增浮层必须复用 `GlassSurface` 并继续控制在 5~8 个以内，非浮层内容使用 `--surface-*` 实色
   - Task2.3：Lenis 1.3.32 进入主包后 JS 体积由 108.27 kB 增至 135.03 kB（gzip 42.18→49.70 kB），属于阻尼滚动的固定成本；`autoRaf: true` 由 Lenis 自行调度 rAF，后续勿再手写第二套 rAF 循环
   - Task2.3：页面级滚动由 Lenis 接管（`html[data-smooth-scroll="lenis"]`），业务新增的内部滚动区须带 `overflow: auto/scroll`（`allowNestedScroll` 自动识别）或显式 `data-lenis-prevent`；下拉、表格、表单控件、`contenteditable`、可滚动容器已由 `shouldPreventSmoothScroll` 兜底，但自定义滚轮/虚拟列表仍建议加 `data-lenis-prevent`
   - Task2.3：`SpringModal` 打开时已通过 `lockScroll` 锁定背景并给 `.spring-modal__body` 加 `data-lenis-prevent`；后续 Drawer 复用同一对 `lockScroll/unlockScroll`（支持嵌套计数），不要直接操作 `overflow`
   - Task2.3：路由 `scrollBehavior` 返回 `false` 并自行调用 `scrollTo/scrollToTop`；浏览器前进/后退恢复位置时须先 `resizeSmoothScroll()` 同步重算 Lenis 高度上限再定位（否则新页面 ResizeObserver 尚未触发会夹紧到 0），该顺序已实测有效，后续修改路由时保留
-  - Task2.3：当前 `html.oa-scroll-locked { overflow: hidden }` 未加 `scrollbar-gutter: stable`，Windows 经典滚动条环境下打开弹窗可能有轻微横向位移；Task2.4 接入 App Shell 后可统一为 `html { scrollbar-gutter: stable }` 并回归验证
+  - Task2.3/2.4：已在 `base.css` 统一 `html { scrollbar-gutter: stable; }`，Modal/Drawer 锁定滚动不再横向抖动；CDP 验证 computed `stable`，后续勿移除
+  - Task2.4：App Shell 主包体积为 JS 371.27 kB（gzip 129.13 kB）/ CSS 35.90 kB（gzip 7.15 kB），3385 modules 主要来自 Reka UI Dialog、motion-v、Lucide 图标与 Lenis；后续新增页面应继续按路由懒加载，避免把 ECharts 等重库直接引入主包
+  - Task2.4：导航菜单与命令面板共享 `src/layouts/navigation.ts`；新增业务路由时同步更新 `shellNavItems`（含图标、关键词），命令面板自动生成跳转命令。全局 Ctrl/⌘+K 监听在 `AppShell.vue`，命令面板使用 Reka Dialog + `lockScroll` + `data-lenis-prevent` 列表滚动
+  - Task2.4：响应式断点为 `<= 1024px` 自动收起为 78px 图标栏、`<= 760px` 切换为悬浮抽屉；移动端抽屉打开时对 `#app-sidebar` 移除 `inert/aria-hidden`、workspace 加 `inert`、锁滚动并聚焦当前导航，遮罩/Esc 关闭归还焦点到顶栏菜单按钮，后续修改布局样式时保留这套可访问性语义
+  - Task2.4：顶栏铃铛与命令面板“预览通知胶囊”共用固定 id `approval-preview` 的预览通知（重复触发替换而非叠加队列），真实通知在 Task6.5 接入 WebSocket/SSE 时改用唯一 id，并继续复用 `ToastIsland` 与 `useToast`；主题切换的 `meta[name="theme-color"]` 已改为唯一动态 meta（首屏内联脚本 + `theme.ts` 同步），不要恢复 media 双 meta 写法
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
   - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
   - 本机 MySQL80 占用 3306，因此 Compose 中 MySQL 默认映射宿主机 `3307`；后续后端本地联调（Task1.5+）须使用 `127.0.0.1:3307` 或在 `deploy/.env` 中改 `MYSQL_PORT`
@@ -82,7 +89,71 @@
   - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task2.4
+- 下一步等待：用户批准继续 Task2.5
+
+---
+
+## Task2.4 执行记录（2026-12-23 21:39）
+
+### 新增/修改文件（`frontend/`）
+
+- `src/layouts/AppShell.vue`（重构）：悬浮玻璃 App Shell
+  - 侧边栏：`GlassSurface as="aside" radius="card"`，距视口 `var(--space-4)`，宽 248px / 折叠 78px，布局与动效令牌驱动；品牌 `Workflow` 图标、4 个路由导航（图标 + 中文标签 + 英文 hint，激活态蓝色玻璃描边）、底部系统状态卡
+  - 顶栏：`GlassSurface as="header" radius="card"`，sticky 悬浮；左侧折叠/展开按钮（`aria-controls`/`aria-expanded`）、面包屑与页面标题；右侧命令面板触发按钮（显示自适应快捷键 `Ctrl K` / `⌘K`）、主题切换按钮（Sun/Moon）、通知预览按钮（铃铛红点）与用户胶囊
+  - 环境层：固定低饱和极光（`--env-aurora-1/2/3`）+ 网格线（`--env-grid-line`）+ 24s 缓慢呼吸动画；`prefers-reduced-motion` 下 `animation: none`
+  - 响应式：`>1024px` 桌面可折叠；`761~1024px` 自动收成 78px 图标栏且隐藏切换按钮；`<=760px` 侧边栏变悬浮抽屉，打开时加 `nav-scrim`、锁页面滚动、`workspace` 加 `inert`、移除侧栏 `inert/aria-hidden` 并聚焦当前导航，遮罩/Esc 关闭归还焦点；路由变化自动关闭
+  - 主题：按钮与命令面板调用 `applyTheme(next, { persist: true })` 写入 `oa-theme`，同步按钮图标与 `aria-label`
+  - 通知：顶栏铃铛与命令面板预览共用 `showNotificationPreview()`，向单例 `useToast()` 推送固定 id `approval-preview` 的待审批通知（重复触发替换而非叠加），操作按钮跳转 `/approvals`
+  - 全局：`window` 监听 `Ctrl/⌘ + K` 切换命令面板；根节点末尾挂载唯一 `ToastIsland position="top-center"`；保留 `page-fade` 路由过渡与 skip link
+- `src/layouts/CommandPalette.vue`（新建）：⌘K 命令面板
+  - Reka UI `DialogRoot/Portal/Overlay/Content/Title/Description` + `motion-v` 弹簧展开 + `GlassSurface` 面板；`DialogTitle/Description` 使用 `.sr-only`
+  - 命令：4 个页面跳转 + “切换为浅色/深色主题” + “预览通知胶囊”；按 label/description/keywords 实时过滤；空状态提示
+  - 键盘：打开自动聚焦输入框；`ArrowUp/ArrowDown` 循环选择、`Enter` 执行、`Esc` / 点击外部关闭；关窗归还焦点到打开前元素；输入框 `role=combobox` + `aria-activedescendant`，列表 `role=listbox` / 选项 `role=option` / `aria-selected`
+  - 打开时复用 `lockScroll/unlockScroll`；列表 `max-height: min(480px, 62vh)` 且 `data-lenis-prevent`，避免 Lenis 劫持列表滚动
+- `src/layouts/navigation.ts`（新建）：侧边栏与命令面板共用导航定义（路由、标签、英文 hint、Lucide 图标、搜索关键词）
+- `src/design-system/theme.ts`（修改）：新增 `syncThemeColorMeta(theme)`，`applyTheme` 时读取 `--bg-dark`/`--bg-light` 令牌值更新唯一的 `meta[name="theme-color"]`
+- `frontend/index.html`（修改）：合并为唯一动态 `meta[name="theme-color"]`，首屏内联主题脚本同步写入 `content`
+- `src/styles/base.css`（修改）：新增 `html { scrollbar-gutter: stable; }` 解决弹窗锁滚动横向位移；新增全局 `.sr-only`
+- `src/design-system/index.ts`（修改）：补充导出 `applyTheme`、`getSystemTheme`、`initTheme`、`isThemeMode`、`resolveTheme`、`THEME_STORAGE_KEY` 与 `ThemeMode`
+- `src/views/DashboardView.vue`（修改）：占位文案更新为 Task2.4 App Shell 状态与能力清单
+
+### App Shell 设计约定
+
+- 玻璃层预算：侧边栏 1 + 顶栏 1 = 仪表盘 2；命令面板打开时叠加遮罩 + 面板 = 4；通知胶囊出现时 3；峰值 4 ≤ 8。业务页面禁止私写 `backdrop-filter`，统一复用 `GlassSurface`
+- 命令面板快捷键：macOS 显示 `⌘K`，Windows/Linux 显示 `Ctrl K`；两者均响应 `metaKey/ctrlKey + K`
+- 主题切换：`oa-theme` 持久化，加载后首屏内联脚本与 `initTheme()` 恢复；`meta[name="theme-color"]` 与 `color-scheme` 同步
+- Dynamic Island：`ToastIsland` 位于 `AppShell` 内且全应用只挂载一次，顶栏铃铛/命令面板为 Task2.4 的演示入口，真实推送在 Task6.5 接入
+- 可访问性：skip link、激活链接 `aria-current="page"`、命令面板 dialog 语义与列表 combobox 语义、移动端抽屉 `inert` 隔离 + 焦点归还、`prefers-reduced-motion` 关闭环境动画
+
+### 验证命令（PowerShell，在 `D:\Project\Java\OA\frontend` 下）
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;C:\Users\XieYufeng\AppData\Roaming\npm;' + $env:PATH
+pnpm build
+# pnpm dev --host 127.0.0.1 --port 5173 --strictPort
+# Edge headless（远程调试 9333 + Node 内置 WebSocket CDP）执行 53 项桌面/紧凑/移动端/reduced-motion 断言与截图
+```
+
+### 验证结果摘要
+
+```text
+pnpm build（最终提交态）：
+  ✓ 3385 modules transformed.  built in 1.99s
+  dist/assets/index-*.css 35.90 kB（gzip 7.15 kB）
+  dist/assets/index-*.js  371.27 kB（gzip 129.13 kB）
+  dist/assets/DashboardView-*.css 4.57 kB / *.js 2.89 kB
+
+Edge headless + CDP：53 PASS / 0 FAIL
+  结构与材质：侧栏 ASIDE + 顶栏 HEADER 均为 GlassSurface、24px 圆角、blur(24px) saturate(1.8)、距视口 16px
+  侧栏：248↔78 折叠/展开、aria-expanded 与文案显隐同步；900px 自动收起且无切换按钮
+  主题：切换、oa-theme 持久化、刷新恢复、meta theme-color 与 color-scheme 同步
+  ⌘K/命令面板：Ctrl+K 打开并聚焦输入框、6 条命令全部可见、↑↓ 循环、关键词过滤、Enter 跳转 /approvals、空状态、Esc 关闭且归还焦点
+  命令动作：命令面板内切换主题、预览通知胶囊均生效
+  Dynamic Island：顶栏铃铛与命令面板预览、role=status、固定 id 替换不排队、操作跳转 /approvals 并自动关闭、关闭按钮生效
+  移动端：390px 抽屉隐藏（inert/aria-hidden）、打开锁滚动并聚焦导航、workspace inert、遮罩/Esc 关闭归还焦点、导航后自动关闭
+  reduced-motion：环境动画 none、过渡降至 0.01ms、命令面板即时可用
+  预算与清理：backdrop-filter 峰值 4；无硬编码颜色/rgba（除 tokens.css）；无横向溢出；临时进程/端口/目录均清理
+```
 
 ---
 

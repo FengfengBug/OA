@@ -25,10 +25,19 @@ export function resolveTheme(): ThemeMode {
   }
 }
 
+function syncThemeColorMeta(theme: ThemeMode): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta) return
+  const token = theme === 'dark' ? '--bg-dark' : '--bg-light'
+  const value = window.getComputedStyle(document.documentElement).getPropertyValue(token).trim()
+  if (value) meta.content = value
+}
+
 export function applyTheme(theme: ThemeMode, options: { persist?: boolean } = {}): void {
   const root = document.documentElement
   root.dataset.theme = theme
   root.style.colorScheme = theme
+  syncThemeColorMeta(theme)
 
   if (options.persist) {
     try {

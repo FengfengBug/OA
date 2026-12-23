@@ -29,3 +29,5 @@ export {
   resizeSmoothScroll,
 } from './scroll'
 export type { SmoothScrollTargetOptions } from './scroll'
+export { applyTheme, getSystemTheme, initTheme, isThemeMode, resolveTheme, THEME_STORAGE_KEY } from './theme'
+export type { ThemeMode } from './theme'

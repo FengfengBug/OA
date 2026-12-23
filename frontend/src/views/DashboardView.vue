@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
-const stackBadges = ['Vue 3.5', 'Vite 8', 'Pinia 4', 'Vue Router 5', 'TypeScript', 'Liquid Glass'] as const
+const stackBadges = ['Vue 3.5', 'Vite 8', 'Pinia 4', 'Vue Router 5', 'Lenis 1.3', 'Liquid Glass'] as const
 
 const checklist = [
-  'Task2.1：暗/亮双主题令牌与首屏无闪烁主题初始化',
-  'Liquid Glass 材质变量：glass-bg / glass-border / glass-blur / glass-shadow',
-  '圆角、字体、间距、层级与动效令牌统一在 src/design-system/tokens.css',
-  'Pinia 已挂载：点击顶栏 ☰ 可折叠侧边栏（store 驱动）',
+  'Task2.4：悬浮玻璃侧边栏与顶栏，统一基于 GlassSurface 材质',
+  '⌘K / Ctrl K 命令面板：页面跳转、主题切换与通知预览',
+  'Dynamic Island 通知容器已挂载，顶栏铃铛可预览待审批通知',
+  '暗/亮主题可一键切换并持久化，滚动与动效继续尊重 reduced-motion',
 ] as const
 
 const entries = [
@@ -21,11 +21,11 @@ const entries = [
   <div class="page">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">TASK 2.1 · DESIGN TOKENS</p>
-        <h2>设计令牌已就绪</h2>
+        <p class="eyebrow">TASK 2.4 · APP SHELL</p>
+        <h2>App Shell 已就绪</h2>
         <p class="lead">
-          暗/亮双主题、Liquid Glass 材质变量、圆角、字体与动效令牌已接入；Vue 3 + TypeScript +
-          Vite + Pinia + Vue Router 骨架继续保留，后续组件统一引用设计令牌。
+          悬浮玻璃侧边栏、顶栏、⌘K 命令面板与 Dynamic Island 通知容器已接入；暗/亮主题可一键切换并持久化，
+          业务模块将在后续任务中逐一落位。
         </p>
       </div>
       <div class="pills" aria-label="前端技术栈">
@@ -53,7 +53,7 @@ const entries = [
 
     <section class="grid">
       <article class="panel">
-        <h3>设计令牌接入清单</h3>
+        <h3>App Shell 能力清单</h3>
         <ul class="checklist">
           <li v-for="item in checklist" :key="item">
             <span class="check-mark" aria-hidden="true">✓</span>

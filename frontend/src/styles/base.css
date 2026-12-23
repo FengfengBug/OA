@@ -20,10 +20,28 @@
   box-sizing: border-box;
 }
 
+html {
+  /* 始终预留滚动条槽位，避免 Modal / Drawer 锁定滚动时布局横向抖动 */
+  scrollbar-gutter: stable;
+}
+
 html,
 body,
 #app {
   min-height: 100%;
+}
+
+/* 屏幕阅读器专用文本 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Modal / Drawer 滚动锁定（配合 design-system/scroll.ts 的 lockScroll / unlockScroll） */
