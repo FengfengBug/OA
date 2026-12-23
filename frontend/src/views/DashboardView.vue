@@ -4,13 +4,14 @@ import { RouterLink } from 'vue-router'
 const stackBadges = ['Vue 3.5', 'Vite 8', 'Pinia 4', 'Vue Router 5', 'Lenis 1.3', 'Liquid Glass'] as const
 
 const checklist = [
-  'Task2.4：悬浮玻璃侧边栏与顶栏，统一基于 GlassSurface 材质',
-  '⌘K / Ctrl K 命令面板：页面跳转、主题切换与通知预览',
-  'Dynamic Island 通知容器已挂载，顶栏铃铛可预览待审批通知',
+  'Task2.5：设计系统展示页已就绪，集中演示令牌与六大基础组件',
+  'GlassSurface / MagneticButton / FluidTabs / SpringModal / ApprovalCard 可交互体验',
+  'ToastIsland 由 App Shell 全局挂载，支持信息、成功、警告、危险与队列通知',
   '暗/亮主题可一键切换并持久化，滚动与动效继续尊重 reduced-motion',
 ] as const
 
 const entries = [
+  { to: '/design-system', title: '设计系统', desc: '令牌 / 六大组件 / 交互演示', stage: 'Task2.5' },
   { to: '/approvals', title: '审批中心', desc: '待办 / 已办 / 流程时间线', stage: 'Task6' },
   { to: '/applications', title: '业务单据', desc: '请假 / 报销 / 采购用印', stage: 'Task5' },
   { to: '/collaboration', title: '协同办公', desc: '公告 / 会议室 / 文件中心', stage: 'Task7' },
@@ -21,11 +22,11 @@ const entries = [
   <div class="page">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">TASK 2.4 · APP SHELL</p>
-        <h2>App Shell 已就绪</h2>
+        <p class="eyebrow">TASK 2.5 · DESIGN SYSTEM</p>
+        <h2>设计系统展示页已就绪</h2>
         <p class="lead">
-          悬浮玻璃侧边栏、顶栏、⌘K 命令面板与 Dynamic Island 通知容器已接入；暗/亮主题可一键切换并持久化，
-          业务模块将在后续任务中逐一落位。
+          设计令牌、六类基础组件与交互演示已汇总到「设计系统」页面；悬浮玻璃 App Shell、⌘K 命令面板与
+          Dynamic Island 通知可继续联动体验，业务模块将在后续任务中逐一落位。
         </p>
       </div>
       <div class="pills" aria-label="前端技术栈">

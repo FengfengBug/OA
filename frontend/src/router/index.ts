@@ -48,6 +48,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '协同办公' },
       },
       {
+        path: 'design-system',
+        name: 'design-system',
+        component: () => import('@/views/DesignSystemView.vue'),
+        meta: { title: '设计系统' },
+      },
+      {
         path: ':pathMatch(.*)*',
         name: 'not-found',
         component: () => import('@/views/NotFoundView.vue'),

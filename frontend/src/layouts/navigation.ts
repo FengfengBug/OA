@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { ClipboardCheck, FileText, LayoutDashboard, MessagesSquare } from '@lucide/vue'
+import { ClipboardCheck, FileText, LayoutDashboard, MessagesSquare, Palette } from '@lucide/vue'
 
 export interface ShellNavItem {
   to: string
@@ -37,5 +37,12 @@ export const shellNavItems: readonly ShellNavItem[] = [
     hint: 'Collaboration',
     icon: MessagesSquare,
     keywords: ['协同', '公告', '会议', '考勤', '文件', 'collaboration', 'notice'],
+  },
+  {
+    to: '/design-system',
+    label: '设计系统',
+    hint: 'Design System',
+    icon: Palette,
+    keywords: ['设计系统', '组件', '令牌', '材质', '动画', '展示', 'design', 'system', 'tokens', 'glass', 'ui'],
   },
 ]

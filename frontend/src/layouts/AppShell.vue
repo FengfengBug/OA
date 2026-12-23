@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
         <span class="status-dot" aria-hidden="true"></span>
         <div class="sidebar-foot__copy">
           <strong>系统运行正常</strong>
-          <span>Task2.4 App Shell</span>
+          <span>Task2.5 Design System</span>
         </div>
       </div>
     </GlassSurface>

@@ -13,7 +13,9 @@ import GlassSurface from './GlassSurface.vue'
 import MagneticButton from './MagneticButton.vue'
 import type { ApprovalCardProps, ApprovalStatus } from './approval'
 
-const props = defineProps<ApprovalCardProps>()
+const props = withDefaults(defineProps<ApprovalCardProps>(), {
+  showActions: true,
+})
 
 const emit = defineEmits<{
   action: [action: 'approve' | 'reject' | 'withdraw', card: ApprovalCardProps]

@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task2 设计系统与 App Shell
-- 当前子任务：Task2.4
+- 当前子任务：Task2.5
 - 状态：已完成待审批
-- 最近更新：2026-12-23 21:39
+- 最近更新：2026-12-23 21:59
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -16,8 +16,9 @@
   - [x] Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`，统一从 `src/design-system/index.ts` 导出
   - [x] Task2.3 接入 Lenis 阻尼滚动（`lerp 0.09` / `wheelMultiplier 0.9`）与 `prefers-reduced-motion` 降级，表格/表单/弹窗正文内部滚动不被劫持
   - [x] Task2.4 实现 App Shell：悬浮玻璃侧边栏、悬浮玻璃顶栏、⌘K / Ctrl K 命令面板、Dynamic Island 通知容器、主题切换与移动端抽屉导航
+  - [x] Task2.5 创建设计系统展示页 `/design-system`，集中演示令牌与六大基础组件，完成视觉/交互验证并输出 5 张截图与 1 段交互录屏
 - 待执行子任务：
-  - [ ] Task2.5 创建设计系统展示页，验证视觉与交互，输出截图/录屏
+  - [ ] Task3.1 设计并迁移用户、部门、角色、菜单、关联表
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -58,6 +59,9 @@
   - Task2.4：`pnpm build` 类型检查通过，Vite 8.4.5 构建成功（3385 modules transformed，1.99s）；产物 `index-*.css` 35.90 kB（gzip 7.15 kB）、`index-*.js` 371.27 kB（gzip 129.13 kB）；`DashboardView` 分包 CSS 4.57 kB / JS 2.89 kB
   - Task2.4：Edge headless CDP 实时交互验证 → **53/53 PASS**：悬浮玻璃侧边栏与顶栏（GlassSurface、圆角 24px、backdrop-filter、距视口 16px、顶栏左缘在侧栏右侧外）；桌面侧栏 248↔78 折叠/展开与 `aria-expanded`；顶栏/命令面板暗亮主题切换、`localStorage['oa-theme']` 持久化、刷新恢复、`meta[name="theme-color"]` 同步、`color-scheme` 同步；Ctrl+K 打开命令面板、输入聚焦、6 条命令、↑↓ 循环选中、关键词过滤“审批”唯一命中审批中心、Enter 跳转 `/approvals` 并解锁滚动、空状态、Esc 关闭并还原焦点到触发按钮、命令面板内主题切换/通知预览生效；Dynamic Island 顶栏铃铛与命令面板均可预览待审批通知（固定 id 替换不叠加队列）、role=status、操作跳转 `/approvals` 并自动关闭、关闭按钮生效；900px 紧凑视口自动 78px 侧栏且隐藏切换按钮；390px 移动端抽屉隐藏（inert + aria-hidden + opacity 0）、打开后锁滚动并聚焦当前导航、workspace inert、遮罩/Esc 关闭并归还焦点、点击导航跳转并自动关闭；`prefers-reduced-motion: reduce` 下环境动画 `none`、过渡降至 0.01ms、命令面板仍即时可用；`html { scrollbar-gutter: stable }` 生效、桌面/移动端无横向溢出
   - Task2.4：backdrop-filter 预算实测：仪表盘 2 个（侧栏+顶栏）、命令面板打开 4 个（+遮罩+面板）、通知胶囊显示 3 个（侧栏+顶栏+胶囊），峰值 4 ≤ 8；light/dark 桌面、暗色命令面板、Dynamic Island 通知、移动端抽屉截图目检正常；`src` 下除 `tokens.css` 外无硬编码十六进制颜色/rgba；验证后已停止 Vite 与 Edge，5173/9333 端口释放，临时验证目录已删除
+  - Task2.5：`pnpm build` 类型检查通过，Vite 8.4.5 构建成功（3388 modules transformed，2.17s）；`index-*.css` 47.34 kB（gzip 8.58 kB）、`index-*.js` 399.16 kB（gzip 137.50 kB）、`DesignSystemView-*.css` 15.87 kB（gzip 2.53 kB）、`DesignSystemView-*.js` 23.14 kB（gzip 8.81 kB）
+  - Task2.5：Edge headless CDP 实时验证 → **64/64 PASS**：`/design-system` 路由与侧栏 5 项导航激活态；10 个令牌色板与 6 项实时令牌值（`24px` / `blur(24px) saturate(180%)` / `0.97` / `220ms` / `400` / `28`）；暗/亮主题切换、`oa-theme` 持久化与 `theme-color` 同步；GlassSurface regular/strong/subtle 切换、模糊/圆角与鼠标追踪柔光；MagneticButton 点击计数、磁吸位移与回弹（<0.1px）、loading 900ms 自动恢复；FluidTabs 点击/禁用/方向键切换；SpringModal 触发点 origin、焦点进入、滚动锁、取消与提交；ToastIsland 信息/成功/警告/危险（assertive）/折叠/关闭/队列 +1/操作流转；ApprovalCard 点击选中、批准→撤回、重置、驳回；backdrop-filter 预算 base=5 / modal=7 / toast=6；命令面板 7 条命令且搜索“设计”唯一命中设计系统；reduced-motion 下原生滚动、环境动画 none、过渡 0.01ms 且通知可用；390px 移动端无横向溢出、抽屉 inert/焦点归还；无控制台/运行时错误
+  - Task2.5：视觉验证截图 5 张（暗/亮整页、弹窗、审批卡+通知、390px 移动端）目检通过；录屏 551 帧原始 23.80s，编码为 25.33s H.264 1440×900 MP4（1.60 MB）；产物位于 `docs/showcase/task-2.5/`；临时验证脚本、Edge profile、视频依赖与抽取帧均已清理，5173/9333 端口释放
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -65,17 +69,20 @@
   - 前端采用 2026-12 最新主版本（Vue Router 5.7.6 / Pinia 4.1.1 / Vite 8.4.5 / TypeScript 6.0.3），与旧教程 API 可能有差异，后续开发以官方文档 + 类型检查实测为准
   - 当前前端 App Shell 已为 Task2.4 的悬浮 Liquid Glass 外壳（`AppShell.vue` 仅布局，玻璃材质由 `GlassSurface` 统一提供）；业务占位页仍为实色表面卡片，后续页面禁止私写玻璃材质
   - Task2.1/2.4：主题默认跟随系统 `prefers-color-scheme`（仅启动时解析），手动切换已接入顶栏按钮与命令面板，调用 `applyTheme(theme, { persist: true })` 写入 `oa-theme` 并同步更新唯一的动态 `meta[name="theme-color"]`；未持久化时运行中不监听系统主题变化
-  - Task2.1/2.4：`AppShell.vue` 已用 `GlassSurface` 重构为悬浮玻璃侧边栏 + 顶栏，并完成桌面/紧凑/移动端适配；Task2.5 设计系统展示页将补齐系统化视觉与交互验收及截图/录屏
+  - Task2.1/2.4/2.5：`AppShell.vue` 已用 `GlassSurface` 重构为悬浮玻璃侧边栏 + 顶栏；Task2.5 设计系统展示页 `/design-system` 已上线并完成系统化视觉/交互验收与截图/录屏，后续业务页面继续复用展示页与组件库同一套令牌
   - Task2.2：`motion-v@2.15.0`、`reka-ui@2.12.0`、`@lucide/vue@1.96.0` 为当前较新版本并已精确/主版本锁定；后续升级需重新跑 Task2.2 的交互验证（Reka UI 的 Tabs 以 `mousedown` 激活标签、Dialog 支持 `forceMount`，勿照搬旧版 Radix Vue API）。`lucide-vue-next@1.0.0` 已弃用，统一使用 `@lucide/vue`
-  - Task2.2/2.4：`GlassSurface`、`MagneticButton`、`ToastIsland` 已进入 App Shell 主包；`SpringModal`、`FluidTabs`、`ApprovalCard` 仍待业务页面接入后进入按需分包。组件内已全部使用设计令牌（静态 grep 无硬编码颜色/rgba），使用 `color-mix()` 做语义色混合，依赖现代常青浏览器（与 Vue 3.5/Vite 8 基线一致）
+  - Task2.2/2.5：六个基础组件均已通过 `src/design-system/index.ts` 聚合导出；由于 SFC 样式副作用，`SpringModal`、`FluidTabs`、`ApprovalCard` 也会随 barrel 进入主包（当前 `index-*.js` 399.16 kB / gzip 137.50 kB）。后续若主包继续膨胀，可将业务页改为按组件路径直接导入或配置 manualChunks。组件内全部使用设计令牌（`src` 除 `tokens.css` 外无硬编码颜色/rgba），使用 `color-mix()` 做语义色混合
   - Task2.2/2.4：`ToastIsland` 全局单例队列已在 `AppShell.vue` 挂载一次（位于根节点末尾）；其他页面禁止再次挂载，否则同一通知会重复渲染。`SpringModal` 为保留退出动画使用 `forceMount`，关闭态通过 `inert` + `pointer-events: none` 阻断交互（已在 Edge 实测关闭后不拦截底层点击），不要移除这些关闭态约束
-  - Task2.2/2.4：同一视口 `backdrop-filter` 预算已于 Task2.4 实测（仪表盘 2、命令面板打开 4、通知胶囊 3，峰值 4 ≤ 8）；新增浮层必须复用 `GlassSurface` 并继续控制在 5~8 个以内，非浮层内容使用 `--surface-*` 实色
+  - Task2.2/2.4/2.5：同一视口 `backdrop-filter` 预算实测：仪表盘 2、命令面板打开 4、通知胶囊 3；设计系统展示页 base=5（外壳 2 + 材质舞台 1 + ApprovalCard 2）、Modal 打开 7、Toast 显示 6、Modal+Toast 峰值 8；新增浮层必须复用 `GlassSurface` 并继续控制在 ≤8，展示页不要继续增加常驻玻璃元素，非浮层内容使用 `--surface-*` 实色
   - Task2.3：Lenis 1.3.32 进入主包后 JS 体积由 108.27 kB 增至 135.03 kB（gzip 42.18→49.70 kB），属于阻尼滚动的固定成本；`autoRaf: true` 由 Lenis 自行调度 rAF，后续勿再手写第二套 rAF 循环
   - Task2.3：页面级滚动由 Lenis 接管（`html[data-smooth-scroll="lenis"]`），业务新增的内部滚动区须带 `overflow: auto/scroll`（`allowNestedScroll` 自动识别）或显式 `data-lenis-prevent`；下拉、表格、表单控件、`contenteditable`、可滚动容器已由 `shouldPreventSmoothScroll` 兜底，但自定义滚轮/虚拟列表仍建议加 `data-lenis-prevent`
   - Task2.3：`SpringModal` 打开时已通过 `lockScroll` 锁定背景并给 `.spring-modal__body` 加 `data-lenis-prevent`；后续 Drawer 复用同一对 `lockScroll/unlockScroll`（支持嵌套计数），不要直接操作 `overflow`
   - Task2.3：路由 `scrollBehavior` 返回 `false` 并自行调用 `scrollTo/scrollToTop`；浏览器前进/后退恢复位置时须先 `resizeSmoothScroll()` 同步重算 Lenis 高度上限再定位（否则新页面 ResizeObserver 尚未触发会夹紧到 0），该顺序已实测有效，后续修改路由时保留
   - Task2.3/2.4：已在 `base.css` 统一 `html { scrollbar-gutter: stable; }`，Modal/Drawer 锁定滚动不再横向抖动；CDP 验证 computed `stable`，后续勿移除
-  - Task2.4：App Shell 主包体积为 JS 371.27 kB（gzip 129.13 kB）/ CSS 35.90 kB（gzip 7.15 kB），3385 modules 主要来自 Reka UI Dialog、motion-v、Lucide 图标与 Lenis；后续新增页面应继续按路由懒加载，避免把 ECharts 等重库直接引入主包
+  - Task2.4/2.5：App Shell 主包体积为 JS 399.16 kB（gzip 137.50 kB）/ CSS 47.34 kB（gzip 8.58 kB），3388 modules；`DesignSystemView` 路由分包 JS 23.14 kB（gzip 8.81 kB）/ CSS 15.87 kB（gzip 2.53 kB）。后续新增页面应继续按路由懒加载，避免把 ECharts 等重库直接引入主包
+  - Task2.5：`ApprovalCard` 的 `showActions` 为可选 Boolean，原先直接 `defineProps` 会被 Vue 布尔转换规则把缺省值转成 `false`，导致省略 prop 时不渲染批准/驳回按钮；已改为 `withDefaults(..., { showActions: true })`，展示页与默认调用方现在默认显示操作按钮，显式传 `false` 仍可隐藏
+  - Task2.5：展示页 `/design-system` 已加入 `navigation.ts`，命令面板因此在原有 6 条基础上增加“设计系统跳转”共 7 条；后续新增导航/路由仍需同步 `navigation.ts` 并回归命令面板条数与搜索
+  - Task2.5：`docs/showcase/task-2.5/` 提交 5 张 PNG 与 1 段 H.264 MP4 录屏（约 3.37 MiB），录屏由 Edge CDP `Page.startScreencast` 采集 551 帧后编码，无音频；后续若改版展示页需同步重拍截图与录屏
   - Task2.4：导航菜单与命令面板共享 `src/layouts/navigation.ts`；新增业务路由时同步更新 `shellNavItems`（含图标、关键词），命令面板自动生成跳转命令。全局 Ctrl/⌘+K 监听在 `AppShell.vue`，命令面板使用 Reka Dialog + `lockScroll` + `data-lenis-prevent` 列表滚动
   - Task2.4：响应式断点为 `<= 1024px` 自动收起为 78px 图标栏、`<= 760px` 切换为悬浮抽屉；移动端抽屉打开时对 `#app-sidebar` 移除 `inert/aria-hidden`、workspace 加 `inert`、锁滚动并聚焦当前导航，遮罩/Esc 关闭归还焦点到顶栏菜单按钮，后续修改布局样式时保留这套可访问性语义
   - Task2.4：顶栏铃铛与命令面板“预览通知胶囊”共用固定 id `approval-preview` 的预览通知（重复触发替换而非叠加队列），真实通知在 Task6.5 接入 WebSocket/SSE 时改用唯一 id，并继续复用 `ToastIsland` 与 `useToast`；主题切换的 `meta[name="theme-color"]` 已改为唯一动态 meta（首屏内联脚本 + `theme.ts` 同步），不要恢复 media 双 meta 写法
@@ -89,7 +96,83 @@
   - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task2.5
+- 下一步等待：用户批准继续 Task3.1
+
+---
+
+## Task2.5 执行记录（2026-12-23 21:59）
+
+### 新增/修改文件
+
+- `frontend/src/views/DesignSystemView.vue`（新建）：`/design-system` 设计系统展示页
+  - Hero：页面定位、暗/亮主题与玻璃预算说明，快捷入口“体验弹簧弹窗 / 推送 Island 通知”
+  - 01 · 设计令牌：10 个品牌色与表面色板、字体/表格数字示例、6 项运行时读取的关键令牌实时值
+  - 02 · 材质：GlassSurface 材质舞台，可切换 `regular / strong / subtle`，带鼠标追踪柔光与内高光
+  - 03 · 动作：MagneticButton 五种语义、三种尺寸、禁用态、loading 演示与磁吸回弹计数
+  - 04 · 标签：FluidTabs 4 个标签（含禁用“归档”），支持点击与方向键切换、面板内容演示
+  - 05 · 反馈：SpringModal 审批弹窗（触发点 origin、滚动锁、文本域、提交后成功通知）；ToastIsland 四种语气、折叠、队列 +1、操作流转与清空
+  - 06 · 审批：ApprovalCard 两张示例卡片（加急待审批 + 已通过），支持点击选中、批准/驳回/撤回与重置
+  - 底部：Motion / Accessibility / Performance 三张约束卡片
+- `frontend/src/router/index.ts`（修改）：新增懒加载路由 `/design-system`，`meta.title = '设计系统'`
+- `frontend/src/layouts/navigation.ts`（修改）：侧栏与命令面板新增“设计系统 / Design System”导航项（`Palette` 图标与搜索关键词）
+- `frontend/src/layouts/AppShell.vue`（修改）：侧栏底部状态文案更新为 `Task2.5 Design System`
+- `frontend/src/views/DashboardView.vue`（修改）：更新 Task2.5 说明、能力清单与设计系统入口卡片
+- `frontend/src/design-system/ApprovalCard.vue`（修改）：为 `showActions` 增加 `withDefaults` 默认 `true`，修复 Vue 可选 Boolean prop 缺省被转成 `false` 导致默认不显示操作按钮的问题
+- `docs/showcase/task-2.5/`（新建）：5 张验证截图 + 1 段交互录屏（见下方“展示产物”）
+- `docs/PROGRESS.md`（修改）：记录 Task2.5 完成状态、验证结果与风险
+
+### 设计/交互约定
+
+- 展示页常驻玻璃元素：材质舞台 1 + ApprovalCard 2，叠加上层 App Shell 2 共 5；Modal 打开 7，Toast 出现 6，Modal+Toast 峰值 8；不要继续在展示页增加常驻 GlassSurface
+- 页面所有颜色、圆角、阴影、动效均来自 `tokens.css`，静态 grep 确认 `src` 下除 `tokens.css` 外无十六进制颜色/`rgba()`
+- `ToastIsland` 仍只由 `AppShell.vue` 挂载一次，展示页只调用 `useToast()` 推送通知
+- `ApprovalCard` 缺省 `showActions=true`，需要只读卡片时显式传 `:show-actions="false"`
+- 命令面板命令数随 `navigation.ts` 自动更新：当前为 5 个页面 + 主题切换 + 通知预览 = 7 条
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;C:\Users\XieYufeng\AppData\Roaming\npm;' + $env:PATH
+cd D:\Project\Java\OA\frontend
+pnpm build
+# node D:\Project\Java\OA\.tmp-task25\verify-cdp.mjs   # 临时脚本：Vite 5173 + Edge headless 9333，64 项断言 + 5 张截图
+# node D:\Project\Java\OA\.tmp-task25\record-cdp.mjs   # 临时脚本：Page.startScreencast 采集 551 帧
+# ffmpeg -f concat -safe 0 -i frames.txt -vf "fps=24,scale=1440:900,format=yuv420p" -c:v libx264 -crf 22 -movflags +faststart out.mp4
+```
+
+### 验证结果摘要
+
+```text
+pnpm build（最终提交态）：
+  ✓ 3388 modules transformed.  built in 2.17s
+  dist/assets/index-*.css              47.34 kB（gzip 8.58 kB）
+  dist/assets/index-*.js              399.16 kB（gzip 137.50 kB）
+  dist/assets/DesignSystemView-*.css   15.87 kB（gzip 2.53 kB）
+  dist/assets/DesignSystemView-*.js    23.14 kB（gzip 8.81 kB）
+
+Edge headless + CDP：64 PASS / 0 FAIL，shots=5
+  路由与导航：/design-system 标题正确；侧栏 5 项、设计系统激活；命令面板 7 条且搜索“设计”唯一命中
+  令牌与主题：10 色板、6 项实时令牌值；暗/亮切换、oa-theme 持久化、theme-color/color-scheme 同步
+  GlassSurface：regular/strong/subtle 切换；24px 圆角与 blur(24px) saturate(1.8)；鼠标追踪柔光进入/离开
+  MagneticButton：主操作计数；磁吸位移与回弹 <0.1px；loading 900ms 自动恢复
+  FluidTabs：初始待我审批；点击已处理切换且旧面板隐藏；禁用归档无效；ArrowLeft 返回待我审批
+  SpringModal：role=dialog/aria-modal、触发点 origin、焦点进入、oa-scroll-locked、取消/提交与焦点归还
+  ToastIsland：info/success/warning/danger(assertive)、折叠/展开、队列 +1、操作流转下一条、关闭与清空
+  ApprovalCard：选中、批准→撤回、重置、驳回；操作后通知与状态同步
+  backdrop-filter：base=5 / modal=7 / toast=6；峰值 8 以内
+  降级与移动端：reduced-motion 原生滚动/动画 none/过渡 0.01ms；390px 无溢出、抽屉 inert 与焦点归还
+  运行时：0 console error / 0 runtime exception；桌面无横向溢出
+  录屏：551 帧，原始 23.80s，编码后 25.33s / 1440×900 / H.264 / 1.60 MB / 无音频
+```
+
+### 展示产物（`docs/showcase/task-2.5/`）
+
+- `01-desktop-dark-full.png`（暗色整页，1425×2590）
+- `02-desktop-light-full.png`（亮色整页，1425×2590）
+- `03-modal-dark.png`（SpringModal 暗色，1440×1000）
+- `04-approval-toast-dark.png`（ApprovalCard + Dynamic Island 通知，1440×1000）
+- `05-mobile-dark.png`（390×844 移动端首屏）
+- `06-design-system-recording.mp4`（交互录屏，25.33s，1440×900，H.264，1.60 MB）
 
 ---
 
