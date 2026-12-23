@@ -1,11 +1,11 @@
 # 项目进度
 
 - 当前阶段：Task2 设计系统与 App Shell
-- 当前子任务：Task2.2
+- 当前子任务：Task2.3
 - 状态：已完成待审批
-- 最近更新：2026-12-23 21:05
+- 最近更新：2026-12-23 21:18
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
-- 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
+- 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
   - [x] Task1.1 环境审计与文档落盘
   - [x] Task1.2 创建后端 Maven 多模块骨架（Java 25 LTS + Spring Boot 4.2.1），健康检查 `/api/v1/health`
@@ -14,8 +14,9 @@
   - [x] Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常，提交 `docs/BASELINE_VERIFICATION.md` 基线验证报告
   - [x] Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量（`src/design-system/tokens.css` + `theme.ts`，首屏无闪烁主题初始化）
   - [x] Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`，统一从 `src/design-system/index.ts` 导出
+  - [x] Task2.3 接入 Lenis 阻尼滚动（`lerp 0.09` / `wheelMultiplier 0.9`）与 `prefers-reduced-motion` 降级，表格/表单/弹窗正文内部滚动不被劫持
 - 待执行子任务：
-  - [ ] Task2.3 Lenis 平滑滚动与 `prefers-reduced-motion` 降级（表格/表单不劫持）
+  - [ ] Task2.4 App Shell：悬浮玻璃侧边栏、顶栏、⌘K 命令面板、Dynamic Island 通知容器
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -50,6 +51,9 @@
   - Task2.2：`pnpm build`（`vue-tsc -b && vite build`）通过；临时探针路由引用全部组件做生产构建验证（3381 modules transformed，2.38s），移除探针后最终构建 45 modules（229ms），产物与 Task2.1 基线一致，无新增包体泄漏
   - Task2.2：临时验证页 `DesignSystemProbeView.vue`（已删除，不提交）+ Edge headless CDP 实时交互测试 → **36/36 PASS**：GlassSurface 渲染（13 个实例）；MagneticButton 点击/禁用/loading/pointermove 磁吸/pointerleave 回弹；FluidTabs 初始态/点击切换/指示器测量/禁用忽略/方向键切换/恢复；SpringModal 从触发点 860,420 展开/焦点进入/遮罩状态/Esc 关闭/关闭按钮/遮罩点击关闭/关闭后 `aria-hidden`+`inert` 且不拦截底层点击；ToastIsland 推送/role/队列 +1/展开详情/操作并流转队列/关闭/自动消失；ApprovalCard 待审批+加急+金额渲染/点击选择/批准更新为已通过且不冒泡/撤回更新为已撤回
   - Task2.2：CDP 模拟 `prefers-reduced-motion: reduce` → **6/6 PASS**：磁吸关闭、Modal 立即打开/关闭、Toast 立即显示/关闭；light/dark 截图检查 GlassSurface、MagneticButton、FluidTabs、SpringModal、ToastIsland、ApprovalCard 正常；验证后已停止 dev server 与 Edge，5173/9333 端口已释放，临时探针页、路由与验证目录均已清理
+  - Task2.3：安装并锁定 `lenis@1.3.32`（当前最新稳定版）；`pnpm build` 类型检查通过，Vite 8.4.5 构建成功（48 modules transformed，350ms）；产物 `index-*.css` 17.53 kB（gzip 4.34 kB）、`index-*.js` 135.03 kB（gzip 49.70 kB）
+  - Task2.3：临时验证页 `ScrollProbeView.vue`（已删除，不提交）+ Edge headless CDP 真实滚轮事件测试 → **41/41 PASS**：Lenis 初始化（`data-smooth-scroll=lenis`、`.lenis`、`window.lenis.version=1.3.32`）；普通区域滚轮 `deltaY=360` 呈渐进阻尼（`y=0→53→166→275→324`，`wheelMultiplier=0.9`）；`scrollToTop` 即时回顶、`scrollTo('#probe-anchor')` 平滑锚点；可滚动表格、textarea、`[data-lenis-prevent]` 区域均不被 Lenis `preventDefault` 且内部原生滚动、页面保持不动；select 与 number input 也不被劫持（按浏览器原生行为滚动页面）；打开 `SpringModal` 后 `oa-scroll-locked` + `.lenis-stopped` 锁住背景、遮罩滚轮保持页面不动、弹窗正文原生滚动，关闭后锁与平滑滚动恢复；运行时切换 `prefers-reduced-motion: reduce` 直接销毁 Lenis（移除全部 `lenis*` class，原生滚轮立即生效），reduce 下弹窗锁背景与正文原生滚动仍生效，切回后重建 Lenis 并恢复阻尼；路由跳转 `/dashboard` 即时回顶、Lenis 保持、浏览器后退恢复离开前滚动位置（`expected=267 got=267`）
+  - Task2.3：验证后已停止 Vite dev server（5173）与 Edge headless（9333），端口已释放；临时探针页、探针路由与验证目录均已删除并确认 `git diff` 还原路由
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -63,6 +67,11 @@
   - Task2.2：六个基础组件尚未被 `AppShell` 或业务页面引用，最终 `pnpm build` 会将其 tree-shake（45 modules 与 Task2.1 一致）；Task2.4 重构 App Shell 时才进入主包。组件内已全部使用设计令牌（静态 grep 无硬编码颜色/rgba），使用 `color-mix()` 做语义色混合，依赖现代常青浏览器（与 Vue 3.5/Vite 8 基线一致）
   - Task2.2：`ToastIsland` 使用全局单例队列（`useToast`），整个应用只应挂载一次（计划在 Task2.4 App Shell 顶部挂载）；重复挂载会导致同一条通知渲染多次。`SpringModal` 为保留退出动画使用 `forceMount`，关闭态通过 `inert` + `pointer-events: none` 阻断交互（已在 Edge 实测关闭后不拦截底层点击），不要移除这些关闭态约束
   - Task2.2：同一视口 `backdrop-filter` 预算需在 Task2.4 App Shell 接入后复核（浮层 ≤5~8 个：侧边栏、顶栏、弹窗遮罩/面板、通知胶囊）；`GlassSurface` 默认全部开启 blur，非浮层内容请用实色 `--surface-*` 而非玻璃
+  - Task2.3：Lenis 1.3.32 进入主包后 JS 体积由 108.27 kB 增至 135.03 kB（gzip 42.18→49.70 kB），属于阻尼滚动的固定成本；`autoRaf: true` 由 Lenis 自行调度 rAF，后续勿再手写第二套 rAF 循环
+  - Task2.3：页面级滚动由 Lenis 接管（`html[data-smooth-scroll="lenis"]`），业务新增的内部滚动区须带 `overflow: auto/scroll`（`allowNestedScroll` 自动识别）或显式 `data-lenis-prevent`；下拉、表格、表单控件、`contenteditable`、可滚动容器已由 `shouldPreventSmoothScroll` 兜底，但自定义滚轮/虚拟列表仍建议加 `data-lenis-prevent`
+  - Task2.3：`SpringModal` 打开时已通过 `lockScroll` 锁定背景并给 `.spring-modal__body` 加 `data-lenis-prevent`；后续 Drawer 复用同一对 `lockScroll/unlockScroll`（支持嵌套计数），不要直接操作 `overflow`
+  - Task2.3：路由 `scrollBehavior` 返回 `false` 并自行调用 `scrollTo/scrollToTop`；浏览器前进/后退恢复位置时须先 `resizeSmoothScroll()` 同步重算 Lenis 高度上限再定位（否则新页面 ResizeObserver 尚未触发会夹紧到 0），该顺序已实测有效，后续修改路由时保留
+  - Task2.3：当前 `html.oa-scroll-locked { overflow: hidden }` 未加 `scrollbar-gutter: stable`，Windows 经典滚动条环境下打开弹窗可能有轻微横向位移；Task2.4 接入 App Shell 后可统一为 `html { scrollbar-gutter: stable }` 并回归验证
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
   - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
   - 本机 MySQL80 占用 3306，因此 Compose 中 MySQL 默认映射宿主机 `3307`；后续后端本地联调（Task1.5+）须使用 `127.0.0.1:3307` 或在 `deploy/.env` 中改 `MYSQL_PORT`
@@ -73,7 +82,71 @@
   - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task2.3
+- 下一步等待：用户批准继续 Task2.4
+
+---
+
+## Task2.3 执行记录（2026-12-23 21:18）
+
+### 新增依赖（`frontend/package.json`）
+
+| 依赖 | 版本 | 用途 |
+| --- | --- | --- |
+| `lenis` | 1.3.32（精确锁定） | 页面级阻尼平滑滚动；原生保留嵌套滚动容器与触摸惯性，不接管表格/表单内部滚动 |
+
+### 新增/修改文件（`frontend/`）
+
+- `src/design-system/scroll.ts`（新建）：平滑滚动唯一入口
+  - `SMOOTH_SCROLL_DEFAULTS`：`lerp: 0.09`、`wheelMultiplier: 0.9`、`smoothWheel: true`、`syncTouch: false`、`autoRaf: true`、`allowNestedScroll: true`、`respectReducedMotion: true`、`stopInertiaOnNavigate: true`
+  - `SMOOTH_SCROLL_MEDIA_QUERY = '(prefers-reduced-motion: reduce)'`、`SCROLL_LOCK_CLASS = 'oa-scroll-locked'`
+  - `shouldPreventSmoothScroll(node)`：命中 `data-lenis-prevent*` 属性、`select`、`textarea`、`number/range/date/time/month/week/datetime-local` 输入框、`contenteditable` 或任意 `overflow: auto/scroll` 的可滚动容器时，交给浏览器原生滚动；配合 `allowNestedScroll: true` 双重兜底
+  - `initSmoothScroll()`：初始化 Lenis，并监听系统 `prefers-reduced-motion` 的 `change` 事件动态切换；减少动态效果时**完全不创建 Lenis**，直接销毁并移除 `lenis*` class，`html[data-smooth-scroll="native"]`
+  - `disposeSmoothScroll()`：移除媒体查询监听、销毁 Lenis、清零滚动锁（HMR 清理）
+  - `scrollTo(target, options)`：支持数值 / `top` / `bottom` / CSS 选择器 / Element；Lenis 可用时走 `lenis.scrollTo`，reduce 模式或无 Lenis 时自动降级为原生即时滚动
+  - `scrollToTop(immediate = true)`、`resizeSmoothScroll()`、`lockScroll()` / `unlockScroll()`（嵌套计数）、`isScrollLocked()`
+- `src/design-system/SpringModal.vue`（修改）：`watch(() => props.open, ..., { immediate: true })` + `onBeforeUnmount` 调用 `lockScroll/unlockScroll`；`.spring-modal__body` 加 `data-lenis-prevent`，长弹窗正文原生滚动、背景锁定
+- `src/main.ts`（修改）：导入 `lenis/dist/lenis.css` 与 `initSmoothScroll/disposeSmoothScroll`；`initTheme()` 后调用 `initSmoothScroll()`，并注册 `import.meta.hot.dispose` 清理
+- `src/router/index.ts`（修改）：`scrollBehavior` 无 `savedPosition` 时 `scrollToTop(true)` 并返回 `false`；有数值 `savedPosition.top` 时先 `resizeSmoothScroll()` 再 `scrollTo(savedPosition.top, { immediate: true, force: true })` 返回 `false`（适配前进/后退恢复并避免旧页面惯性）
+- `src/styles/base.css`（修改）：新增 `html.oa-scroll-locked { overflow: hidden; }` 与 `html[data-smooth-scroll='native'] { scroll-behavior: auto; }`
+- `src/design-system/index.ts`（修改）：统一导出 smooth scroll 常量、函数与 `SmoothScrollTargetOptions` 类型
+- 临时验证页 `src/views/ScrollProbeView.vue` 与 `/__scroll-probe` 路由仅用于本任务验证，**提交前已删除/还原**
+
+### 滚动与降级约定
+
+- 正常模式：`html[data-smooth-scroll="lenis"]` + Lenis 自调度 rAF；仅接管页面级滚轮，触摸设备保留原生惯性（`syncTouch: false`）
+- 减少动态效果：不创建 Lenis，销毁并移除所有 `lenis*` class，原生即时滚动；运行时切换系统偏好会即时创建/销毁并保持滚动锁语义
+- 内部滚动：表格滚动区、textarea、select、数字/日期 input、`contenteditable`、任意可滚动容器走原生滚动；`SpringModal` 正文显式 `data-lenis-prevent`
+- 弹窗锁背景：`lockScroll/unlockScroll` 嵌套计数 + `html.oa-scroll-locked` + `lenis.stop()/start()`，关闭或卸载时成对释放
+- 路由切换：进入新路由即时回顶；后退/前进恢复保存位置前先同步重算 Lenis 高度上限
+
+### 验证命令（PowerShell，在 `D:\Project\Java\OA\frontend` 下）
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;C:\Users\XieYufeng\AppData\Roaming\npm;' + $env:PATH
+pnpm add lenis@1.3.32
+pnpm build
+# 临时探针：pnpm dev --host 127.0.0.1 --port 5173 --strictPort
+# Edge headless（远程调试 9333 + Node 内置 WebSocket CDP）真实派发 mouseWheel 事件执行 41 项断言
+```
+
+### 验证结果摘要
+
+```text
+pnpm build（最终提交态）：
+  ✓ 48 modules transformed.  built in 350ms
+  dist/assets/index-*.css 17.53 kB（gzip 4.34 kB）
+  dist/assets/index-*.js  135.03 kB（gzip 49.70 kB）
+
+Edge headless + CDP 实时滚轮验证：41 PASS / 0 FAIL
+  初始化：data-smooth-scroll=lenis、html.lenis、window.lenis.version=1.3.32
+  页面滚轮：deltaY=360 → y=0→53→166→275→324（lerp 0.09 / wheelMultiplier 0.9 渐进阻尼，defaultPrevented=true）
+  编程滚动：scrollToTop 即时 0；scrollTo('#probe-anchor') 平滑到达
+  内部滚动：表格滚动区/textarea/[data-lenis-prevent] 均 prevented=false，内部滚动且页面 scrollY 不变；select/number input 不劫持（页面按原生行为滚动）
+  弹窗：打开后 oa-scroll-locked=true、lenis-stopped、遮罩滚轮页面不动、正文原生滚动；关闭后全部释放并恢复平滑滚轮
+  reduced-motion：动态切换销毁 Lenis 且移除 lenis* class，原生滚轮立即生效；弹窗锁与正文滚动仍可用；切回重建 Lenis
+  路由：跳转 /dashboard 即时回顶、Lenis 持续、后退恢复离开前位置（expected=267 got=267）
+清理：dev server 与 Edge 停止，5173/9333 端口释放；临时探针页、探针路由与临时验证目录已删除
+```
 
 ---
 

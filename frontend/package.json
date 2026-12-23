@@ -14,6 +14,7 @@
     "@lucide/vue": "^1.96.0",
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^15.1.0",
+    "lenis": "1.3.32",
     "motion-v": "2.15.0",
     "pinia": "^4.1.1",
     "reka-ui": "2.12.0",

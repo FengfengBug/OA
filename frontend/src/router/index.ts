@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { resizeSmoothScroll, scrollTo, scrollToTop } from '@/design-system/scroll'
 import AppShell from '@/layouts/AppShell.vue'
 
 const routes: RouteRecordRaw[] = [
@@ -59,7 +60,18 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior(_to, _from, savedPosition) {
+    // 浏览器前进/后退恢复位置；Top 由 Lenis（或原生降级）即时定位，避免旧页面惯性拖入新页面
+    if (savedPosition && typeof savedPosition.top === 'number') {
+      // 新页面渲染后 ResizeObserver 尚未触发，先同步重算 Lenis 高度上限再定位
+      resizeSmoothScroll()
+      scrollTo(savedPosition.top, { immediate: true, force: true })
+      return false
+    }
+    if (savedPosition) return savedPosition
+    scrollToTop(true)
+    return false
+  },
 })
 
 export default router

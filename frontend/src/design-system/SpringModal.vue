@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { motion, useReducedMotion } from 'motion-v'
 import {
   DialogContent,
@@ -12,6 +12,7 @@ import {
 import { X } from '@lucide/vue'
 import { springPresets } from './motion'
 import type { ModalOrigin } from './modal-origin'
+import { lockScroll, unlockScroll } from './scroll'
 
 const props = withDefaults(
   defineProps<{
@@ -39,6 +40,27 @@ const emit = defineEmits<{
 }>()
 
 const reducedMotion = useReducedMotion()
+
+let scrollLocked = false
+
+function syncScrollLock(open: boolean) {
+  if (open && !scrollLocked) {
+    lockScroll()
+    scrollLocked = true
+  } else if (!open && scrollLocked) {
+    unlockScroll()
+    scrollLocked = false
+  }
+}
+
+watch(() => props.open, syncScrollLock, { immediate: true })
+
+onBeforeUnmount(() => {
+  if (scrollLocked) {
+    unlockScroll()
+    scrollLocked = false
+  }
+})
 
 const overlayMotion = computed(() => ({ opacity: props.open ? 1 : 0 }))
 const panelMotion = computed(() =>
@@ -132,7 +154,7 @@ function handleEscapeKeyDown(event: KeyboardEvent) {
             </button>
           </header>
 
-          <div class="spring-modal__body">
+          <div class="spring-modal__body" data-lenis-prevent>
             <slot />
           </div>
 

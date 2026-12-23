@@ -13,3 +13,19 @@ export type { FluidTabItem } from './tabs'
 export type { ApprovalCardProps, ApprovalPriority, ApprovalStatus } from './approval'
 export { useToast } from './toast'
 export type { ToastInput, ToastItem, ToastTone } from './toast'
+export {
+  SMOOTH_SCROLL_MEDIA_QUERY,
+  SMOOTH_SCROLL_DEFAULTS,
+  SCROLL_LOCK_CLASS,
+  initSmoothScroll,
+  disposeSmoothScroll,
+  shouldPreventSmoothScroll,
+  isReducedMotion,
+  scrollTo,
+  scrollToTop,
+  lockScroll,
+  unlockScroll,
+  isScrollLocked,
+  resizeSmoothScroll,
+} from './scroll'
+export type { SmoothScrollTargetOptions } from './scroll'

@@ -26,6 +26,16 @@ body,
   min-height: 100%;
 }
 
+/* Modal / Drawer 滚动锁定（配合 design-system/scroll.ts 的 lockScroll / unlockScroll） */
+html.oa-scroll-locked {
+  overflow: hidden;
+}
+
+/* Task2.3：减少动态效果时不启用 Lenis，由全局样式保证原生滚动为即时定位 */
+html[data-smooth-scroll='native'] {
+  scroll-behavior: auto;
+}
+
 body {
   margin: 0;
   min-width: 320px;
