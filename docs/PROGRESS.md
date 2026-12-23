@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task1 项目基线与环境
-- 当前子任务：Task1.4
+- 当前子任务：Task1.5
 - 状态：已完成待审批
-- 最近更新：2026-12-23 20:13
+- 最近更新：2026-12-23 20:33
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -11,8 +11,9 @@
   - [x] Task1.2 创建后端 Maven 多模块骨架（Java 25 LTS + Spring Boot 4.2.1），健康检查 `/api/v1/health`
   - [x] Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架，能启动并显示 App Shell 占位
   - [x] Task1.4 编写 `deploy/docker-compose.yml`（MySQL 8.4、Redis 7.4、MinIO）与 `.env.example`，验证容器启动与连通性
+  - [x] Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常，提交 `docs/BASELINE_VERIFICATION.md` 基线验证报告
 - 待执行子任务：
-  - [ ] Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常；提交基线验证报告
+  - [ ] Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -31,6 +32,13 @@
   - Task1.4：Redis `redis-cli ping` → `PONG`；`CONFIG GET appendonly` → `yes`；未认证访问 → `NOAUTH Authentication required.`
   - Task1.4：MinIO `GET http://127.0.0.1:9000/minio/health/live` → HTTP 200；控制台 `http://127.0.0.1:9001/` → HTTP 200；容器内 `mc` 创建/列出/删除 `oa-verify` 桶成功（`MINIO_MC_OK`）
   - Task1.4：验证后执行 `docker compose down`，容器与 `oa_oa-net` 已移除，3307/6379/9000/9001 端口已释放；命名卷 `oa_mysql_data`、`oa_redis_data`、`oa_minio_data` 保留；本地 `deploy/.env` 已生成并被 `.gitignore` 忽略（未提交）
+  - Task1.5：`.\mvnw.cmd -B clean test` → 7 模块 BUILD SUCCESS，单元测试 6/6 通过（oa-common `GlobalExceptionHandlerTest` 5/5；oa-boot `HealthControllerTest` 1/1）
+  - Task1.5：`.\mvnw.cmd -B -DskipTests package` → BUILD SUCCESS，生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task1.5：Docker MySQL 8.4.13 启动后以 JDK 25 启动应用 → Flyway 12.11.0 自动迁移 `V1__init_baseline.sql`（`Successfully applied 1 migration to schema oa, now at version v1`），`flyway_schema_history` 1 条成功记录，`sys_config` 存在且初始化 `system.name`；二次启动日志 `Schema oa is up to date. No migration necessary.`
+  - Task1.5：`GET /api/v1/health` → HTTP 200 `{"code":0,"message":"操作成功","data":{"status":"UP","service":"oa",...}}`；`GET /api/v1/baseline` → HTTP 200，`database=MySQL 8.4.13`、`migrationVersion=1`、`configCount=1`、`systemName=OA 工作流协同办公系统`（MyBatis-Plus 查询 `sys_config` 验证通过）
+  - Task1.5：`GET /v3/api-docs` → HTTP 200，title=OA 工作流协同办公系统 API、version=v0.1.0、paths=`/api/v1/health, /api/v1/baseline`；`GET /doc.html` → HTTP 200 `text/html`（Knife4j 5 UI 可用）
+  - Task1.5：全局异常运行时验证 → `GET /api/v1/not-exists` HTTP 404 `{"code":40400,"message":"请求的资源不存在",...}`；`POST /api/v1/health` HTTP 405 `{"code":40500,"message":"不支持的请求方法: POST",...}`
+  - Task1.5：验证后已停止应用进程（8080 释放）并 `docker compose down`（3307/6379/9000/9001 释放）；命名卷保留，MySQL 数据卷保留已执行的 V1 迁移结果；报告见 `docs/BASELINE_VERIFICATION.md`
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -43,7 +51,72 @@
   - MinIO 官方社区版镜像自 2025-10 停止发布且 `minio/minio` 仓库已归档，Compose 采用持续维护的社区构建 `pgsty/minio` 并固定版本 `RELEASE.2026-08-04T00-00-00Z`（与 MinIO S3 API/环境变量兼容，镜像内含 `mc`/`curl`）；最终交付文档需说明镜像来源，如后续改用 MinIO AIStor 或 Chainguard 镜像只需替换 `image`
   - 本地 `deploy/.env` 存有 Task1.4 生成的随机开发密码（仅本机，`git status` 已被 `.gitignore` 忽略）；禁止提交。若 `.env` 丢失，可复制 `.env.example` 重新设置
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
-- 下一步等待：用户批准继续 Task1.5
+  - 后端启动依赖数据库：`application.yml` 通过环境变量 `OA_DB_PASSWORD`（可选 `OA_DB_USERNAME` / `OA_DB_URL`）注入密码，仓库不含真实密码；本地联调前需启动 Docker Desktop 并 `docker compose up -d`，再从 `deploy/.env` 注入环境变量运行。`mvnw test` 的 6 个单元测试不依赖数据库，可在无容器时运行
+  - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
+  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
+  - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
+- 下一步等待：用户批准继续 Task2.1
+
+---
+
+## Task1.5 执行记录（2026-12-23 20:33）
+
+### 接入依赖（实测版本）
+
+| 组件 | 依赖 / 版本 |
+| --- | --- |
+| MyBatis-Plus | `mybatis-plus-spring-boot4-starter` 3.5.19（BOM 管理）+ `mybatis-plus-jsqlparser` 3.5.19（jsqlparser 5.4） |
+| Flyway | `spring-boot-starter-flyway` + `flyway-mysql` 12.11.0（Spring Boot 4.2.1 BOM 管理） |
+| MySQL 驱动 | `mysql-connector-j` 26.10.0（runtime） |
+| Knife4j | `knife4j-openapi3-boot4-spring-boot-starter` 5.0.0（含 springdoc 3.3.0、swagger-core 3.0.0） |
+| 参数校验 | `spring-boot-starter-validation`（Hibernate Validator 9.1.6.Final） |
+| 公共模块依赖 | `spring-webmvc`、`jakarta.servlet-api`（provided）、`jakarta.validation-api`、`slf4j-api`、`spring-boot-starter-test`（test） |
+
+### 新增/修改文件
+
+- `backend/pom.xml`：新增 MyBatis-Plus BOM import 与 `knife4j.version=5.0.0`
+- `backend/oa-common/pom.xml`：新增统一返回/全局异常所需依赖
+- `backend/oa-system/pom.xml`：新增 `mybatis-plus-spring-boot4-starter`
+- `backend/oa-boot/pom.xml`：新增 validation、flyway starter、flyway-mysql、mysql-connector-j、mybatis-plus-jsqlparser、knife4j boot4 starter
+- `backend/oa-common/src/main/java/com/oa/common/api/Result.java`：统一返回体 `Result<T>`
+- `backend/oa-common/src/main/java/com/oa/common/api/ResultCode.java`：业务状态码枚举（0 成功；5 位错误码映射 HTTP 状态）
+- `backend/oa-common/src/main/java/com/oa/common/exception/BusinessException.java`：业务异常
+- `backend/oa-common/src/main/java/com/oa/common/exception/GlobalExceptionHandler.java`：全局异常处理器
+- `backend/oa-common/src/test/java/com/oa/common/exception/GlobalExceptionHandlerTest.java`：异常处理器单元测试（5 个用例）
+- `backend/oa-system/src/main/java/com/oa/system/entity/SysConfig.java`：系统参数实体（映射 `sys_config`）
+- `backend/oa-system/src/main/java/com/oa/system/mapper/SysConfigMapper.java`：MyBatis-Plus BaseMapper
+- `backend/oa-boot/src/main/java/com/oa/boot/config/MybatisPlusConfig.java`：Mapper 扫描 + MySQL 分页拦截器
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`：OpenAPI 元信息配置
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/BaselineController.java`：`GET /api/v1/baseline` 基线验证接口
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/HealthController.java`：改为返回 `Result<HealthResponse>`，补充 OpenAPI 注解
+- `backend/oa-boot/src/main/resources/application.yml`：数据源（默认 127.0.0.1:3307/oa，密码由 `OA_DB_PASSWORD` 注入）、Flyway、MyBatis-Plus、springdoc/Knife4j 配置
+- `backend/oa-boot/src/main/resources/db/migration/V1__init_baseline.sql`：创建 `sys_config` 并初始化 `system.name`
+- `backend/oa-boot/src/test/java/com/oa/boot/controller/HealthControllerTest.java`：适配统一 `Result` 返回
+- `docs/BASELINE_VERIFICATION.md`：Task1.5 基线接入验证报告
+
+### 验证结果摘要
+
+```text
+mvnw -B clean test  => 7 modules BUILD SUCCESS；tests 6/6（oa-common 5 + oa-boot 1）
+mvnw -B -DskipTests package => BUILD SUCCESS
+
+Flyway 首次启动：
+  Migrating schema `oa` to version "1 - init baseline"
+  Successfully applied 1 migration to schema `oa`, now at version v1 (00:00.067s)
+Flyway 二次启动：
+  Schema `oa` is up to date. No migration necessary.
+
+GET /api/v1/health   -> 200 {"code":0,"message":"操作成功","data":{"status":"UP","service":"oa",...}}
+GET /api/v1/baseline -> 200 {"code":0,"message":"操作成功","data":{"status":"UP","application":"oa","database":"MySQL 8.4.13","migrationVersion":"1","configCount":1,"systemName":"OA 工作流协同办公系统"}}
+GET /v3/api-docs     -> 200 title=OA 工作流协同办公系统 API version=v0.1.0 paths=/api/v1/health, /api/v1/baseline
+GET /doc.html        -> 200 Content-Type=text/html（Knife4j 5 UI）
+GET /api/v1/not-exists -> 404 {"code":40400,"message":"请求的资源不存在","data":null,...}
+POST /api/v1/health  -> 405 {"code":40500,"message":"不支持的请求方法: POST","data":null,...}
+
+MySQL: flyway_schema_history 1 条成功记录（version=1, script=V1__init_baseline.sql, success=1）
+MySQL tables: flyway_schema_history, sys_config
+sys_config: id=1, system.name = OA 工作流协同办公系统
+```
 
 ---
 
@@ -339,12 +412,12 @@ OA/
 │  ├─ mvnw
 │  ├─ mvnw.cmd
 │  ├─ pom.xml                                  # oa-parent（Spring Boot 4.2.1 / Java 25）
-│  ├─ oa-common/   pom.xml + src/main/java/com/oa/common/package-info.java
-│  ├─ oa-system/   pom.xml + src/main/java/com/oa/system/package-info.java
+│  ├─ oa-common/   pom.xml + com/oa/common/{api/Result,api/ResultCode,exception/BusinessException,exception/GlobalExceptionHandler,package-info.java} + test GlobalExceptionHandlerTest
+│  ├─ oa-system/   pom.xml + com/oa/system/{entity/SysConfig,mapper/SysConfigMapper,package-info.java}
 │  ├─ oa-workflow/ pom.xml + src/main/java/com/oa/workflow/package-info.java
 │  ├─ oa-business/ pom.xml + src/main/java/com/oa/business/package-info.java
 │  ├─ oa-collaboration/ pom.xml + src/main/java/com/oa/collaboration/package-info.java
-│  └─ oa-boot/     pom.xml + OaApplication / HealthController / application.yml / HealthControllerTest
+│  └─ oa-boot/     pom.xml + OaApplication / controller/{HealthController,BaselineController} / config/{MybatisPlusConfig,OpenApiConfig} / resources/{application.yml,db/migration/V1__init_baseline.sql} / HealthControllerTest
 ├─ frontend/
 │  ├─ package.json / pnpm-lock.yaml / index.html / vite.config.ts
 │  ├─ tsconfig.json / tsconfig.app.json / tsconfig.node.json
@@ -358,7 +431,8 @@ OA/
 │     ├─ api/                                  # 占位 .gitkeep（后续接入）
 │     └─ design-system/                        # 占位 .gitkeep（Task2 建立）
 ├─ docs/
-│  └─ PROGRESS.md
+│  ├─ PROGRESS.md
+│  └─ BASELINE_VERIFICATION.md                # Task1.5 基线接入验证报告
 ├─ deploy/
 │  ├─ docker-compose.yml                       # Task1.4：MySQL 8.4 / Redis 7.4 / MinIO
 │  ├─ .env.example                             # 环境变量模板（密码占位符）
@@ -370,7 +444,8 @@ OA/
 
 - `AI_EXECUTION_PROMPT.md`：新增第三节“Git 仓库与自动提交（必须遵守）”，后续章节顺延；执行流程、报告格式、开始动作同步补充提交与推送要求；技术栈更新为 Java 25 / Spring Boot 4.2.1 / MyBatis-Plus 3.5.19 / Flowable 8.0.0。
 - `PROJECT_SPEC_AND_ROADMAP.md`：文档头部登记 GitHub 仓库；第 8 节新增第 13 条自动提交规则；第 9、10 节同步自动提交要求；第 4.1/4.2 节、第 8 节第 4 条、Task1.2、Task4.1、第 12 节升级为 2026-12 基线。
+- `docs/BASELINE_VERIFICATION.md`：Task1.5 新增基线接入验证报告（Flyway / MyBatis-Plus / Knife4j / 统一返回 / 全局异常）。
 
 ## 下一步
 
-- 下一子任务：Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常；提交基线验证报告（等待用户回复“批准继续 Task1.5”后才可执行）；本地 `deploy/.env` 已生成，Task1.5 前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d` 启动 MySQL 8.4（宿主机 3307）、Redis 7.4（6379）、MinIO（9000/9001）
+- 下一子任务：Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量（等待用户回复“批准继续 Task2.1”后才可执行）。Task2.1 为前端任务，无需启动后端或 Docker；后续后端联调前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d`，再以 `OA_DB_USERNAME` / `OA_DB_PASSWORD` 环境变量启动后端
