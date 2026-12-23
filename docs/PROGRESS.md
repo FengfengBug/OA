@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task2 设计系统与 App Shell
-- 当前子任务：Task2.1
+- 当前子任务：Task2.2
 - 状态：已完成待审批
-- 最近更新：2026-12-23 20:41
+- 最近更新：2026-12-23 21:05
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -13,8 +13,9 @@
   - [x] Task1.4 编写 `deploy/docker-compose.yml`（MySQL 8.4、Redis 7.4、MinIO）与 `.env.example`，验证容器启动与连通性
   - [x] Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常，提交 `docs/BASELINE_VERIFICATION.md` 基线验证报告
   - [x] Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量（`src/design-system/tokens.css` + `theme.ts`，首屏无闪烁主题初始化）
+  - [x] Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`，统一从 `src/design-system/index.ts` 导出
 - 待执行子任务：
-  - [ ] Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`
+  - [ ] Task2.3 Lenis 平滑滚动与 `prefers-reduced-motion` 降级（表格/表单不劫持）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -45,6 +46,10 @@
   - Task2.1：`index.html` 首屏内联脚本与 `src/design-system/theme.ts`（`initTheme`）实现无闪烁主题初始化：优先读取 `localStorage['oa-theme']`，否则跟随系统 `prefers-color-scheme`（浅色→light，其余→dark）
   - Task2.1：`src/styles/base.css`、`AppShell.vue`、`DashboardView.vue`、`PlaceholderView.vue`、`NotFoundView.vue` 全部改用令牌；`src` 下除 `tokens.css` 外已无硬编码十六进制颜色或 `rgba()`（grep 确认）
   - Task2.1：Edge headless（1440×900）验证双主题：默认浅色系统 → `<html lang="zh-CN" data-theme="light" style="color-scheme: light;">`，`/dashboard` 浅色布局、文字与卡片正常；`--force-dark-mode` → `data-theme="dark"`，`/dashboard` 与 `/approvals` 暗色渲染正常，`/not-exist` 浅色 404 正常；验证后已停止 dev server，5173 端口已释放，临时截图已清理
+  - Task2.2：安装并锁定依赖 `motion-v@2.15.0`、`reka-ui@2.12.0`、`@lucide/vue@1.96.0`、`@vueuse/core@15.1.0`；发现 `lucide-vue-next@1.0.0` 已弃用，已移除并替换为 `@lucide/vue`
+  - Task2.2：`pnpm build`（`vue-tsc -b && vite build`）通过；临时探针路由引用全部组件做生产构建验证（3381 modules transformed，2.38s），移除探针后最终构建 45 modules（229ms），产物与 Task2.1 基线一致，无新增包体泄漏
+  - Task2.2：临时验证页 `DesignSystemProbeView.vue`（已删除，不提交）+ Edge headless CDP 实时交互测试 → **36/36 PASS**：GlassSurface 渲染（13 个实例）；MagneticButton 点击/禁用/loading/pointermove 磁吸/pointerleave 回弹；FluidTabs 初始态/点击切换/指示器测量/禁用忽略/方向键切换/恢复；SpringModal 从触发点 860,420 展开/焦点进入/遮罩状态/Esc 关闭/关闭按钮/遮罩点击关闭/关闭后 `aria-hidden`+`inert` 且不拦截底层点击；ToastIsland 推送/role/队列 +1/展开详情/操作并流转队列/关闭/自动消失；ApprovalCard 待审批+加急+金额渲染/点击选择/批准更新为已通过且不冒泡/撤回更新为已撤回
+  - Task2.2：CDP 模拟 `prefers-reduced-motion: reduce` → **6/6 PASS**：磁吸关闭、Modal 立即打开/关闭、Toast 立即显示/关闭；light/dark 截图检查 GlassSurface、MagneticButton、FluidTabs、SpringModal、ToastIsland、ApprovalCard 正常；验证后已停止 dev server 与 Edge，5173/9333 端口已释放，临时探针页、路由与验证目录均已清理
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -54,6 +59,10 @@
   - Task2.1：当前主题默认跟随系统 `prefers-color-scheme`，页面内尚无主题切换按钮；Task2.4 实现 App Shell 时调用 `applyTheme(theme, { persist: true })` 写入 `oa-theme` 并补充交互验证。`<meta name="theme-color">` 目前仅随系统 media 切换，手动切换主题时可在 Task2.4 同步更新
   - Task2.1：`AppShell.vue` 仍为 Task1.3 的占位结构（侧栏暂直接引用玻璃令牌），Task2.4 将用 `GlassSurface` 等基础组件重构为最终悬浮玻璃 App Shell；Task2.2 完成后业务页面不得再私写玻璃材质
   - Task2.1：双主题视觉验证基于 Edge headless 截图，尚未人工交互走查全部组件状态；Task2.5 设计系统展示页将补齐系统化视觉与交互验收
+  - Task2.2：`motion-v@2.15.0`、`reka-ui@2.12.0`、`@lucide/vue@1.96.0` 为当前较新版本并已精确/主版本锁定；后续升级需重新跑 Task2.2 的交互验证（Reka UI 的 Tabs 以 `mousedown` 激活标签、Dialog 支持 `forceMount`，勿照搬旧版 Radix Vue API）。`lucide-vue-next@1.0.0` 已弃用，统一使用 `@lucide/vue`
+  - Task2.2：六个基础组件尚未被 `AppShell` 或业务页面引用，最终 `pnpm build` 会将其 tree-shake（45 modules 与 Task2.1 一致）；Task2.4 重构 App Shell 时才进入主包。组件内已全部使用设计令牌（静态 grep 无硬编码颜色/rgba），使用 `color-mix()` 做语义色混合，依赖现代常青浏览器（与 Vue 3.5/Vite 8 基线一致）
+  - Task2.2：`ToastIsland` 使用全局单例队列（`useToast`），整个应用只应挂载一次（计划在 Task2.4 App Shell 顶部挂载）；重复挂载会导致同一条通知渲染多次。`SpringModal` 为保留退出动画使用 `forceMount`，关闭态通过 `inert` + `pointer-events: none` 阻断交互（已在 Edge 实测关闭后不拦截底层点击），不要移除这些关闭态约束
+  - Task2.2：同一视口 `backdrop-filter` 预算需在 Task2.4 App Shell 接入后复核（浮层 ≤5~8 个：侧边栏、顶栏、弹窗遮罩/面板、通知胶囊）；`GlassSurface` 默认全部开启 blur，非浮层内容请用实色 `--surface-*` 而非玻璃
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
   - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
   - 本机 MySQL80 占用 3306，因此 Compose 中 MySQL 默认映射宿主机 `3307`；后续后端本地联调（Task1.5+）须使用 `127.0.0.1:3307` 或在 `deploy/.env` 中改 `MYSQL_PORT`
@@ -64,7 +73,82 @@
   - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task2.2
+- 下一步等待：用户批准继续 Task2.3
+
+---
+
+## Task2.2 执行记录（2026-12-23 21:05）
+
+### 新增依赖（`frontend/package.json`）
+
+| 依赖 | 版本 | 用途 |
+| --- | --- | --- |
+| `motion-v` | 2.15.0（精确锁定） | Vue 3 弹簧动画：`motion`、`AnimatePresence`、`useMotionValue`、`useSpring`、`useReducedMotion` |
+| `reka-ui` | 2.12.0（精确锁定） | 无障碍 Dialog / Tabs 语义、焦点陷阱、Roving Focus 与 Portal |
+| `@lucide/vue` | ^1.96.0 | 线性图标；替代已弃用的 `lucide-vue-next@1.0.0` |
+| `@vueuse/core` | ^15.1.0 | 工具集（Reka UI 依赖，显式声明锁定） |
+
+### 新增/修改文件（`frontend/src/design-system/`）
+
+- `tokens.css`（修改）：补充 `--accent-blue-deep-2: #0a5fe6`；暗/亮主题均新增 `--surface-selected`（暗 `#22222a` / 亮 `#ffffff`）与 `--glass-glow-color`（暗 `rgba(255,255,255,0.16)` / 亮 `rgba(10,132,255,0.1)`）
+- `motion.ts`（新建）：`springPresets`（`press 400/28`、`modal 420/34/0.9`、`toast 480/30/0.8`、`tab 380/32`）与 `SpringPresetName`
+- `modal-origin.ts`（新建）：`ModalOrigin`、`getPointerOrigin(event)` 取触发点视口坐标
+- `tabs.ts`（新建）：`FluidTabItem` 类型（`value/label/icon/badge/disabled`）
+- `approval.ts`（新建）：`ApprovalStatus`（`pending/approved/rejected/withdrawn`）、`ApprovalPriority`（`normal/urgent`）、`ApprovalCardProps`
+- `toast.ts`（新建）：全局单例 `toasts` 与 `useToast()`（`push/dismiss/clear`）；`ToastTone`、`ToastInput`、`ToastItem`；同 id 替换、`duration: 0` 不自动消失、默认 id 自增
+- `GlassSurface.vue`（新建）：Liquid Glass 统一外壳；`as/variant(regular|strong|subtle)/radius(sm~pill)/padding/blur/interactive/glow`；`--glass-fallback-bg` 降级底色、`--glass-inner-highlight` 内高光；`interactive` 悬停 `translateY(var(--hover-lift))` + 阴影扩散；`glow` 通过 pointermove 写入 `--pointer-x/--pointer-y` 实现鼠标追踪径向柔光；`prefers-reduced-motion` 取消过渡与位移
+- `MagneticButton.vue`（新建）：`motion.button`；`variant(primary|secondary|ghost|danger|danger-ghost)`、`size(sm|md|lg)`、`loading/disabled/block/iconOnly/magnetic/strength`；`while-press` `scale 0.97` + `springPresets.press`；pointermove 弹簧磁吸（强度 ±strength，触屏与 reduced-motion 不启用）；pointerleave/blur/禁用时回弹归位；loading 显示 spinner 并 `aria-busy`
+- `SpringModal.vue`（新建）：Reka `DialogRoot/Portal/Overlay/Content/Title/Description` + `motion`；`v-model:open`、`title/description/size(sm|md|lg)/origin/closeOnOverlay/closeOnEsc/showClose` 与 `footer` 插槽；从 `origin` 计算 `transform-origin` 弹簧展开；`forceMount` 保留退出动画，关闭态 `inert` + `aria-hidden` + overlay/panel `pointer-events: none`；支持 Esc / 遮罩 / 关闭按钮关闭；reduced-motion 时长归零
+- `FluidTabs.vue`（新建）：Reka `TabsRoot/List/Trigger/Indicator/Content`；`v-model`、`items: FluidTabItem[]`、`defaultValue/ariaLabel/stretch/size(sm|md)`、动态具名插槽 `#panel-<value>`；`TabsIndicator` 读取 `--reka-tabs-indicator-size/thickness/position` 弹簧滑动；`unmountOnHide=false` 保留面板 DOM；支持方向键、禁用项跳过与 reduced-motion 降级
+- `ToastIsland.vue`（新建）：`Teleport` + `AnimatePresence` + `GlassSurface`；`position(top-center|top-right)`、`defaultDuration`；从 `useToast` 单例读取队首，`+N` 队列徽标、悬停/焦点暂停计时、可点击展开/收起详情与操作按钮；tone 图标与 `role=status/alert`；条目退出后再进入下一条
+- `ApprovalCard.vue`（新建）：审批卡片；`GlassSurface` 外壳；展示申请人头像/部门/时间、状态徽章（待审批/已通过/已驳回/已撤回）、加急标记、标题/单据类型/摘要/金额/标签/编号；`showActions` 时待审批默认显示驳回/批准按钮（`@click.stop` 防冒泡），支持 `actions` 插槽与已通过默认撤回；`clickable` 支持点击/Enter/Space 选择；事件 `action`、`update:status`、`select`
+- `index.ts`（新建）：统一导出 6 个组件、`useToast`、`springPresets`、`getPointerOrigin` 与全部类型
+- 临时验证页 `src/views/DesignSystemProbeView.vue` 与 `/__design-probe` 路由仅用于本任务验证，**提交前已删除/还原**
+
+### 组件设计约定
+
+- 所有颜色、圆角、阴影、缓动均引用 `tokens.css`，组件内无硬编码颜色/rgba（静态 grep 确认）；仅对语义色使用 `color-mix()` 生成描边/阴影
+- 动效遵循总纲 §3.3：按钮按压 `scale 0.97` + spring `400/28`；弹窗从触发点展开；通知为顶部 Dynamic Island 胶囊展开；全部组件在 `prefers-reduced-motion` 下关闭位移/磁吸并将时长归零
+- 交互语义交给 Reka UI，键盘可达：Modal 焦点陷阱与 Esc 关闭、Tabs 方向键 roving focus、Toast 操作/关闭按钮可聚焦、ApprovalCard 可点击模式支持 Enter/Space
+- 本任务为纯前端组件库建设，不需要启动后端或 Docker
+
+### 验证命令（PowerShell，在 `D:\Project\Java\OA\frontend` 下）
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;C:\Users\XieYufeng\AppData\Roaming\npm;' + $env:PATH
+pnpm add motion-v@2.15.0 reka-ui@2.12.0 @vueuse/core@latest
+pnpm remove lucide-vue-next
+pnpm add @lucide/vue@latest
+pnpm build
+# 临时探针：pnpm dev --host 127.0.0.1 --port 5173 --strictPort
+# Edge headless（远程调试 9333 + Node 内置 WebSocket CDP）实时执行 36 项交互断言、6 项 reduced-motion 断言与 light/dark 截图
+```
+
+### 验证结果摘要
+
+```text
+pnpm build（探针路由存在时）：
+  ✓ 3381 modules transformed.  built in 2.38s
+  DesignSystemProbeView-*.css 23.55 kB | *.js 256.06 kB（含 motion-v / reka-ui / @lucide/vue）
+pnpm build（最终提交态）：
+  ✓ 45 modules transformed.  built in 229ms
+  dist/assets/index-*.css 16.94 kB（gzip 4.14 kB）
+  dist/assets/index-*.js  108.27 kB（gzip 42.17 kB）
+
+Edge headless + CDP 实时交互探针：36 PASS / 0 FAIL
+  GlassSurface：渲染 13 个实例，regular/strong/subtle/no-blur 样式生效
+  MagneticButton：点击 +1；disabled/loading 拦截（aria-busy=true）；pointermove transform 生效；pointerleave 回弹至 transform:none
+  FluidTabs：初始 active；点击切换到待办审批且面板内容同步；指示器测量 --reka-tabs-indicator-size；禁用项忽略；ArrowRight 切到已归档；可恢复
+  SpringModal：从 (860,420) 展开并写入 transform-origin；焦点进入弹窗；遮罩 open；Esc/关闭按钮/遮罩点击均可关闭；关闭后 data-state=closed、aria-hidden=true、inert 且 elementFromPoint 命中底层按钮
+  ToastIsland：推送显示、role=status、自动展开详情、+1 队列、操作触发并流转到“已批准并流转”、关闭清空、duration=50 自动消失
+  ApprovalCard：待审批/加急/¥ 12,860 渲染；点击卡片 select +1；批准后状态“已通过”且不冒泡；撤回后“已撤回”
+
+prefers-reduced-motion: reduce 模拟：6 PASS / 0 FAIL
+  磁吸禁用；Modal 立即开/关；Toast 立即显示/关闭；探针 meta 显示 reduced-motion
+
+light/dark 截图检查：GlassSurface、MagneticButton、FluidTabs、SpringModal、ToastIsland、ApprovalCard 双主题正常
+清理：dev server 停止、Edge 退出、5173/9333 释放；临时探针页、路由与临时目录已删除；git diff 确认 router 已还原
+```
 
 ---
 
@@ -495,7 +579,7 @@ OA/
 │     ├─ stores/app.ts                         # Pinia store（侧边栏折叠）
 │     ├─ views/                                # DashboardView / PlaceholderView / NotFoundView
 │     ├─ api/                                  # 占位 .gitkeep（后续接入）
-│     └─ design-system/                        # Task2.1：tokens.css（暗/亮主题/玻璃/圆角/字体/动效令牌）+ theme.ts（主题初始化与切换 API）
+│     └─ design-system/                        # Task2.1/2.2：tokens.css、theme.ts、motion.ts、modal-origin.ts、tabs.ts、approval.ts、toast.ts、index.ts + GlassSurface / MagneticButton / SpringModal / FluidTabs / ToastIsland / ApprovalCard
 ├─ docs/
 │  ├─ PROGRESS.md
 │  └─ BASELINE_VERIFICATION.md                # Task1.5 基线接入验证报告
@@ -514,4 +598,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`（等待用户回复“批准继续 Task2.2”后才可执行）。后续后端联调前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d`，再以 `OA_DB_USERNAME` / `OA_DB_PASSWORD` 环境变量启动后端
+- 下一子任务：Task2.3 Lenis 平滑滚动与 `prefers-reduced-motion` 降级（表格/表单不劫持；等待用户回复“批准继续 Task2.3”后才可执行）。后续后端联调前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d`，再以 `OA_DB_USERNAME` / `OA_DB_PASSWORD` 环境变量启动后端
