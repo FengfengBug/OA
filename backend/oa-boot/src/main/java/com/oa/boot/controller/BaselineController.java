@@ -5,6 +5,7 @@ import java.sql.Connection;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -21,6 +22,7 @@ import com.oa.system.mapper.SysConfigMapper;
  * 基线验证接口：一次请求同时验证 Flyway 迁移、MyBatis-Plus 查询与统一返回结构。
  */
 @Tag(name = "基线验证", description = "验证基础设施（数据库、Flyway、MyBatis-Plus）接入状态")
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/v1/baseline")
 public class BaselineController {

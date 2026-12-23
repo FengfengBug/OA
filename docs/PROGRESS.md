@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task3 认证与 RBAC
-- 当前子任务：Task3.1
+- 当前子任务：Task3.2
 - 状态：已完成待审批
-- 最近更新：2026-12-23 22:08
+- 最近更新：2026-12-23 22:32
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -18,8 +18,9 @@
   - [x] Task2.4 实现 App Shell：悬浮玻璃侧边栏、悬浮玻璃顶栏、⌘K / Ctrl K 命令面板、Dynamic Island 通知容器、主题切换与移动端抽屉导航
   - [x] Task2.5 创建设计系统展示页 `/design-system`，集中演示令牌与六大基础组件，完成视觉/交互验证并输出 5 张截图与 1 段交互录屏
   - [x] Task3.1 设计并迁移用户、部门、角色、菜单及关联表（Flyway V2 六表 + `docs/ER.md`）
+  - [x] Task3.2 实现 JWT 登录、Spring Security 鉴权、刷新/登出
 - 待执行子任务：
-  - [ ] Task3.2 实现 JWT 登录、Spring Security 鉴权、刷新/登出
+  - [ ] Task3.3 实现动态菜单/路由与按钮权限
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -70,6 +71,12 @@
   - Task3.1：事务内合法 DML 验证通过：创建两级部门（`ancestors=0,1`）、用户、角色（`data_scope=4`）、目录/菜单/按钮、两类关联表；联合查询返回 `menu_count=3`、`permissions=test:user:list,test:user:create`；部门子树查询返回总部+研发部；回滚后六表行数均为 0
   - Task3.1：外键与约束负向验证通过：删除角色级联清理 `sys_user_role`/`sys_role_menu` 且保留用户；重复 username 返回 1062；`data_scope=9` 返回 3819；`menu_type='X'` 返回 3819；部门下有用户时物理删除返回 1451；用户引用不存在部门返回 1452；所有负向测试后六表残留行数均为 0
   - Task3.1：验证后已停止应用（8080 释放）并 `docker compose down`（容器/网络移除，3307 释放，命名卷保留已应用的 V2）；临时日志目录 `.tmp-task31` 已删除
+  - Task3.2：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，单元测试 **18/18 通过**（oa-common `GlobalExceptionHandlerTest` 5；oa-boot `HealthControllerTest` 1、`JwtTokenServiceTest` 4、`AccessTokenValidatorTest` 3、`TokenStoreServiceTest` 5，不依赖数据库/Redis）
+  - Task3.2：`.\mvnw.cmd -B -pl oa-boot -am package -DskipTests` → BUILD SUCCESS，生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`（Spring Boot 4.2.1、Spring Security 7.2.1、Nimbus 10.9.1、Spring Data Redis 4.2.1、Jackson 3.1.9）
+  - Task3.2：启动 MySQL 8.4.13 + Redis 7.4.12（`docker compose up -d --wait mysql redis`），以 JDK 25 启动应用 → `Started OaApplication in 5.256 seconds`，Tomcat 11.0.30 端口 8080，Flyway `Successfully validated 2 migrations`、`Schema oa is up to date. No migration necessary.`（无新增迁移，V2 未改）
+  - Task3.2：持久化测试数据采用临时部门/用户/角色（`9001/9002`，用户密码为临时生成 BCrypt 哈希，临时 JWT 密钥为每次运行随机生成且只存在于临时环境变量），执行 `verify-auth.ps1` HTTP 集成验证 → **26/26 PASS**：健康检查公开 200；`/api/v1/baseline` 未登录/伪造令牌返回 401 统一 JSON；`/v3/api-docs` 含 `bearerAuth` 与认证接口；错误密码、不存在账号、停用账号均返回同一 401 `用户名或密码错误`；空密码 400/40001；正确登录返回 `tokenType=Bearer`、三段式 JWT（HS256）、刷新令牌≥43 字符、`expiresIn=1800`、用户资料正确且响应不含 `password`；JWT `iss=oa`、`sub=9001`、`username=task32_admin`、`roles=[TASK32_ADMIN]`（停用角色已过滤）、`token_type=access`、`jti` 非空、`exp-iat=1800`；Redis `oa:auth:refresh:<sha256>` 值为 `9001`、TTL>604000、无原始令牌键；携带 Bearer 访问 `/api/v1/baseline` 200（`migrationVersion=2`）；篡改签名 401；刷新成功且新令牌与旧不同，旧刷新重放 401，旧键删除新键存在；新访问令牌访问 baseline 200；未认证登出 401；登出缺刷新令牌 400/40001；登出成功 200 `已退出登录`；登出后原访问令牌 401、原刷新令牌 401；Redis 黑名单 `oa:auth:blacklist:<jti>` 存在且 TTL 为访问令牌剩余寿命（1600~1800 秒）
+  - Task3.2：动态补充验证通过：登录后 MySQL `sys_user.last_login_at` 非空、`last_login_ip=127.0.0.1`；将用户 `status=0` 后其刷新令牌返回 401 `登录状态已失效，请重新登录`；将角色 `status=0` 后刷新返回 200 且 `roles=[]`，恢复角色 `status=1` 后刷新恢复 `roles=[TASK32_ADMIN]`（刷新实时加载启用角色）
+  - Task3.2：验证后清理：停止 Java 进程，MySQL 临时部门/用户/角色/关联表行数均为 0，Redis `oa:auth:*` 键数量 0，`docker compose down` 后 8080/3307/6379 均未监听；临时目录 `.tmp-task32`（含临时 SQL/脚本/日志/密钥文件）已删除；命名卷 `oa_mysql_data` 等保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -97,6 +104,13 @@
   - Task3.1：唯一键 `username`、`dept_code`、`role_code`、`role_name`、非空 `permission` 不受逻辑删除影响（逻辑删除后不可复用）；`sys_menu.permission` 为唯一键，多个 NULL 允许但目录/无权限菜单应保持 NULL，避免按钮权限标识重复
   - Task3.1：角色 `data_scope` 仅允许 1~4（数据库 CHECK 强制）；Task3.4 实现数据权限时按启用角色取并集（有 4 全公司直接放行，否则按 3 本部门及下级 > 2 本部门 > 1 本人 合并），并始终过滤 `deleted=0` 与启用状态；`sys_user_role`/`sys_role_menu` 仅在物理删除用户/角色/菜单时 CASCADE，逻辑删除不会自动清理关联
   - Task3.1：RBAC 表结构已应用到本机命名卷 `oa_mysql_data`（V2 已记录在 `flyway_schema_history`）；后续修改不得改 V2 脚本，必须新增 `V3__*.sql`
+  - Task3.2：`OA_JWT_SECRET` 为必填环境变量，UTF-8 至少 32 字节；缺失或过短会在启动绑定 `JwtProperties` 时 fail-fast；`deploy/.env.example` 仅含占位符，禁止把真实密钥或本地 `.env` 提交到仓库。本地联调前需在 shell 设置 `OA_JWT_SECRET`/`OA_DB_*`/`OA_REDIS_*`（可后续将本机 `deploy/.env` 补充 `OA_JWT_SECRET` 便于复用）
+  - Task3.2：访问令牌为无状态 HS256 JWT（默认 30 分钟），登出只把当前访问令牌 `jti` 写入 Redis 黑名单并撤销当前刷新令牌；刷新轮换前签发且未登出的旧访问令牌在自然过期前仍有效。若后续要求“退出后所有设备/全部历史访问令牌立即失效”，需增加按用户的令牌版本号或全量黑名单策略
+  - Task3.2：刷新令牌采用一次性轮换（Redis `GETDEL`）；客户端必须保存最新 `refreshToken`，旧令牌重放返回 401；并发刷新同一令牌只有一个能成功。Redis 中只存刷新令牌的 SHA-256 摘要，不存原值；Redis 不可用时认证接口 fail-closed（不会跳过黑名单校验）
+  - Task3.2：JWT 中 `roles` 是签发时启用角色快照；角色变更/停用不会立即影响已签发访问令牌（最长 30 分钟），刷新令牌或重新登录会重新加载最新启用角色；后续 Task3.3 做菜单/按钮权限时需明确该延迟窗口或增加主动失效策略
+  - Task3.2：`SecurityConfig` 白名单当前包含 `/api/v1/health`、`/api/v1/auth/login`、`/api/v1/auth/refresh`、OpenAPI/Knife4j 文档与 `/error`；`/api/v1/baseline` 等其余接口均需 Bearer 令牌；`/v3/api-docs`、`/doc.html` 目前为开发期公开，生产部署前应关闭或加访问控制
+  - Task3.2：`JwtTokenService` 的 `iss` 默认值为普通字符串 `oa`（不是 URL）；Spring Security 的 `Jwt.getIssuer()` 会按 URL 解析并抛错，后续读取签发者请用 `getClaimAsString("iss")` 或配置合法 URL 格式 issuer
+  - Task3.2：当前只提供登录/刷新/登出接口，`TokenResponse.user` 已包含部门名与启用角色列表；尚未实现 `/api/v1/auth/me` 获取当前用户接口（Task3.2 未要求），后续前端接入时可按需补充并复用 `Jwt` principal / `sub`
   - Task2.4：导航菜单与命令面板共享 `src/layouts/navigation.ts`；新增业务路由时同步更新 `shellNavItems`（含图标、关键词），命令面板自动生成跳转命令。全局 Ctrl/⌘+K 监听在 `AppShell.vue`，命令面板使用 Reka Dialog + `lockScroll` + `data-lenis-prevent` 列表滚动
   - Task2.4：响应式断点为 `<= 1024px` 自动收起为 78px 图标栏、`<= 760px` 切换为悬浮抽屉；移动端抽屉打开时对 `#app-sidebar` 移除 `inert/aria-hidden`、workspace 加 `inert`、锁滚动并聚焦当前导航，遮罩/Esc 关闭归还焦点到顶栏菜单按钮，后续修改布局样式时保留这套可访问性语义
   - Task2.4：顶栏铃铛与命令面板“预览通知胶囊”共用固定 id `approval-preview` 的预览通知（重复触发替换而非叠加队列），真实通知在 Task6.5 接入 WebSocket/SSE 时改用唯一 id，并继续复用 `ToastIsland` 与 `useToast`；主题切换的 `meta[name="theme-color"]` 已改为唯一动态 meta（首屏内联脚本 + `theme.ts` 同步），不要恢复 media 双 meta 写法
@@ -107,10 +121,125 @@
   - 本地 `deploy/.env` 存有 Task1.4 生成的随机开发密码（仅本机，`git status` 已被 `.gitignore` 忽略）；禁止提交。若 `.env` 丢失，可复制 `.env.example` 重新设置
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
   - 后端启动依赖数据库：`application.yml` 通过环境变量 `OA_DB_PASSWORD`（可选 `OA_DB_USERNAME` / `OA_DB_URL`）注入密码，仓库不含真实密码；本地联调前需启动 Docker Desktop 并 `docker compose up -d`，再从 `deploy/.env` 注入环境变量运行。`mvnw test` 的 6 个单元测试不依赖数据库，可在无容器时运行
-  - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
+  - Task1.5/Task3.2：Knife4j 文档 `/doc.html`、`/swagger-ui/**`、`/v3/api-docs/**` 已在 Task3.2 的 `SecurityConfig` 白名单中显式放行（开发期公开）；生产前应关闭或加访问控制
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V3__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V2（`sys_config` + RBAC 六表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task3.2
+- 下一步等待：用户批准继续 Task3.3
+
+---
+
+## Task3.2 执行记录（2026-12-23 22:32）
+
+### 新增/修改文件
+
+- `backend/oa-boot/pom.xml`（修改）：加入 `spring-boot-starter-security`、`spring-boot-starter-oauth2-resource-server`、`spring-boot-starter-data-redis`（仅 `oa-boot` 引入，业务模块保持干净）
+- `backend/oa-system/src/main/java/com/oa/system/entity/SysUser.java`、`SysDept.java`、`SysRole.java`（新建）：RBAC 用户/部门/角色实体（普通 POJO、手写 getter/setter，遵循既有 `SysConfig` 风格）
+- `backend/oa-system/src/main/java/com/oa/system/mapper/SysUserMapper.java`、`SysDeptMapper.java`、`SysRoleMapper.java`（新建）：MyBatis-Plus `BaseMapper`；`SysRoleMapper.selectRoleCodesByUserId` 使用 `@Select` 联查 `sys_role` + `sys_user_role`，过滤 `r.deleted=0 AND r.status=1` 并按 `sort_order, id` 排序
+- `backend/oa-boot/src/main/java/com/oa/boot/config/JwtProperties.java`（新建）：`@ConfigurationProperties(prefix="oa.security.jwt")` record，校验密钥至少 32 字节、TTL 为正且刷新有效期大于访问有效期
+- `backend/oa-boot/src/main/java/com/oa/boot/config/SecurityConfig.java`（新建）：`@EnableWebSecurity`、`@EnableMethodSecurity`、无状态 `SecurityFilterChain`、公开白名单、`JwtDecoder`（`NimbusJwtDecoder` HS256 + `DelegatingOAuth2TokenValidator`）、`JwtAuthenticationConverter`、`BCryptPasswordEncoder`、401/403 统一 JSON 处理
+- `backend/oa-boot/src/main/java/com/oa/boot/security/JwtTokenService.java`（新建）：Nimbus `MACSigner` 签发 HS256 访问令牌，写入 `iss/sub/iat/exp/jti/username/roles/token_type=access`
+- `backend/oa-boot/src/main/java/com/oa/boot/security/TokenStoreService.java`（新建）：刷新令牌 32 字节 `SecureRandom` + Base64URL 不透明串，Redis 只存 SHA-256 hex 摘要键；刷新用 `getAndDelete` 原子一次性消费；登出撤销刷新令牌并按 `jti` 写访问令牌黑名单（TTL=剩余寿命）
+- `backend/oa-boot/src/main/java/com/oa/boot/security/AccessTokenValidator.java`（新建）：校验 `token_type=access`、`sub` 为数字、`jti` 非空且未在黑名单
+- `backend/oa-boot/src/main/java/com/oa/boot/security/SecurityErrorHandler.java`（新建）：实现 `AuthenticationEntryPoint` 与 `AccessDeniedHandler`，用 Boot 注入的 `JsonMapper` 输出统一 `Result` JSON（401/403）
+- `backend/oa-boot/src/main/java/com/oa/boot/service/AuthService.java`（新建）：登录（BCrypt 校验、统一失败提示、更新最后登录时间/IP、加载启用角色）、刷新（一次性消费后重查启用用户与最新角色）、登出
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/AuthController.java`（新建）：`POST /api/v1/auth/login`、`/refresh`、`/logout`
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/auth/LoginRequest.java`、`RefreshRequest.java`、`LogoutRequest.java`、`AuthTokenResponse.java`、`UserProfile.java`（新建）：带 Jakarta Validation 与 `@Schema` 文档注解的请求/响应 DTO
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：注册 `bearerAuth` HTTP Bearer JWT 安全方案，版本升至 `v0.2.0`
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/BaselineController.java`（修改）：增加 `@SecurityRequirement(name="bearerAuth")`，接口改为需登录访问
+- `backend/oa-boot/src/main/resources/application.yml`（修改）：增加 `spring.data.redis.*`（`OA_REDIS_HOST/PORT/PASSWORD`）与 `oa.security.jwt.*`（`OA_JWT_SECRET/ISSUER/ACCESS_TTL/REFRESH_TTL`）
+- `deploy/.env.example`（修改）：新增后端 JWT 配置占位符（不含真实密钥）
+- `backend/oa-boot/src/test/java/com/oa/boot/security/JwtTokenServiceTest.java`、`AccessTokenValidatorTest.java`、`TokenStoreServiceTest.java`（新建）：JWT 签发/验签/过期配置、黑名单与声明校验、Redis 摘要键/TTL/轮换/撤销单元测试（共 12 个）
+- `docs/API.md`（新建）：认证接口、令牌设计、配置项、错误码、鉴权说明、代码索引与验证摘要
+- `docs/PROGRESS.md`（修改）：记录 Task3.2 完成状态、验证结果、设计与风险
+
+### 关键设计决策
+
+- **技术选型**：沿用已批准基线 Java 25 LTS + Spring Boot 4.2.1 + Spring Security 7.2.1 + Spring Data Redis 4.2.1 + Nimbus JOSE JWT 10.9.1 + Jackson 3.1.9；不引入额外 JWT 第三方 starter，使用 Spring Security 自带 OAuth2 Resource Server + Nimbus 手工签发，减少兼容风险
+- **令牌策略**：访问令牌 HS256 JWT（默认 30 分钟），刷新令牌 256 位随机不透明串（默认 7 天）；`roles` 声明写入启用角色编码，`JwtAuthenticationConverter` 转换为 `ROLE_<CODE>` 权限并开启 `@EnableMethodSecurity` 供 Task3.3+ 使用；`sub` 为用户 ID、`username` 为 principal 名
+- **刷新轮换**：刷新令牌在 Redis 以 SHA-256 摘要为 key（`oa:auth:refresh:<hex>`），值为用户 ID；刷新用 `GETDEL` 原子消费，成功后重查用户状态/逻辑删除标记并重新加载启用角色，旧刷新令牌立即失效；Redis 不保存原始令牌
+- **登出注销**：访问令牌黑名单 key `oa:auth:blacklist:<jti>`，TTL 为令牌剩余有效期；刷新令牌按摘要 key 核对归属当前用户后删除；登出接口要求同时携带有效访问令牌与刷新令牌，避免只清客户端缓存导致令牌仍可用
+- **登录安全**：BCrypt 校验；账号不存在/密码错误/用户停用或逻辑删除统一返回 401 `用户名或密码错误`，避免账号枚举；仅登录成功更新 `last_login_at`、`last_login_ip`；响应 DTO 不包含密码哈希
+- **访问控制**：无状态过滤链禁用 CSRF/formLogin/httpBasic/logout/Session；公开白名单仅健康检查、登录、刷新、OpenAPI/Knife4j 静态资源与 `/error`；原 `/api/v1/baseline` 改为需 Bearer 登录；过滤链 401/403 输出统一 `Result` JSON，不返回 HTML 登录页
+- **配置与密钥**：`OA_JWT_SECRET` 至少 32 字节且无默认值，缺失/过短启动失败；`accessTokenTtl` 默认 30m、`refreshTokenTtl` 默认 7d；本地密钥通过环境变量注入，仓库仅保留 `.env.example` 占位符
+- **数据库**：V2 无需变更、无新增迁移；测试用临时部门/用户/角色/关联记录与 BCrypt 哈希均为临时生成，验证后全部清理，不写演示种子数据（留给 Task10.2）
+- **可观测/文档**：OpenAPI 增加全局 bearer 安全方案，`/api/v1/baseline` 与 `/logout` 标注 `@SecurityRequirement`；`docs/API.md` 给出接口示例、错误码、Redis key 与验证记录
+
+### 接口一览
+
+| 方法 | 路径 | 认证 | 说明 |
+|---|---|---|---|
+| POST | `/api/v1/auth/login` | 无 | 账号密码登录，返回 accessToken / refreshToken / 用户资料与启用角色 |
+| POST | `/api/v1/auth/refresh` | 无（需 refreshToken） | 一次性刷新令牌轮换，返回新令牌对与最新用户资料 |
+| POST | `/api/v1/auth/logout` | Bearer | 撤销当前刷新令牌并将当前访问令牌加入黑名单 |
+| GET | `/api/v1/health` | 无 | 健康检查（公开） |
+| GET | `/api/v1/baseline` | Bearer | 基线状态（由公开收紧为需登录） |
+
+详细请求/响应示例见 `docs/API.md`。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:PATH = 'D:\Tools\Docker\resources\bin;' + $env:PATH
+cd D:\Project\Java\OA\deploy
+docker compose up -d --wait --wait-timeout 180 mysql redis
+
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B test
+.\mvnw.cmd -B -pl oa-boot -am package -DskipTests
+
+# 从 deploy/.env 读取 MYSQL_* / REDIS_* 注入 OA_DB_* / OA_REDIS_*，并设置 >=32 字节随机 OA_JWT_SECRET（不输出密钥）
+java -jar oa-boot\target\oa-boot-0.1.0-SNAPSHOT.jar
+# 使用临时 BCrypt 测试角色/用户执行 HTTP 集成验证（登录→访问→刷新→旧刷新重放→登出→黑名单检查）
+# 验证后清理临时数据与 Redis oa:auth:* 键，停止应用，docker compose down，删除临时目录 .tmp-task32
+```
+
+### 验证结果摘要
+
+```text
+mvnw -B test：
+  ✓ 7 模块 BUILD SUCCESS；单元测试 18/18 PASS
+    oa-common: GlobalExceptionHandlerTest 5
+    oa-boot:   HealthControllerTest 1
+               JwtTokenServiceTest 4
+               AccessTokenValidatorTest 3
+               TokenStoreServiceTest 5
+
+运行环境：
+  Java 25.0.5.1 + Spring Boot 4.2.1 + Tomcat 11.0.30，端口 8080
+  Started OaApplication in 5.256 seconds
+  MySQL 8.4.13 + Redis 7.4.12 容器均 healthy
+  Flyway：validated 2 migrations；Schema oa up to date (v2)，无新增迁移
+
+集成验证（verify-auth.ps1，26/26 PASS）：
+  ✓ GET /api/v1/health 无令牌 200
+  ✓ GET /api/v1/baseline 无令牌 / 伪造令牌 401 统一 JSON（code=40100）
+  ✓ GET /v3/api-docs 200，含 bearerAuth 与认证接口路径
+  ✓ 错误密码 / 不存在账号 / 停用账号 -> 401 code=40100 "用户名或密码错误"
+  ✓ 登录参数校验失败 -> 400 code=40001
+  ✓ 登录成功：tokenType=Bearer、HS256 JWT 三段、refreshToken≥43、expiresIn=1800
+  ✓ 用户资料正确（id=9001、deptName=总经办、roles=[TASK32_ADMIN]）且响应无 password 字段
+  ✓ JWT 声明 iss=oa/sub=9001/username=task32_admin/roles=[TASK32_ADMIN]/token_type=access/jti 非空，exp-iat=1800
+  ✓ Redis refresh key=SHA-256 摘要、GET=9001、TTL>604000；不存在以原始 refreshToken 为名的键
+  ✓ Bearer 访问 /api/v1/baseline 200（migrationVersion=2）
+  ✓ 篡改 JWT 签名 -> 401
+  ✓ 刷新成功返回新令牌对（新旧均不同、角色正确）；旧刷新重放 401；旧 refresh key 删除、新 key 存在
+  ✓ 新访问令牌访问 baseline 200
+  ✓ 未认证登出 -> 401；登出缺 refreshToken -> 400/40001；登出成功 -> 200 "已退出登录"
+  ✓ 登出后原 accessToken -> 401；原 refreshToken -> 401
+  ✓ Redis blacklist key 存在，TTL 为访问令牌剩余寿命（1600~1800 秒）
+
+动态补充验证：
+  ✓ 登录后 sys_user.last_login_at 非空、last_login_ip=127.0.0.1
+  ✓ 停用用户后刷新令牌 -> 401 "登录状态已失效，请重新登录"
+  ✓ 停用角色后刷新 -> 200 roles=[]；恢复角色后刷新 -> 200 roles=[TASK32_ADMIN]
+
+清理：
+  ✓ MySQL sys_dept/sys_user/sys_role/sys_user_role/sys_role_menu 残留行数均为 0
+  ✓ Redis oa:auth:* 键数量 0
+  ✓ 后台 Java 进程已停止；docker compose down 后 8080/3307/6379 未监听
+  ✓ 临时目录 .tmp-task32（脚本/日志/SQL/临时密钥）已删除；命名卷 oa_mysql_data 保留
+```
 
 ---
 
