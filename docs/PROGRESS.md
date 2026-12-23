@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task3 认证与 RBAC
-- 当前子任务：Task3.3
+- 当前子任务：Task3.4
 - 状态：已完成待审批
-- 最近更新：2026-12-23 23:02
+- 最近更新：2026-12-23 23:15
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -19,9 +19,10 @@
   - [x] Task2.5 创建设计系统展示页 `/design-system`，集中演示令牌与六大基础组件，完成视觉/交互验证并输出 5 张截图与 1 段交互录屏
   - [x] Task3.1 设计并迁移用户、部门、角色、菜单及关联表（Flyway V2 六表 + `docs/ER.md`）
   - [x] Task3.2 实现 JWT 登录、Spring Security 鉴权、刷新/登出
-- [x] Task3.3 实现动态菜单/路由与按钮权限（实时 RBAC 查询、登录页/路由守卫/动态侧栏、v-permission、`/system/access` 验证页）
+  - [x] Task3.3 实现动态菜单/路由与按钮权限（实时 RBAC 查询、登录页/路由守卫/动态侧栏、v-permission、`/system/access` 验证页）
+  - [x] Task3.4 实现数据权限拦截器（本人/本部门/本部门及下级/全公司；`@DataPermission` + MyBatis-Plus `DataPermissionInterceptor` + 真实 MySQL 集成验证）
 - 待执行子任务：
-  - [ ] Task3.4 实现数据权限拦截器（本人/本部门/本部门及下级/全公司）
+  - [ ] Task3.5 实现登录日志与操作日志 AOP；完成权限测试
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -83,6 +84,10 @@
   - Task3.3：启动 MySQL 8.4.13 + Redis 7.4.12 与 JDK 25 后端（无新增 Flyway 迁移，V2 保持），临时写入部门/用户/角色/目录/菜单/按钮/关联（ID 段 9001/9100+，密码为临时 BCrypt 哈希，JWT 密钥每次随机生成且仅存临时环境变量），执行 `api-test.mjs` HTTP 集成验证 → **15/15 PASS**：健康检查 200；未认证访问 `/auth/me`、`/system/menus`、`/baseline` 统一 401 JSON；OpenAPI v0.3.0 含新增接口；错误密码 401；管理员登录及 `/auth/me` 返回 9 项权限（含 `system:menu:list`、`system:user:create`，不含 `system:user:delete`、`disabled:view`）；`/auth/menus` 返回 2 个目录/6 个菜单并排除按钮/隐藏/停用；`/system/menus` 管理员 200 返回 12 节点（含按钮与隐藏节点）；基础权限账号菜单裁剪为工作台+菜单与权限、权限集 3 项；其访问 `/system/menus` 返回 HTTP 403 `code=40300`（方法级 `@PreAuthorize` 拒绝经 `SecurityExceptionHandler` 输出，非 500）；同一访问令牌下收回/恢复按钮权限立即 403/200；停用/恢复菜单立即移除/恢复路由与权限；停用/恢复用户立即 401/200（`ActiveUserValidator`）；刷新轮换/旧刷新重放 401/登出黑名单/`/baseline` 回归全部通过
   - Task3.3：Edge headless CDP 浏览器端到端验证 → **13/13 PASS**：未登录访问 `/dashboard` 重定向 `/login?redirect=/dashboard`；错误密码展示后端提示且不写本地会话；管理员登录后动态侧栏 6 项/2 个目录分组（隐藏与停用菜单未出现）、顶栏真实用户“测试管理员/研发中心”；侧栏跳转动态路由 `/system/access`，按钮显隐正确（读取系统菜单/新增用户可见、删除用户隐藏），点击读取系统菜单得到 HTTP 200/根节点 2 个/共 12 节点；刷新 `/system/access` 恢复会话并重新注册动态路由；命令面板 6 个动态页面 + 3 个快捷操作（含退出登录），搜索“菜单”跳转正常；顶栏登出清空本地会话并重新拦截 `/dashboard`；基础权限账号仅渲染工作台+菜单与权限 2 项，直接访问 `/approvals` 落到 404（动态路由未注册），`/system/access` 仅删除用户演示按钮可见（读取系统菜单/新增用户隐藏），页面直接 fetch `/api/v1/system/menus` 返回 HTTP 403 `code=40300`；篡改本地 accessToken 后刷新页面，`/auth/me` 与 `/auth/menus` 并发 401 触发单飞刷新并轮换 refreshToken，恢复动态路由；命令面板“退出登录”完成登出；390×844 登录页无横向溢出；无未捕获异常与控制台错误
   - Task3.3：验证后清理：停止 Java/Vite/Edge 验证进程；MySQL RBAC 六表行数均为 0；Redis `oa:auth:*` 键数量 0；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；临时目录 `.tmp-task33`（SQL/脚本/截图/Edge profile/临时密钥文件）已删除；命名卷 `oa_mysql_data` 等保留
+  - Task3.4：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，单元测试 **43/43 通过**（oa-common 5；oa-boot 38 = 原有 21 + `DataScopeServiceTest` 10 + `OaDataPermissionHandlerTest` 12）；生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`；`DataPermissionMysqlIT` 按命名规则默认不随单元测试运行；无新增 Flyway 迁移（仍为 V2），无种子数据
+  - Task3.4：真实 MySQL 8.4.13 集成测试（`OA_RUN_MYSQL_IT=true`，`.\mvnw.cmd -B -pl oa-boot -am test -Dtest=DataPermissionMysqlIT -Dsurefire.failIfNoSpecifiedTests=false`）→ Spring Boot 4.2.1 完整上下文启动成功（`Started DataPermissionMysqlIT in 5.012 seconds`，确认无拦截器循环依赖），**12/12 PASS**：`ALL` 13 条；`DEPT_AND_CHILD` 10 条（本部门 + 启用下级研发一组 + 更深层研发一组A，排除停用研发二组、兄弟市场部/市场一组）；`DEPT` 仅本部门（研发中心 8、研发一组 1、市场部 1、研发一组A 1）；`SELF` 跨部门 `created_by=本人` 3 条；多角色 `本人+本部门` 生效本部门、`本人+本部门及下级` 生效下级；无角色与停用全公司角色按本人各 1 条；所属部门停用 0 条；未认证 0 条；带别名 SQL 保留原 WHERE 返回 10 条；分页 total=10 / 每页 4 条；`UPDATE` 仅更新本部门 8 条、不可见部门 0 条；`@InterceptorIgnore(dataPermission="true")` 返回 13 条；测试事务回滚后 RBAC 六表行数均为 0
+  - Task3.4：真实打包 jar HTTP 回归冒烟（JDK 25 + MySQL 8.4.13 + Redis 7.4.12，临时冒烟账号/角色/菜单）→ **11/11 PASS**：健康检查 200；未认证 `/api/v1/baseline` 401 JSON；错误密码 401；登录成功返回令牌；`/auth/me` 返回用户/`IT_SMOKE_ADMIN`/`dashboard:view`；`/auth/menus` 返回 1 个动态菜单；无 `system:menu:list` 访问 `/system/menus` 仍为 HTTP 403 `code=40300`；Bearer `/baseline` 200 且 `migrationVersion=2`；`/v3/api-docs` 可访问含 `/api/v1/auth/me`；登出 200；登出后访问令牌立即 401
+  - Task3.4：验证后清理：停止后端进程；删除临时 MySQL 数据（RBAC 六表 0 行）与 Redis `oa:auth:*` 键（0 个）；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；临时目录 `.tmp-task34` 已删除；命名卷保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -134,7 +139,77 @@
   - Task1.5/Task3.2：Knife4j 文档 `/doc.html`、`/swagger-ui/**`、`/v3/api-docs/**` 已在 Task3.2 的 `SecurityConfig` 白名单中显式放行（开发期公开）；生产前应关闭或加访问控制
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V3__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V2（`sys_config` + RBAC 六表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task3.4
+- Task3.4：数据权限是显式 opt-in（只对标注 `@DataPermission` 的 Mapper 语句生效）；未标注的 Mapper、`JdbcTemplate`、原生 JDBC 不会自动隔离。Task5 业务单据（请假/报销/采购/用印）及后续所有需隔离的列表、详情、导出、修改、删除语句必须标注注解，并确保业务表包含 `created_by`/`dept_id`（或显式指定列名）；服务层创建单据时写入当前用户 ID 与部门 ID
+  - Task3.4：单条语句只支持一个 `@DataPermission` 规则（一个物理表）；多表关联仅过滤目标表；纯 XML 且无对应 Java Mapper 方法的语句不会被识别，需要时拆分查询或扩展注册机制
+  - Task3.4：未认证、异步线程、定时任务、消息消费者没有 `SecurityContext` 时按 `NONE`（SQL `1 = 0`）处理（fail-closed）；后台全量任务需显式传递用户身份或使用 `@InterceptorIgnore(dataPermission = "true")` 跳过
+  - Task3.4：每个带数据权限的查询会额外查询用户、角色与（按需）部门子树，当前未做请求级缓存；角色 `data_scope`、部门状态/部门树变更下一次查询立即生效。后续如出现性能压力可在请求级缓存解析结果并配套版本失效
+  - Task3.4：`ALL` 不追加部门过滤，已停用/已删除业务数据仍由业务查询自身的状态/逻辑删除条件控制；`SELF`/`DEPT` 依赖 `created_by`/`dept_id` 非空且准确，归属字段为 `NULL` 的记录在本人/部门范围下不可见；停用或删除所属部门的 `DEPT`/`DEPT_AND_CHILD` 用户按无可见数据处理，不降级为本人
+  - Task3.4：`@DataPermission` 在 MappedStatement 首次执行时解析并缓存（`ConcurrentHashMap`），非法表名/列名（非 SQL 标识符）会 fail-fast 抛 `IllegalStateException`；新增或修改注解配置后需回归对应测试
+  - 下一步等待：用户批准继续 Task3.5
+
+---
+
+## Task3.4 执行记录（2026-12-23 23:15）
+
+### 新增/修改文件
+
+- `backend/oa-common/.../datascope/DataPermission.java`（新建）：`@DataPermission(table, deptColumn, ownerColumn)` 注解，显式标记需要数据权限的 Mapper 方法或接口（方法级优先于类级别）
+- `backend/oa-common/.../datascope/DataScopeType.java`（新建）：`SELF(1) / DEPT(2) / DEPT_AND_CHILD(3) / ALL(4)` 及内部 `NONE(0)` 兜底枚举，`fromCode` 解析
+- `backend/oa-common/.../datascope/DataScopeContext.java`（新建）：解析结果 record（scope、userId、deptId、deptIds）及工厂方法
+- `backend/oa-system/.../mapper/SysRoleMapper.java`（修改）：新增 `selectDataScopesByUserId`，只查询启用且未删除角色，按 `sort_order,id` 排序
+- `backend/oa-system/.../mapper/SysDeptMapper.java`（修改）：新增 `selectActiveSubtreeIds(deptId, path)`，按物化路径前缀查询启用且未删除的本部门及下级部门
+- `backend/oa-boot/.../datascope/DataScopeService.java`（新建）：从 JWT 主体解析当前用户、多角色合并（4 全公司优先，否则 3>2>1）、无角色/非法值按本人兜底、停用/删除用户返回 `NONE`、所属部门有效性校验、`ancestors` 格式校验与子树查询、实时读取无缓存
+- `backend/oa-boot/.../datascope/OaDataPermissionHandler.java`（新建）：实现 MyBatis-Plus `MultiDataPermissionHandler`；注解缓存解析、表名匹配、表别名/表名限定列、构造 `EqualsTo`/`InExpression`/`1 = 0`；通过 `ObjectProvider<DataScopeService>` 延迟获取依赖，避免 Mapper ↔ 拦截器启动期循环依赖
+- `backend/oa-boot/.../config/MybatisPlusConfig.java`（修改）：`MybatisPlusInterceptor` 先注册 `DataPermissionInterceptor`，后注册 `PaginationInnerInterceptor`
+- `backend/oa-boot/src/test/java/com/oa/boot/datascope/DataScopeServiceTest.java`（新建）：10 个单元测试（全公司优先、多角色合并、兜底本人、用户不可用、部门不可用、非法 ancestors、去重、JWT/匿名/非 JWT 上下文等）
+- `backend/oa-boot/src/test/java/com/oa/boot/datascope/OaDataPermissionHandlerTest.java`（新建）：12 个单元测试（未标注/未知语句/表不匹配跳过、SELF/DEPT/DEPT_AND_CHILD/ALL/NONE 条件、别名限定、自定义列、类级别回退与方法级覆盖、非法注解 fail-fast、引用表名/别名归一化）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/DataPermissionMysqlIT.java`、`it/mapper/DataScopeUserMapper.java`（新建）：真实 MySQL 集成测试与测试 Mapper（`*IT` 默认不随单元测试运行，`OA_RUN_MYSQL_IT=true` 手动启用，测试事务自动回滚）
+- `docs/DATA_PERMISSION.md`（新建）：数据权限设计、合并规则、SQL 改写、注解使用约定、代码索引、验证摘要与限制
+- `docs/ER.md`（修改）：更新 `data_scope` 组合规则说明与 Task3.4 衔接说明为已实现
+- `docs/API.md`（修改）：补充数据权限实现说明、代码索引与 Task3.4 验证摘要（无新增 HTTP 接口）
+- `docs/PROGRESS.md`（修改）：更新当前任务状态、验证记录、风险与执行记录
+
+### 关键设计决策
+
+- **拦截器选型**：使用 MyBatis-Plus 3.5.19 内置 `DataPermissionInterceptor` + 自定义 `MultiDataPermissionHandler`，而不是在业务 Service 手拼 SQL 或 AOP 字符串替换；拦截器同时覆盖 SELECT / UPDATE / DELETE，原 WHERE 由 MyBatis-Plus 使用 `AND` 合并并保护 OR 优先级
+- **显式启用（opt-in）**：通过自定义 `@DataPermission(table, deptColumn, ownerColumn)` 精准标注业务 Mapper 方法/接口；登录、`RbacQueryService`、`ActiveUserValidator` 等系统查询完全不注入条件，避免误伤认证链路；后台任务可用 MyBatis-Plus `@InterceptorIgnore(dataPermission = "true")` 跳过
+- **多角色合并**：`DataScopeService` 实时查询启用角色；任一 `4` 直接 `ALL`，否则 `3 > 2 > 1`，无角色/非法值按 `SELF` 兜底；未认证/用户不可用/所属部门不可用返回 `NONE`
+- **部门子树**：使用现有 `sys_dept.ancestors` 物化路径（`0,1,3`）生成 `ancestors + "," + deptId`，SQL 条件 `id = deptId OR ancestors = path OR ancestors LIKE CONCAT(path, ',%')` 覆盖本部门、直接下级与更深层下级，并强制 `deleted=0 AND status=1`；`ancestors` 先用 `\d+(,\d+)*` 校验，异常按无可见数据处理
+- **SQL 条件**：`SELF` → `<qualifier>.created_by = userId`；`DEPT/DEPT_AND_CHILD` → `<qualifier>.dept_id IN (deptIds...)`；`ALL` → 不改写；`NONE`/缺失上下文 → `1 = 0`；有别名用别名，无别名用表名限定；所有 ID 来自服务端 Long 值并作为 JSqlParser 数值节点构造，无字符串拼接注入
+- **拦截器顺序**：`DataPermissionInterceptor` 在 `PaginationInnerInterceptor` 之前，保证分页 count 与列表都带过滤
+- **循环依赖规避**：`OaDataPermissionHandler` 注入 `ObjectProvider<DataScopeService>` 延迟解析；完整 `@SpringBootTest` 上下文实测启动成功
+- **无数据库变更**：复用 `sys_role.data_scope`、`sys_dept.ancestors`、`sys_user.dept_id/created_by` 等现有字段，不新增迁移、不写入种子数据；未新增 HTTP 接口与前端改动
+
+### 对外接口
+
+- 无新增或变更 HTTP API；对外契约不变（OpenAPI 仍为 `v0.3.0`）
+- 新增开发期能力：`@DataPermission(table = "物理表名", deptColumn = "dept_id", ownerColumn = "created_by")` + `OaDataPermissionHandler` / `DataScopeService`，使用说明见 `docs/DATA_PERMISSION.md`
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+# 启动 MySQL 容器并加载数据库环境变量/JWT 密钥后：
+$env:OA_RUN_MYSQL_IT = 'true'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=DataPermissionMysqlIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 启动 Redis 与打包后的 jar，写入临时冒烟数据后：
+node .tmp-task34\smoke.mjs   # 11/11 PASS
+# 清理临时数据、Redis oa:auth:*、进程、容器与 .tmp-task34
+```
+
+### 验证结果摘要
+
+- 单元测试：**43/43 PASS**（`oa-common` 5；`oa-boot` 38 = 原有 21 + `DataScopeServiceTest` 10 + `OaDataPermissionHandlerTest` 12）；7 模块 `BUILD SUCCESS`
+- 真实 MySQL 集成测试：**12/12 PASS**；覆盖 `ALL`、`DEPT_AND_CHILD`（含三级部门与停用部门过滤）、`DEPT`、`SELF`、多角色合并、无角色/停用角色、停用所属部门、未认证、表别名与原 WHERE、分页 total、UPDATE 行数限制、`@InterceptorIgnore` 跳过；测试事务回滚后 RBAC 六表 0 行
+- HTTP 回归冒烟：**11/11 PASS**（健康检查、401、登录、`/auth/me`、`/auth/menus`、`/system/menus` 403、`/baseline` 200 `migrationVersion=2`、OpenAPI、登出、登出后 401）
+- 清理：临时冒烟数据与 Redis 键归零；后端进程停止；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；`.tmp-task34` 已删除；命名卷保留；无新增迁移（V2）
+
+### 已知风险/待确认
+
+- 已按规则完成 Task3.4 并停止，不提前执行 Task3.5；等待用户回复“批准继续 Task3.5”。
+- 全量限制与使用约定见 `docs/DATA_PERMISSION.md` 第 7 节及本文件“已知风险”Task3.4 条目（显式标注、单表规则、无安全上下文 fail-closed、实时查库成本、归属字段约定等）。
 
 ---
 

@@ -118,7 +118,7 @@ erDiagram
 索引：`PRIMARY KEY (id)`、`UNIQUE uk_sys_role_name`、`UNIQUE uk_sys_role_code`、`idx_sys_role_status_deleted (status, deleted)`。  
 约束：`chk_sys_role_data_scope (1~4)`、`chk_sys_role_status`、`chk_sys_role_deleted`。
 
-数据权限组合规则（Task3.4 实现时遵循）：一个用户拥有多个启用角色时，取各角色 `data_scope` 的并集；若存在 `4 全公司` 则直接放行全部数据，否则按 `3 > 2 > 1` 取最大范围生成查询条件（更细粒度的“多角色多部门并集”可在实现中按角色分别展开后 OR 合并）。
+数据权限组合规则（Task3.4 已实现，详见 `docs/DATA_PERMISSION.md`）：一个用户拥有多个启用角色时，取各角色 `data_scope` 的并集；若存在 `4 全公司` 则直接放行全部数据，否则按 `3 > 2 > 1` 取最大范围生成查询条件。没有启用角色或非法值按 `1 本人` 兜底；用户停用/删除、未认证或所属部门停用/删除时按无可见数据（`1 = 0`）处理；部门范围与部门子树查询只包含 `status = 1 AND deleted = 0` 的部门。
 
 ### 3.4 `sys_menu` 菜单表
 
@@ -172,7 +172,7 @@ erDiagram
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
 - **Task3.3 动态菜单/按钮权限**：用户 → 启用角色 → `sys_role_menu` → `sys_menu`（`status = 1 AND deleted = 0`），按 `menu_type` 区分目录/菜单/按钮，按 `visible` 决定导航显示，按 `permission` 生成按钮权限集合。
-- **Task3.4 数据权限**：依据角色 `data_scope` 与 `sys_dept.ancestors` 生成部门过滤条件；部门负责人可通过 `sys_dept.leader_user_id` 定位。
+- **Task3.4 数据权限（已完成）**：`DataScopeService` 依据启用角色的 `data_scope` 实时解析最终范围，`OaDataPermissionHandler` 通过 MyBatis-Plus `DataPermissionInterceptor` 为标注 `@DataPermission` 的 Mapper 语句注入 `created_by = ?` / `dept_id IN (...)` / `1 = 0` 条件；`DEPT_AND_CHILD` 使用 `sys_dept.ancestors` 物化路径查询启用且未删除的部门子树。使用约定与验证见 `docs/DATA_PERMISSION.md`，无新增表结构与迁移脚本。
 - **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限及两张关联表授权记录。
 
 ## 5. 迁移与验证

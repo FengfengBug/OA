@@ -1,7 +1,7 @@
-# OA 认证与 RBAC API 文档（Task3.2–3.3）
+# OA 认证、RBAC 与数据权限 API 文档（Task3.2–3.4）
 
 - 更新日期：2026-12-23
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · MySQL 8.4.13 · Redis 7.4.12
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -407,13 +407,18 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 已认证但权限不足返回 HTTP `403`、`code=40300`、`message=无权访问该资源`。
 - 当 Redis 不可用时，需要访问刷新/黑名单校验的认证接口会失败（fail-closed），不会跳过黑名单校验。
 - 前端集成、动态路由与 `v-permission` 约定详见 `docs/RBAC.md`。
+- 数据权限（Task3.4）：本任务不新增 HTTP 接口；标注 `@DataPermission` 的 Mapper 查询/更新/删除语句由 MyBatis-Plus `DataPermissionInterceptor` 按当前认证用户实时追加 `created_by = ?`、`dept_id IN (...)` 或 `1 = 0` 条件，多角色按 `全公司 > 本部门及下级 > 本部门 > 本人` 合并；完整规则与使用方式见 `docs/DATA_PERMISSION.md`。
 
 ## 6. 代码索引
 
 | 位置 | 说明 |
 |---|---|
 | `oa-system/.../entity/SysUser.java`、`SysDept.java`、`SysRole.java`、`SysMenu.java` | RBAC 核心实体（普通 POJO，无 Lombok） |
-| `oa-system/.../mapper/SysUserMapper.java`、`SysDeptMapper.java`、`SysRoleMapper.java`、`SysMenuMapper.java` | MyBatis-Plus Mapper；`SysRoleMapper.selectRoleCodesByUserId` 与 `SysMenuMapper.selectEnabledMenusByUserId/selectAllEnabledMenus/selectPermissionsByUserId` 联查启用角色/菜单 |
+| `oa-system/.../mapper/SysUserMapper.java`、`SysDeptMapper.java`、`SysRoleMapper.java`、`SysMenuMapper.java` | MyBatis-Plus Mapper；`SysRoleMapper.selectRoleCodesByUserId/selectDataScopesByUserId`、`SysDeptMapper.selectActiveSubtreeIds` 与 `SysMenuMapper.selectEnabledMenusByUserId/selectAllEnabledMenus/selectPermissionsByUserId` 联查启用角色/菜单/部门子树 |
+| `oa-common/.../datascope/DataPermission.java`、`DataScopeType.java`、`DataScopeContext.java` | 数据权限注解、范围枚举与解析上下文 |
+| `oa-boot/.../datascope/DataScopeService.java` | 当前认证用户数据权限实时解析与多角色合并 |
+| `oa-boot/.../datascope/OaDataPermissionHandler.java` | MyBatis-Plus `MultiDataPermissionHandler` 实现，按注解与表名注入数据过滤条件 |
+| `oa-boot/.../config/MybatisPlusConfig.java` | 注册 `DataPermissionInterceptor`（位于分页拦截器之前）与 `PaginationInnerInterceptor` |
 | `oa-boot/.../config/JwtProperties.java` | `oa.security.jwt` 配置绑定与启动校验 |
 | `oa-boot/.../config/SecurityConfig.java` | 无状态过滤链、白名单、JWT 解码校验（含 `ActiveUserValidator`）、实时权限转换、`PasswordEncoder` |
 | `oa-boot/.../security/JwtTokenService.java` | Nimbus HS256 访问令牌签发 |
@@ -429,6 +434,8 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/.../dto/auth/*.java`、`dto/menu/MenuNode.java` | 登录/刷新/登出/当前用户上下文与菜单节点 DTO |
 | `oa-boot/src/test/java/com/oa/boot/security/*.java` | JWT、黑名单校验、用户状态校验、Redis 令牌存储单元测试 |
 | `oa-boot/src/test/java/com/oa/boot/service/RbacQueryServiceTest.java` | 菜单树组装/权限合并/当前用户上下文单元测试 |
+| `oa-boot/src/test/java/com/oa/boot/datascope/DataScopeServiceTest.java`、`OaDataPermissionHandlerTest.java` | 数据权限解析与 SQL 改写单元测试（10 + 12） |
+| `oa-boot/src/test/java/com/oa/boot/it/DataPermissionMysqlIT.java`、`it/mapper/DataScopeUserMapper.java` | 数据权限真实 MySQL 集成测试（默认不执行，`OA_RUN_MYSQL_IT=true` 启用） |
 | 前端 `src/api/*`、`src/stores/auth.ts`、`src/router/*`、`src/directives/permission.ts`、`src/layouts/navigation.ts`、`src/views/LoginView.vue`、`ForbiddenView.vue`、`SystemAccessView.vue` | 登录会话、单飞刷新、动态路由、动态侧栏/命令面板、按钮权限指令与权限演示页 |
 
 ## 7. 验证口径（摘要）
@@ -447,3 +454,10 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 后端 HTTP 集成 15/15 PASS（真实 MySQL/Redis，临时 RBAC 测试数据）：`/auth/me` 权限集合、`/auth/menus` 树（排除按钮/隐藏/停用/空目录）、`/system/menus` 管理员 200（12 节点含按钮与隐藏）、基础权限账号 403 `code=40300`（非 500）、同一 JWT 下收回/恢复按钮权限立即 403/200、停用/恢复菜单立即移除/恢复路由与权限、停用/恢复用户立即 401/200、刷新轮换/重放/登出黑名单回归、OpenAPI v0.3.0。
 - 浏览器端到端 13/13 PASS（Edge headless CDP）：未登录重定向 `/login?redirect=/dashboard`、错误密码提示、管理员 6 个动态菜单/基础账号 2 个动态菜单、隐藏/停用菜单不出现、`/system/access` 按钮显隐与真实接口 200/403、刷新恢复会话与动态路由、访问令牌失效并发 401 单飞刷新并轮换令牌、命令面板动态命令（9/5 条）与退出登录、未授权地址 404、390×844 登录页无横向溢出；无未捕获异常与控制台错误。
 - 清理结果：MySQL RBAC 六表行数均为 0；Redis `oa:auth:*` 键数量 0；应用、Vite 与 Edge 进程停止；`docker compose down` 后 8080/5173/9222/3307/6379 均未监听；临时目录 `.tmp-task33` 已删除；命名卷保留，仍为 V2 无新增迁移。
+
+### 7.3 Task3.4（数据权限拦截器，无接口变更）
+
+- 单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，43/43 通过（`oa-common` 5；`oa-boot` 38 = 原有 21 + `DataScopeServiceTest` 10 + `OaDataPermissionHandlerTest` 12）；无新增迁移，仍为 V2。
+- 真实 MySQL 集成验证：`DataPermissionMysqlIT` **12/12 PASS**（`OA_RUN_MYSQL_IT=true` 手动运行）：覆盖全公司/本部门及下级（含多级下级、排除停用部门）/本部门/本人、多角色取最大范围、无角色与停用角色按本人兜底、停用部门无数据、未认证无数据、表别名与原有 WHERE、分页 count、UPDATE 行数限制、`@InterceptorIgnore(dataPermission="true")` 跳过；测试事务回滚后 RBAC 六表 0 行。
+- HTTP 回归冒烟 **11/11 PASS**（真实打包 jar + MySQL/Redis）：健康检查、未认证 401、错误密码 401、登录、`/auth/me`、`/auth/menus`、`/system/menus` 403 `code=40300`、`/baseline` 200 `migrationVersion=2`、OpenAPI、登出、登出后 401。
+- 清理：临时冒烟数据与 Redis 键归零，后端进程/容器已停止，端口释放，临时目录 `.tmp-task34` 已删除；详细设计见 `docs/DATA_PERMISSION.md`。
