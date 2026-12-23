@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task1 项目基线与环境
-- 当前子任务：Task1.5
+- 当前阶段：Task2 设计系统与 App Shell
+- 当前子任务：Task2.1
 - 状态：已完成待审批
-- 最近更新：2026-12-23 20:33
+- 最近更新：2026-12-23 20:41
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -12,8 +12,9 @@
   - [x] Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架，能启动并显示 App Shell 占位
   - [x] Task1.4 编写 `deploy/docker-compose.yml`（MySQL 8.4、Redis 7.4、MinIO）与 `.env.example`，验证容器启动与连通性
   - [x] Task1.5 接入 Flyway、MyBatis-Plus、Knife4j、统一返回与全局异常，提交 `docs/BASELINE_VERIFICATION.md` 基线验证报告
+  - [x] Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量（`src/design-system/tokens.css` + `theme.ts`，首屏无闪烁主题初始化）
 - 待执行子任务：
-  - [ ] Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量
+  - [ ] Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -39,12 +40,20 @@
   - Task1.5：`GET /v3/api-docs` → HTTP 200，title=OA 工作流协同办公系统 API、version=v0.1.0、paths=`/api/v1/health, /api/v1/baseline`；`GET /doc.html` → HTTP 200 `text/html`（Knife4j 5 UI 可用）
   - Task1.5：全局异常运行时验证 → `GET /api/v1/not-exists` HTTP 404 `{"code":40400,"message":"请求的资源不存在",...}`；`POST /api/v1/health` HTTP 405 `{"code":40500,"message":"不支持的请求方法: POST",...}`
   - Task1.5：验证后已停止应用进程（8080 释放）并 `docker compose down`（3307/6379/9000/9001 释放）；命名卷保留，MySQL 数据卷保留已执行的 V1 迁移结果；报告见 `docs/BASELINE_VERIFICATION.md`
+  - Task2.1：`pnpm build`（`vue-tsc -b && vite build`）→ 类型检查通过，Vite 8.4.5 构建成功（45 modules transformed，429ms）；产物 `index-*.css` 16.81 kB（gzip 4.11 kB）、`index-*.js` 108.27 kB（gzip 42.18 kB）
+  - Task2.1：`src/design-system/tokens.css` 建立暗/亮双主题令牌（含总纲 §3.2 的 `--bg-dark`、`--bg-dark-2`、`--bg-light`、`--accent-blue/green/amber/red`、`--glass-bg`、`--glass-border`、`--glass-blur`、`--glass-inner-highlight`、`--glass-shadow`、`--radius-card`、`--radius-pill`），并补充字体、间距、布局、阴影、层级、动效时长/缓动/弹簧参数与 `prefers-reduced-motion` 令牌级降级
+  - Task2.1：`index.html` 首屏内联脚本与 `src/design-system/theme.ts`（`initTheme`）实现无闪烁主题初始化：优先读取 `localStorage['oa-theme']`，否则跟随系统 `prefers-color-scheme`（浅色→light，其余→dark）
+  - Task2.1：`src/styles/base.css`、`AppShell.vue`、`DashboardView.vue`、`PlaceholderView.vue`、`NotFoundView.vue` 全部改用令牌；`src` 下除 `tokens.css` 外已无硬编码十六进制颜色或 `rgba()`（grep 确认）
+  - Task2.1：Edge headless（1440×900）验证双主题：默认浅色系统 → `<html lang="zh-CN" data-theme="light" style="color-scheme: light;">`，`/dashboard` 浅色布局、文字与卡片正常；`--force-dark-mode` → `data-theme="dark"`，`/dashboard` 与 `/approvals` 暗色渲染正常，`/not-exist` 浅色 404 正常；验证后已停止 dev server，5173 端口已释放，临时截图已清理
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
   - Flowable 8.0.0（2026-02 发布）与 Spring Boot 4.2.1 的兼容性需在 Task4.1 实测；若冲突，经用户批准后按规则回退 Spring Boot 4.1.4
   - 前端采用 2026-12 最新主版本（Vue Router 5.7.6 / Pinia 4.1.1 / Vite 8.4.5 / TypeScript 6.0.3），与旧教程 API 可能有差异，后续开发以官方文档 + 类型检查实测为准
   - 当前前端样式为 Task1.3 的朴素占位外观，不是最终 Liquid Glass 设计；Task2 将建立设计令牌与 GlassSurface 等基础组件并重构 App Shell，页面禁止私写玻璃样式
+  - Task2.1：当前主题默认跟随系统 `prefers-color-scheme`，页面内尚无主题切换按钮；Task2.4 实现 App Shell 时调用 `applyTheme(theme, { persist: true })` 写入 `oa-theme` 并补充交互验证。`<meta name="theme-color">` 目前仅随系统 media 切换，手动切换主题时可在 Task2.4 同步更新
+  - Task2.1：`AppShell.vue` 仍为 Task1.3 的占位结构（侧栏暂直接引用玻璃令牌），Task2.4 将用 `GlassSurface` 等基础组件重构为最终悬浮玻璃 App Shell；Task2.2 完成后业务页面不得再私写玻璃材质
+  - Task2.1：双主题视觉验证基于 Edge headless 截图，尚未人工交互走查全部组件状态；Task2.5 设计系统展示页将补齐系统化视觉与交互验收
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
   - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
   - 本机 MySQL80 占用 3306，因此 Compose 中 MySQL 默认映射宿主机 `3307`；后续后端本地联调（Task1.5+）须使用 `127.0.0.1:3307` 或在 `deploy/.env` 中改 `MYSQL_PORT`
@@ -55,7 +64,64 @@
   - Knife4j 文档 `/doc.html`、`/v3/api-docs` 当前未鉴权（Spring Security 尚未接入）；Task3.2 需明确放行白名单或限定开发环境访问
   - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V2__*.sql` 等脚本，禁止手工改库不入脚本；当前基线表为 `sys_config`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
-- 下一步等待：用户批准继续 Task2.1
+- 下一步等待：用户批准继续 Task2.2
+
+---
+
+## Task2.1 执行记录（2026-12-23 20:41）
+
+### 新增/修改文件（`frontend/`）
+
+- `src/design-system/tokens.css`（新建，删除 `.gitkeep`）：设计令牌单一来源
+  - 基础色：`--bg-dark #0A0A0C`、`--bg-dark-2 #111114`、`--bg-light #F5F5F7`、`--accent-blue #0A84FF`、`--accent-green #30D158`、`--accent-amber #FF9F0A`、`--accent-red #FF453A`
+  - 暗/亮主题：`--bg-base/-elevated/-subtle/-muted/-inset`、`--surface-card/-content/-control/-hover/-active/-inverse`、`--text-primary/-secondary/-tertiary/-quaternary/-inverse/-on-accent`、`--border-subtle/-default/-strong/-accent`、语义色 `--success/-warning/-danger` 及 `-ink/-soft`、`--focus-ring`、`--selection-bg`、`--overlay-scrim`
+  - Liquid Glass：`--glass-bg`、`--glass-bg-strong/-subtle`、`--glass-border/-strong`、`--glass-blur: blur(24px) saturate(180%)`、`--glass-inner-highlight`、`--glass-shadow`、`--glass-shadow-float`、`--glass-fallback-bg`；`@supports not (backdrop-filter)` 时 `--glass-blur: none`
+  - 圆角：`--radius-xs 8px` / `--radius-sm 12px` / `--radius-md 16px` / `--radius-lg 20px` / `--radius-card 24px` / `--radius-xl 32px` / `--radius-2xl 40px` / `--radius-pill 999px` / `--radius-circle 50%`
+  - 字体：`--font-sans`、`--font-display`、`--font-mono`；`--font-size-xs~4xl`；`--line-height-none~relaxed`；`--font-weight-regular~bold`；`--letter-spacing-tighter~caps`
+  - 动效：`--duration-instant~ambient`、`--ease-standard/out/in/spring/spring-soft`、弹簧参数 `--spring-stiffness 400` / `--spring-damping 28` / `--spring-mass 1`、`--press-scale 0.97`、`--hover-lift -2px`、`--motion-enter-y 6px`、常用 `--transition-*` 组合；`prefers-reduced-motion: reduce` 下缩短时长并取消位移/过渡
+  - 辅助令牌：间距 `--space-0~16`、布局宽度/内容最大宽度、模糊 `--blur-sm~xl`、层级 `--z-base~skip-link`、阴影 `--shadow-xs~lg`、环境极光色 `--env-aurora-1~3` / `--env-grid-line` / `--env-noise-opacity`
+- `src/design-system/theme.ts`（新建）：`ThemeMode`、`THEME_STORAGE_KEY = 'oa-theme'`、`isThemeMode`、`getSystemTheme`、`resolveTheme`、`applyTheme(theme, { persist })`、`initTheme`
+- `index.html`：`<head>` 增加首屏主题初始化内联脚本（避免亮/暗闪烁），补充暗/亮双 `meta[name="theme-color"]`
+- `src/main.ts`：先导入 `tokens.css` 再导入 `base.css`，挂载前调用 `initTheme()`
+- `src/styles/base.css`：改为令牌驱动的最小重置（字体、背景、文字色、选区、焦点环、滚动条配色、reduced-motion 全局降级）
+- `src/layouts/AppShell.vue`：沿用 Task1.3 占位结构，样式全部改用设计令牌（侧栏使用玻璃变量与降级底色、布局/圆角/阴影/层级/动效令牌、侧栏脚标更新为“Task2.1 设计令牌”）
+- `src/views/DashboardView.vue`：占位文案更新为 Task2.1 设计令牌状态与接入清单，样式全部令牌化
+- `src/views/PlaceholderView.vue`、`src/views/NotFoundView.vue`：占位页与 404 样式全部令牌化，去除硬编码颜色/圆角
+
+### 主题与令牌设计说明
+
+- 主题切换契约：`<html data-theme="dark|light">`；`:root` 兜底暗色，`:root[data-theme='light']` 覆盖亮色；同时设置 `color-scheme` 使原生控件/滚动条跟随主题
+- `index.html` 内联脚本在 CSS/JS 加载前计算主题并写入 DOM，消除首屏主题闪烁；`theme.ts` 的 `initTheme()` 在应用启动时复用同一逻辑（`oa-theme` 本地存储优先，否则跟随系统）
+- 明确效率底线：表格/表单/正文使用 `--surface-content/-control` 实色或高不透明底；玻璃仅用于悬浮层且同一视口限制数量；令牌文件头部已写入使用约定
+- 本任务为纯前端任务，不需要启动后端或 Docker
+
+### 验证命令（PowerShell，在 `D:\Project\Java\OA\frontend` 下）
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;C:\Users\XieYufeng\AppData\Roaming\npm;' + $env:PATH
+pnpm build
+pnpm dev --host 127.0.0.1
+# Edge headless（独立 profile）分别以默认浅色与 --force-dark-mode 访问 /dashboard、/approvals、/not-exist 截图验证
+```
+
+### 验证结果摘要
+
+```text
+pnpm build => vue-tsc -b && vite build 通过
+vite v8.4.5 building client environment for production...
+✓ 45 modules transformed.
+dist/index.html                        1.33 kB │ gzip:  0.71 kB
+dist/assets/index-*.css               16.81 kB │ gzip:  4.11 kB
+dist/assets/index-*.js               108.27 kB │ gzip: 42.18 kB
+✓ built in 429ms
+
+Edge headless 1440×900：
+  默认系统浅色 -> <html lang="zh-CN" data-theme="light" style="color-scheme: light;">，/dashboard 浅色正常
+  --force-dark-mode -> <html lang="zh-CN" data-theme="dark" style="color-scheme: dark;">，/dashboard、/approvals 暗色正常
+  /not-exist -> App Shell 内 404 浅色正常
+  静态扫描：frontend/src 下除 design-system/tokens.css 外无硬编码 #hex / rgba()
+  验证后停止 dev server，5173 端口已释放；临时验证目录已清理
+```
 
 ---
 
@@ -429,7 +495,7 @@ OA/
 │     ├─ stores/app.ts                         # Pinia store（侧边栏折叠）
 │     ├─ views/                                # DashboardView / PlaceholderView / NotFoundView
 │     ├─ api/                                  # 占位 .gitkeep（后续接入）
-│     └─ design-system/                        # 占位 .gitkeep（Task2 建立）
+│     └─ design-system/                        # Task2.1：tokens.css（暗/亮主题/玻璃/圆角/字体/动效令牌）+ theme.ts（主题初始化与切换 API）
 ├─ docs/
 │  ├─ PROGRESS.md
 │  └─ BASELINE_VERIFICATION.md                # Task1.5 基线接入验证报告
@@ -448,4 +514,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task2.1 建立设计令牌：暗/亮主题、玻璃变量、圆角、字体、动效变量（等待用户回复“批准继续 Task2.1”后才可执行）。Task2.1 为前端任务，无需启动后端或 Docker；后续后端联调前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d`，再以 `OA_DB_USERNAME` / `OA_DB_PASSWORD` 环境变量启动后端
+- 下一子任务：Task2.2 实现基础组件：`GlassSurface`、`MagneticButton`、`SpringModal`、`FluidTabs`、`ToastIsland`、`ApprovalCard`（等待用户回复“批准继续 Task2.2”后才可执行）。后续后端联调前先启动 Docker Desktop 并在 `deploy/` 执行 `docker compose up -d`，再以 `OA_DB_USERNAME` / `OA_DB_PASSWORD` 环境变量启动后端

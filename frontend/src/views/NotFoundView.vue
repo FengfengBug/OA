@@ -22,41 +22,45 @@ import { RouterLink } from 'vue-router'
 
 .card {
   width: min(480px, 100%);
-  padding: 32px;
+  padding: var(--space-8);
   text-align: center;
-  border-radius: 24px;
-  background: #ffffff;
-  border: 1px solid #e6e6eb;
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
 }
 
 .code {
   display: inline-block;
-  font-size: 44px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  color: #0a6cff;
+  font-family: var(--font-display);
+  font-size: var(--font-size-4xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-tighter);
+  color: var(--accent-blue-ink);
   font-variant-numeric: tabular-nums;
 }
 
 .card h2 {
-  margin: 8px 0 10px;
+  margin: var(--space-2) 0 10px;
+  font-family: var(--font-display);
   font-size: 22px;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--letter-spacing-tight);
+  color: var(--text-primary);
 }
 
 .card p {
-  margin: 0 0 20px;
-  color: #6e6e73;
+  margin: 0 0 var(--space-5);
+  color: var(--text-tertiary);
   font-size: 13px;
 }
 
 .back-link {
   display: inline-block;
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: #1d1d1f;
-  color: #ffffff;
+  padding: 10px var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--surface-inverse);
+  color: var(--text-inverse);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 </style>

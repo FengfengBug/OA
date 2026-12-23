@@ -4,9 +4,27 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f5f5f7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0A0C" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F5F7" />
     <meta name="description" content="OA 工作流协同办公系统" />
     <title>OA 协同办公</title>
+    <script>
+      // 首屏渲染前恢复主题，避免亮/暗色闪烁；key 与 src/design-system/theme.ts 保持一致
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('oa-theme')
+          var theme =
+            stored === 'light' || stored === 'dark'
+              ? stored
+              : window.matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark'
+          document.documentElement.dataset.theme = theme
+        } catch (error) {
+          document.documentElement.dataset.theme = 'dark'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

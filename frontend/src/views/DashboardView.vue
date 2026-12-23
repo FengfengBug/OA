@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
-const stackBadges = ['Vue 3.5', 'Vite 8', 'Pinia 4', 'Vue Router 5', 'TypeScript'] as const
+const stackBadges = ['Vue 3.5', 'Vite 8', 'Pinia 4', 'Vue Router 5', 'TypeScript', 'Liquid Glass'] as const
 
 const checklist = [
-  'Vue 3.5 + TypeScript 严格模式，vue-tsc 类型检查通过',
-  'Vite 8 开发服务器可启动，生产构建可输出 dist/',
+  'Task2.1：暗/亮双主题令牌与首屏无闪烁主题初始化',
+  'Liquid Glass 材质变量：glass-bg / glass-border / glass-blur / glass-shadow',
+  '圆角、字体、间距、层级与动效令牌统一在 src/design-system/tokens.css',
   'Pinia 已挂载：点击顶栏 ☰ 可折叠侧边栏（store 驱动）',
-  'Vue Router 5 已接通：App Shell 嵌套路由 + 模块占位页',
 ] as const
 
 const entries = [
@@ -21,11 +21,11 @@ const entries = [
   <div class="page">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">TASK 1.3 · FRONTEND SKELETON</p>
-        <h2>前端骨架已就绪</h2>
+        <p class="eyebrow">TASK 2.1 · DESIGN TOKENS</p>
+        <h2>设计令牌已就绪</h2>
         <p class="lead">
-          Vue 3 + TypeScript + Vite + Pinia + Vue Router 已接通，App Shell
-          占位完成。后续任务将在此之上叠加设计系统、认证、工作流与业务页面。
+          暗/亮双主题、Liquid Glass 材质变量、圆角、字体与动效令牌已接入；Vue 3 + TypeScript +
+          Vite + Pinia + Vue Router 骨架继续保留，后续组件统一引用设计令牌。
         </p>
       </div>
       <div class="pills" aria-label="前端技术栈">
@@ -53,7 +53,7 @@ const entries = [
 
     <section class="grid">
       <article class="panel">
-        <h3>骨架验证清单</h3>
+        <h3>设计令牌接入清单</h3>
         <ul class="checklist">
           <li v-for="item in checklist" :key="item">
             <span class="check-mark" aria-hidden="true">✓</span>
@@ -82,20 +82,23 @@ const entries = [
 .page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
 }
 
 .hero {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 24px;
+  gap: var(--space-6);
   flex-wrap: wrap;
-  padding: 28px;
-  border-radius: 24px;
-  background: #ffffff;
-  border: 1px solid #e6e6eb;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  padding: var(--space-7);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
 }
 
 .hero-copy {
@@ -105,97 +108,111 @@ const entries = [
 
 .eyebrow {
   margin: 0 0 10px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #0a6cff;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-caps);
+  color: var(--accent-blue-ink);
 }
 
 .hero h2 {
   margin: 0 0 10px;
-  font-size: clamp(26px, 4vw, 34px);
-  letter-spacing: -0.03em;
-  line-height: 1.15;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4vw, var(--font-size-3xl));
+  letter-spacing: var(--letter-spacing-tighter);
+  line-height: var(--line-height-tight);
+  color: var(--text-primary);
 }
 
 .lead {
   margin: 0;
   max-width: 660px;
-  color: #6e6e73;
-  font-size: 14px;
-  line-height: 1.75;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
 }
 
 .pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-content: flex-start;
   max-width: 300px;
 }
 
 .pills span {
   padding: 6px 11px;
-  border-radius: 999px;
-  background: #f5f5f7;
-  border: 1px solid #e6e6eb;
-  font-size: 12px;
-  font-weight: 550;
-  color: #424245;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
 }
 
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .stat-card {
-  padding: 20px;
-  border-radius: 20px;
-  background: #ffffff;
-  border: 1px solid #e6e6eb;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
 }
 
 .stat-label {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #86868b;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  color: var(--text-tertiary);
 }
 
 .stat-value {
   margin-top: 10px;
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
+  font-family: var(--font-display);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-tighter);
+  line-height: var(--line-height-none);
   font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
 
 .stat-foot {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #a1a1a6;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--text-tertiary);
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .panel {
   padding: 22px;
-  border-radius: 20px;
-  background: #ffffff;
-  border: 1px solid #e6e6eb;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
 }
 
 .panel h3 {
   margin: 0 0 14px;
-  font-size: 15px;
-  letter-spacing: -0.01em;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+  color: var(--text-primary);
 }
 
 .checklist {
@@ -212,44 +229,46 @@ const entries = [
   align-items: flex-start;
   gap: 10px;
   font-size: 13px;
-  line-height: 1.55;
-  color: #424245;
+  line-height: var(--line-height-normal);
+  color: var(--text-secondary);
 }
 
 .check-mark {
   width: 18px;
   height: 18px;
   margin-top: 1px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   display: grid;
   place-items: center;
   flex: none;
-  background: #e8f8ed;
-  color: #1c9c44;
-  font-size: 11px;
-  font-weight: 700;
+  background: var(--success-soft);
+  color: var(--success-ink);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
 }
 
 .entry-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .entry {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: #f5f5f7;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-spring);
 }
 
 .entry:hover {
-  background: #eef5ff;
-  transform: translateY(-1px);
+  background: var(--accent-blue-soft);
+  transform: translateY(var(--hover-lift));
 }
 
 .entry-copy {
@@ -261,17 +280,18 @@ const entries = [
 
 .entry strong {
   font-size: 13px;
+  color: var(--text-primary);
 }
 
 .entry small {
-  font-size: 11px;
-  color: #86868b;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
 }
 
 .entry > span:last-child {
-  font-size: 12px;
-  font-weight: 600;
-  color: #0a6cff;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--accent-blue-ink);
   white-space: nowrap;
 }
 

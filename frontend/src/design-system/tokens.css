@@ -1,0 +1,383 @@
+/* ==========================================================================
+   OA Design Tokens · Task2.1
+   --------------------------------------------------------------------------
+   设计语言：Apple 式 Liquid Glass（外围流动玻璃，核心内容克制清晰）
+   主题：暗色 / 亮色双主题
+     - 默认主题由 index.html 在首屏渲染前写入 <html data-theme="dark|light">
+     - 根节点兜底为暗色；[data-theme='light'] 覆盖为亮色
+   使用约定：
+     - 业务页面禁止硬编码颜色、圆角、动效时长与字体，统一引用本文件令牌
+     - 表格 / 表单输入 / 正文使用 --surface-* 实色或半实色，保证高对比
+     - 玻璃材质仅用于浮层（侧边栏、顶栏、卡片、抽屉、通知胶囊）
+     - 同一视口使用 backdrop-filter 的元素不超过 5~8 个
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ------------------------------------------------------------------------
+     1. 品牌与基础色（来自 PROJECT_SPEC_AND_ROADMAP.md §3.2）
+     ------------------------------------------------------------------------ */
+  --bg-dark: #0a0a0c;
+  --bg-dark-2: #111114;
+  --bg-light: #f5f5f7;
+
+  --accent-blue: #0a84ff;
+  --accent-blue-deep: #0a6cff;
+  --accent-green: #30d158;
+  --accent-amber: #ff9f0a;
+  --accent-red: #ff453a;
+  --accent-purple: #bf5af2;
+  --accent-teal: #5ac8fa;
+
+  /* ------------------------------------------------------------------------
+     2. 字体系统
+     ------------------------------------------------------------------------ */
+  --font-sans:
+    'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono:
+    'SF Mono', 'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace;
+
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 14px;
+  --font-size-md: 15px;
+  --font-size-lg: 17px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 26px;
+  --font-size-3xl: 34px;
+  --font-size-4xl: 44px;
+
+  --line-height-none: 1;
+  --line-height-tight: 1.2;
+  --line-height-snug: 1.35;
+  --line-height-normal: 1.55;
+  --line-height-relaxed: 1.75;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --letter-spacing-tighter: -0.04em;
+  --letter-spacing-tight: -0.02em;
+  --letter-spacing-normal: 0em;
+  --letter-spacing-wide: 0.04em;
+  --letter-spacing-caps: 0.12em;
+
+  /* ------------------------------------------------------------------------
+     3. 圆角
+     ------------------------------------------------------------------------ */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-card: 24px;
+  --radius-xl: 32px;
+  --radius-2xl: 40px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  /* ------------------------------------------------------------------------
+     4. 间距、布局、模糊与层级
+     ------------------------------------------------------------------------ */
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --layout-sidebar-width: 248px;
+  --layout-sidebar-collapsed-width: 78px;
+  --layout-topbar-height: 72px;
+  --layout-content-max-width: 1320px;
+  --layout-content-padding: 28px;
+  --layout-content-padding-compact: 16px;
+
+  --blur-sm: 10px;
+  --blur-md: 18px;
+  --blur-lg: 24px;
+  --blur-xl: 40px;
+
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-dropdown: 40;
+  --z-drawer: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+  --z-command: 80;
+  --z-skip-link: 100;
+
+  /* ------------------------------------------------------------------------
+     5. 动效令牌（弹簧参数供 motion-v / GSAP 读取，CSS 变量供样式引用）
+     ------------------------------------------------------------------------ */
+  --duration-instant: 80ms;
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+  --duration-slower: 520ms;
+  --duration-ambient: 24s;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-soft: cubic-bezier(0.22, 1.2, 0.36, 1);
+
+  --spring-stiffness: 400;
+  --spring-damping: 28;
+  --spring-mass: 1;
+
+  --press-scale: 0.97;
+  --hover-lift: -2px;
+  --motion-enter-y: 6px;
+
+  --transition-colors:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+  --transition-transform: transform var(--duration-fast) var(--ease-spring);
+  --transition-opacity: opacity var(--duration-base) var(--ease-standard);
+  --transition-glass:
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard),
+    box-shadow var(--duration-base) var(--ease-standard);
+
+  --shadow-accent: 0 8px 22px rgba(10, 132, 255, 0.28);
+}
+
+/* ==========================================================================
+   暗色主题（默认）
+   ========================================================================== */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 背景与内容层 */
+  --bg-base: var(--bg-dark);
+  --bg-elevated: var(--bg-dark-2);
+  --bg-subtle: #16161a;
+  --bg-muted: #1d1d22;
+  --bg-inset: #08080a;
+
+  --surface-card: #141418;
+  --surface-content: #151519;
+  --surface-control: #1b1b21;
+  --surface-control-hover: #22222a;
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --surface-active: rgba(255, 255, 255, 0.1);
+  --surface-inverse: #f5f5f7;
+
+  /* 文字 */
+  --text-primary: #f5f5f7;
+  --text-secondary: #b8b8c0;
+  --text-tertiary: #8e8e98;
+  --text-quaternary: #63636d;
+  --text-inverse: #0a0a0c;
+  --text-on-accent: #ffffff;
+
+  /* 边框 */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-accent: rgba(10, 132, 255, 0.42);
+
+  /* 语义色 */
+  --accent-blue-ink: #6ab3ff;
+  --accent-blue-soft: rgba(10, 132, 255, 0.16);
+  --accent-blue-soft-hover: rgba(10, 132, 255, 0.24);
+
+  --success: var(--accent-green);
+  --success-ink: #5ee07a;
+  --success-soft: rgba(48, 209, 88, 0.16);
+
+  --warning: var(--accent-amber);
+  --warning-ink: #ffb340;
+  --warning-soft: rgba(255, 159, 10, 0.16);
+
+  --danger: var(--accent-red);
+  --danger-ink: #ff6961;
+  --danger-soft: rgba(255, 69, 58, 0.16);
+
+  --focus-ring: #4da6ff;
+  --focus-ring-offset: var(--bg-dark);
+  --selection-bg: rgba(10, 132, 255, 0.32);
+
+  /* Liquid Glass 材质变量（与总纲 §3.2 保持一致） */
+  --glass-fallback-bg: rgba(22, 22, 27, 0.92);
+  --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  --glass-bg-strong: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.2),
+    rgba(255, 255, 255, 0.08)
+  );
+  --glass-bg-subtle: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.03)
+  );
+  --glass-border: rgba(255, 255, 255, 0.22);
+  --glass-border-strong: rgba(255, 255, 255, 0.34);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-inner-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --glass-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  --glass-shadow-float:
+    0 18px 60px rgba(0, 0, 0, 0.34),
+    0 4px 14px rgba(0, 0, 0, 0.22);
+  --overlay-scrim: rgba(0, 0, 0, 0.56);
+
+  /* 环境层：低饱和极光、网格与噪点 */
+  --env-aurora-1: rgba(10, 132, 255, 0.1);
+  --env-aurora-2: rgba(48, 209, 88, 0.06);
+  --env-aurora-3: rgba(191, 90, 242, 0.06);
+  --env-grid-line: rgba(255, 255, 255, 0.035);
+  --env-noise-opacity: 0.025;
+
+  /* 阴影 */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+
+/* ==========================================================================
+   亮色主题
+   ========================================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* 背景与内容层 */
+  --bg-base: var(--bg-light);
+  --bg-elevated: #ffffff;
+  --bg-subtle: #efeff3;
+  --bg-muted: #e9e9ee;
+  --bg-inset: #f0f0f4;
+
+  --surface-card: #ffffff;
+  --surface-content: #ffffff;
+  --surface-control: #ffffff;
+  --surface-control-hover: #f7f7fa;
+  --surface-hover: rgba(0, 0, 0, 0.045);
+  --surface-active: rgba(0, 0, 0, 0.075);
+  --surface-inverse: #1d1d1f;
+
+  /* 文字 */
+  --text-primary: #1d1d1f;
+  --text-secondary: #424245;
+  --text-tertiary: #6e6e73;
+  --text-quaternary: #a1a1a6;
+  --text-inverse: #ffffff;
+  --text-on-accent: #ffffff;
+
+  /* 边框 */
+  --border-subtle: rgba(0, 0, 0, 0.08);
+  --border-default: rgba(0, 0, 0, 0.13);
+  --border-strong: rgba(0, 0, 0, 0.22);
+  --border-accent: rgba(10, 132, 255, 0.32);
+
+  /* 语义色 */
+  --accent-blue-ink: #0066d6;
+  --accent-blue-soft: rgba(10, 132, 255, 0.1);
+  --accent-blue-soft-hover: rgba(10, 132, 255, 0.16);
+
+  --success: var(--accent-green);
+  --success-ink: #1c8c3b;
+  --success-soft: rgba(48, 209, 88, 0.14);
+
+  --warning: var(--accent-amber);
+  --warning-ink: #b35c00;
+  --warning-soft: rgba(255, 159, 10, 0.14);
+
+  --danger: var(--accent-red);
+  --danger-ink: #c9271d;
+  --danger-soft: rgba(255, 69, 58, 0.12);
+
+  --focus-ring: var(--accent-blue);
+  --focus-ring-offset: #ffffff;
+  --selection-bg: rgba(10, 132, 255, 0.22);
+
+  /* Liquid Glass 材质变量（亮色下提升底层不透明度，保证可读性） */
+  --glass-fallback-bg: rgba(255, 255, 255, 0.94);
+  --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.5));
+  --glass-bg-strong: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.88),
+    rgba(255, 255, 255, 0.64)
+  );
+  --glass-bg-subtle: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.58),
+    rgba(255, 255, 255, 0.34)
+  );
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-border-strong: rgba(255, 255, 255, 0.92);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-inner-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.04);
+  --glass-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.1),
+    0 2px 6px rgba(0, 0, 0, 0.05);
+  --glass-shadow-float:
+    0 18px 60px rgba(0, 0, 0, 0.16),
+    0 4px 14px rgba(0, 0, 0, 0.08);
+  --overlay-scrim: rgba(0, 0, 0, 0.32);
+
+  /* 环境层 */
+  --env-aurora-1: rgba(10, 132, 255, 0.08);
+  --env-aurora-2: rgba(48, 209, 88, 0.05);
+  --env-aurora-3: rgba(191, 90, 242, 0.05);
+  --env-grid-line: rgba(0, 0, 0, 0.035);
+  --env-noise-opacity: 0.02;
+
+  /* 阴影 */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.12);
+}
+
+/* 不支持 backdrop-filter 时退回高不透明度底色，避免文字失去可读性 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  :root[data-theme='dark'],
+  :root[data-theme='light'] {
+    --glass-blur: none;
+  }
+}
+
+/* 尊重系统「减少动态效果」设置：令牌级降级到即时状态 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0.01ms;
+    --duration-fast: 0.01ms;
+    --duration-base: 0.01ms;
+    --duration-slow: 0.01ms;
+    --duration-slower: 0.01ms;
+    --duration-ambient: 0s;
+
+    --press-scale: 1;
+    --hover-lift: 0px;
+    --motion-enter-y: 0px;
+
+    --transition-colors: none;
+    --transition-transform: none;
+    --transition-opacity: none;
+    --transition-glass: none;
+  }
+}
