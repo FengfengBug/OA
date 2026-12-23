@@ -1,16 +1,17 @@
 # 项目进度
 
 - 当前阶段：Task1 项目基线与环境
-- 当前子任务：Task1.2
+- 当前子任务：Task1.3
 - 状态：已完成待审批
-- 最近更新：2026-12-23 19:47
+- 最近更新：2026-12-23 20:03
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
-- 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16
+- 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3
 - 已完成子任务：
   - [x] Task1.1 环境审计与文档落盘
   - [x] Task1.2 创建后端 Maven 多模块骨架（Java 25 LTS + Spring Boot 4.2.1），健康检查 `/api/v1/health`
+  - [x] Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架，能启动并显示 App Shell 占位
 - 待执行子任务：
-  - [ ] Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架，能启动并显示 App Shell 占位
+  - [ ] Task1.4 编写 `deploy/docker-compose.yml`：MySQL 8、Redis 7、MinIO；提供 `.env.example`；验证容器启动
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -19,14 +20,90 @@
   - Task1.2：`java -jar backend/oa-boot/target/oa-boot-0.1.0-SNAPSHOT.jar`（JDK 25）→ Spring Boot v4.2.1 启动成功，Tomcat 11.0.30，端口 8080，`Started OaApplication in 1.574 seconds`
   - Task1.2：`GET http://localhost:8080/api/v1/health` → HTTP 200，`{"status":"UP","service":"oa","timestamp":"2026-12-23T10:49:26.777999200Z"}`
   - Task1.2：验证后已停止进程，8080 端口已释放；构建产物 `target/` 已被 `.gitignore` 排除
+  - Task1.3：`pnpm install` → 98 个包安装成功（vue 3.5.48 / pinia 4.1.1 / vue-router 5.7.6 / vite 8.4.5 / typescript 6.0.3 / vue-tsc 3.4.4 / @vitejs/plugin-vue 6.1.2）
+  - Task1.3：`pnpm build`（`vue-tsc -b && vite build`）→ 类型检查通过，Vite 8.4.5 构建成功（43 modules transformed，258ms），产物输出到 `frontend/dist/`（已被 `.gitignore` 排除）
+  - Task1.3：`pnpm dev` → `VITE v8.4.5 ready in 684 ms`，`GET http://127.0.0.1:5173/dashboard` → HTTP 200
+  - Task1.3：Edge headless 渲染验证 → `/dashboard` 显示“前端骨架已就绪”“App Shell 占位”“Task1.3 骨架占位”；`/approvals`、`/applications`、`/collaboration` 均在 App Shell 内渲染对应标题；`/not-a-page` 显示“页面未找到”（App Shell 内 404）；验证后已停止 dev server，5173 端口已释放
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
   - Flowable 8.0.0（2026-02 发布）与 Spring Boot 4.2.1 的兼容性需在 Task4.1 实测；若冲突，经用户批准后按规则回退 Spring Boot 4.1.4
+  - 前端采用 2026-12 最新主版本（Vue Router 5.7.6 / Pinia 4.1.1 / Vite 8.4.5 / TypeScript 6.0.3），与旧教程 API 可能有差异，后续开发以官方文档 + 类型检查实测为准
+  - 当前前端样式为 Task1.3 的朴素占位外观，不是最终 Liquid Glass 设计；Task2 将建立设计令牌与 GlassSurface 等基础组件并重构 App Shell，页面禁止私写玻璃样式
   - Docker Desktop 4.103.0 在本机（Windows 11 家庭版 10.0.26200）以 per-user 方式全新安装时，自动创建 WSL2 数据盘 VHDX 会报 `failed to create virtual disk: The filename, directory name, or volume label syntax is incorrect.`（已定位为 Docker 调用 `CreateVirtualDisk` 时路径异常）；已用临时 WSL 发行版生成的 1TB ext4 VHDX 预置为 `D:\Tools\DockerData\disk\docker_data.vhdx` 绕过创建步骤，实测引擎与 `hello-world` 正常。**不要删除该 VHDX**；若被删除且再次启动报同错，按本文件“Docker Desktop 安装记录”重建
   - Docker Desktop `AutoStart=false`（保持默认关闭），Task1.4 使用 Docker Compose 前需先启动 Docker Desktop；新终端需重新打开以加载用户 PATH 中的 `D:\Tools\Docker\resources\bin`
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
-- 下一步等待：用户批准继续 Task1.3
+- 下一步等待：用户批准继续 Task1.4
+
+---
+
+## Task1.3 执行记录（2026-12-23 20:03）
+
+### 技术版本（实测）
+
+| 项目 | 版本 |
+| --- | --- |
+| Node | v24.15.0（`C:\Program Files\nodejs`） |
+| 包管理 | pnpm 9.15.9（`packageManager` 已锁定） |
+| Vue | 3.5.48 |
+| Vue Router | 5.7.6（`createRouter` + `createWebHistory`） |
+| Pinia | 4.1.1（`@vue/devtools-api` 8.2.1） |
+| Vite | 8.4.5（`@vitejs/plugin-vue` 6.1.2） |
+| TypeScript / 类型检查 | 6.0.3 / vue-tsc 3.4.4（与 create-vite vue-ts 模板一致；未用 TS 7） |
+
+### 新增/修改文件（`frontend/`）
+
+- `package.json`、`pnpm-lock.yaml`：依赖与脚本（`dev` / `build` / `preview` / `type-check`）
+- `index.html`、`public/favicon.svg`：入口 HTML（中文标题“OA 协同办公”）与站点图标
+- `vite.config.ts`：Vite + Vue 插件；`@` 别名指向 `src/`；开发端口 5173（`strictPort`）；`/api` 代理到 `http://localhost:8080`
+- `tsconfig.json`、`tsconfig.app.json`、`tsconfig.node.json`：TypeScript 6 项目引用配置（严格模式、`@/*` 路径映射）
+- `src/main.ts`：创建 Vue 应用，挂载 Pinia、Router 与 `styles/base.css`
+- `src/App.vue`：根组件（`<RouterView />`）
+- `src/styles/base.css`：Task1.3 最小重置与页面底色（完整设计令牌待 Task2.1）
+- `src/stores/app.ts`：`useAppStore`（`sidebarCollapsed` + `toggleSidebar`，验证 Pinia 已挂载）
+- `src/router/index.ts`：根路由挂载 `AppShell`，`/` 重定向 `/dashboard`；子路由 `/dashboard`、`/approvals`、`/applications`、`/collaboration` 及 404 兜底
+- `src/layouts/AppShell.vue`：悬浮侧边栏 + 顶栏 + 主内容区占位（导航高亮、顶栏标题、侧边栏折叠、响应式与 `prefers-reduced-motion` 降级）
+- `src/views/DashboardView.vue`：工作台占位页（骨架验证清单、3 个统计占位卡、后续模块入口）
+- `src/views/PlaceholderView.vue`：审批中心 / 业务单据 / 协同办公共用占位页（路由 `props` 传入标题与说明）
+- `src/views/NotFoundView.vue`：404 占位页
+- 删除 `src/layouts`、`src/views`、`src/stores`、`src/router` 下的 `.gitkeep`；`src/api`、`src/design-system` 仍为空目录保留 `.gitkeep`
+
+### 验证命令（PowerShell，在 `D:\Project\Java\OA\frontend` 下）
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;C:\Users\XieYufeng\AppData\Roaming\npm;' + $env:PATH
+pnpm install
+pnpm build
+pnpm dev
+# 浏览器访问 http://localhost:5173/dashboard
+```
+
+### 验证输出摘要
+
+```text
+> oa-frontend@0.1.0 build D:\Project\Java\OA\frontend
+> vue-tsc -b && vite build
+
+vite v8.4.5 building client environment for production...
+✓ 43 modules transformed.
+dist/index.html                  0.58 kB │ gzip:  0.37 kB
+dist/assets/index-*.js         107.80 kB │ gzip: 41.98 kB
+✓ built in 258ms
+```
+
+开发服务器：
+
+```text
+VITE v8.4.5  ready in 684 ms
+➜  Local:   http://127.0.0.1:5173/
+```
+
+浏览器（Edge headless）验证：
+
+- `/dashboard`：显示“前端骨架已就绪”“App Shell 占位”“Task1.3 骨架占位”“骨架验证清单”等；截图确认侧边栏、顶栏、主内容区布局正常
+- `/approvals` → 标题“审批中心”；`/applications` → 标题“业务单据”；`/collaboration` → 标题“协同办公”；三者均渲染在 App Shell 内
+- `/not-a-page` → App Shell 内显示 404“页面未找到”
+- 验证后已停止 Vite 进程，5173 端口已释放；`node_modules/`、`dist/`、`vite` 临时文件均未提交
 
 ---
 
@@ -202,7 +279,17 @@ OA/
 │  ├─ oa-collaboration/ pom.xml + src/main/java/com/oa/collaboration/package-info.java
 │  └─ oa-boot/     pom.xml + OaApplication / HealthController / application.yml / HealthControllerTest
 ├─ frontend/
-│  └─ src/         design-system / layouts / views / stores / api / router（占位 .gitkeep）
+│  ├─ package.json / pnpm-lock.yaml / index.html / vite.config.ts
+│  ├─ tsconfig.json / tsconfig.app.json / tsconfig.node.json
+│  ├─ public/favicon.svg
+│  └─ src/
+│     ├─ main.ts / App.vue / styles/base.css
+│     ├─ layouts/AppShell.vue                  # App Shell 占位
+│     ├─ router/index.ts                       # Vue Router 5 嵌套路由
+│     ├─ stores/app.ts                         # Pinia store（侧边栏折叠）
+│     ├─ views/                                # DashboardView / PlaceholderView / NotFoundView
+│     ├─ api/                                  # 占位 .gitkeep（后续接入）
+│     └─ design-system/                        # 占位 .gitkeep（Task2 建立）
 ├─ docs/
 │  └─ PROGRESS.md
 ├─ deploy/         （占位 .gitkeep）
@@ -216,4 +303,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task1.3 创建前端 Vue3 + Vite + TS + Pinia + Router 骨架（等待用户回复“批准继续 Task1.3”后才可执行）；Docker Desktop 已按用户直接指令在 `D:\Tools` 安装并验证，无需再在 Task1.3 决定 Docker 方案
+- 下一子任务：Task1.4 编写 `deploy/docker-compose.yml`：MySQL 8、Redis 7、MinIO；提供 `.env.example`；验证容器启动（等待用户回复“批准继续 Task1.4”后才可执行）；Docker Desktop 已按用户直接指令在 `D:\Tools` 安装并验证，Task1.4 前需先启动 Docker Desktop
