@@ -1,14 +1,10 @@
 import { apiRequest } from './http'
 import type { FormSchema } from '@/components/dynamic-form/types'
+import type { PageResult } from './types'
+
+export type { PageResult } from './types'
 
 export type FormDefinitionStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
-
-export interface PageResult<T> {
-  total: number
-  page: number
-  size: number
-  records: T[]
-}
 
 export interface FormDefinitionSummary {
   id: number

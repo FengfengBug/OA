@@ -850,6 +850,8 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `createdAt` / `dueDate` | ISO-8601 | 任务创建时间 / 到期时间（UTC，`dueDate` 可为 `null`） |
 | `suspended` | boolean | 任务是否因流程定义挂起而暂停 |
 
+**Task6.1 前端接入说明**：审批中心 `/approvals` 的待办卡片流（每页 6 条）与批量列表（每页 10 条）共用本接口查询，`page`/`size`/`processDefinitionKey`/`businessKey`/`taskName` 由页面筛选状态生成并同步到 URL 查询参数；业务标识/当前节点输入 320ms 防抖，请求使用 `AbortController` 防竞态。批量同意/驳回复用既有单条 `approve`/`reject` 接口按所选顺序串行调用（每条独立 `Idempotency-Key`，驳回不传 `targetNode` 即终止流程），后端无批量事务接口，部分失败仅汇总失败项并刷新列表。权限 `workflow:task:todo` 缺失展示 403 提示，`workflow:task:approve`/`reject` 缺失时只读不可勾选。详见 `docs/APPROVAL_CENTER.md`。
+
 #### 4.16.2 我的已办
 
 `GET /api/v1/workflow/tasks/done`，权限 `workflow:task:done`。参数：通用过滤参数 + `action`（`APPROVE`/`REJECT`，忽略大小写，非法返回 `400/40000` `已办动作只能为 APPROVE 或 REJECT`）；`taskName` 过滤历史任务名称。按审批评论时间倒序、评论 ID 倒序。
@@ -1972,3 +1974,10 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，全量 **239/239 PASS**（新增 `WorkflowBusinessCallbackListenerTest` 4、`LeaveProcessCallbackHandlerTest` 7、`ExpenseProcessCallbackHandlerTest` 3、`PurchaseProcessCallbackHandlerTest` 3、`SealProcessCallbackHandlerTest` 3 = 20 项；`WorkflowServiceTest` 26 项补充终态事件断言）。
 - 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + Flowable 8 + 随机端口 HTTP）：`WorkflowBusinessCallbackHttpIT` **5/5 PASS**，覆盖 §4.24 全部终态映射与年假余额异常回滚重试；全量 `*IT`（13 类）**76/76 PASS**，`*HttpIT`（11 类）**62/62 PASS**；既有 `LeaveApplicationHttpIT` 与 `PurchaseSealApplicationHttpIT` 的最终状态/归档时间断言已同步为 Task5.5 行为。
 - 清理：测试后 14000 段临时 RBAC、四业务表、年假余额表、三张工作流追踪表、Flowable 运行/历史/部署表、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:*` 0 个；容器 `docker compose down`，3307/6379/9000/9001/8080/5173 空闲，命名卷保留。详见 `docs/CALLBACK.md`。
+
+### 7.16 Task6.1（审批中心前端：待办卡片流 + 批量列表模式切换）
+
+- 后端无改动：无新增/修改接口、DTO、权限标识或 Flyway 迁移；OpenAPI 保持 `v0.13.0`（仍为 V1–V8）。前端完全复用 §4.16.1 的 `GET /api/v1/workflow/tasks/todo`、§4.15 的 `POST /api/v1/workflow/tasks/{taskId}/approve` 与 `/reject`（请求头 `Idempotency-Key`）以及 `POST /api/v1/workflow/definitions/deploy`。
+- 前端实现：新建 `ApprovalCenterView.vue`、`ApprovalCardStream.vue`、`ApprovalBatchTable.vue`、`ApprovalDetails.vue`、`ApprovalPagination.vue`、`approval-presenter.ts` 与 `api/workflow.ts`；`ApprovalCard` 新增 `blur` prop，`ApprovalBatchTable` 新增 `selectable` prop；`approvals/index` 路由由占位页切换为真实审批中心。功能覆盖卡片流/批量列表切换与 `localStorage['oa.approvals.view-mode']` 持久化、筛选防抖与 URL 同步、分页与空页回退、J/K/Enter/Esc/X/Space 键盘交互、批量同意/驳回确认弹窗与串行调用、部分失败结果横幅与 Toast、403 只读态、390px 移动端单列/表格内部滚动、模糊层预算控制。
+- 前端验证：`pnpm type-check` 通过；`pnpm test` 5 个测试文件 **37/37 PASS**（新增 3 个测试文件 23 项）；`pnpm build` 通过（`ApprovalCenterView` 分包 JS 36.12 kB / gzip 11.90 kB）；真实后端 + Vite + Edge headless CDP E2E **48/48 PASS**（临时数据 15000 段 RBAC、业务/Flowable 表与 Redis `oa:*` 已清理，容器已 `docker compose down`，临时目录 `.tmp-task61` 已删除）。
+- 详细设计与组件索引见 `docs/APPROVAL_CENTER.md`。

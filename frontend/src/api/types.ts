@@ -7,6 +7,13 @@ export interface Result<T> {
   timestamp: string
 }
 
+export interface PageResult<T> {
+  total: number
+  page: number
+  size: number
+  records: T[]
+}
+
 export interface UserProfile {
   id: number
   username: string

@@ -19,12 +19,7 @@ const MENU_VIEWS: Record<string, MenuViewDefinition> = {
     component: () => import('@/views/DashboardView.vue'),
   },
   'approvals/index': {
-    component: () => import('@/views/PlaceholderView.vue'),
-    props: {
-      stage: 'Task6 · 审批中心前端',
-      title: '审批中心',
-      description: '待办卡片流、审批抽屉与流程时间线将在 Task6 中实现。',
-    },
+    component: () => import('@/views/ApprovalCenterView.vue'),
   },
   'applications/index': {
     component: () => import('@/views/DynamicFormLabView.vue'),

@@ -22,6 +22,8 @@ export interface RequestOptions {
   auth?: boolean
   /** 跳过 401 自动刷新（登录、刷新、登出等认证接口使用） */
   skipRefresh?: boolean
+  /** 额外请求头（如 Idempotency-Key），不得覆盖 Authorization/Accept/Content-Type */
+  headers?: Record<string, string>
   signal?: AbortSignal
 }
 
@@ -109,6 +111,13 @@ async function performFetch(path: string, options: RequestOptions): Promise<Resp
     if (token) {
       headers.set('Authorization', `Bearer ${token}`)
     }
+  }
+  for (const [name, value] of Object.entries(options.headers ?? {})) {
+    const reserved = name.toLowerCase()
+    if (reserved === 'authorization' || reserved === 'accept' || reserved === 'content-type') {
+      continue
+    }
+    headers.set(name, value)
   }
   try {
     return await fetch(`${API_BASE}${path}`, {

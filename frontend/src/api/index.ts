@@ -19,6 +19,17 @@ export type {
   FormDefinitionSummary,
   PageResult,
 } from './forms'
+export {
+  approveWorkflowTaskApi,
+  createTaskIdempotencyKey,
+  listTodoTasksApi,
+  rejectWorkflowTaskApi,
+} from './workflow'
+export type {
+  TodoTaskItem,
+  TodoTaskQuery,
+  WorkflowCommandResult,
+} from './workflow'
 export type {
   AuthTokenResponse,
   CurrentUserResponse,

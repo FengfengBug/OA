@@ -15,6 +15,7 @@ import type { ApprovalCardProps, ApprovalStatus } from './approval'
 
 const props = withDefaults(defineProps<ApprovalCardProps>(), {
   showActions: true,
+  blur: true,
 })
 
 const emit = defineEmits<{
@@ -85,6 +86,7 @@ function handleKeydown(event: KeyboardEvent) {
     :variant="priority === 'urgent' ? 'strong' : 'regular'"
     radius="card"
     padding="md"
+    :blur="blur"
     :interactive="clickable"
     :glow="clickable"
     :tabindex="clickable ? 0 : undefined"

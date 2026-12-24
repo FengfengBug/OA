@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task5 动态表单与业务单据
-- 当前子任务：Task5.5
+- 当前阶段：Task6 审批中心前端
+- 当前子任务：Task6.1
 - 状态：已完成待审批
-- 最近更新：2026-12-24 18:25
+- 最近更新：2026-12-24 20:38
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -33,8 +33,9 @@
   - [x] Task5.3 实现报销申请：Flyway V7 三表（`biz_expense_apply` 主表、`biz_expense_item` 明细子表、`biz_expense_invoice` 发票元数据）+ `ExpenseAmountCalculator` 金额规范化/汇总 + `ExpenseInvoiceService`（MinIO 上传/下载/删除、扩展名+魔数+大小+数量校验）+ `ExpenseApplicationService`（主子表落库、发票原子绑定、审批人解析、幂等重放、流程启动）+ `ExpenseApplicationController` 6 个操作（5 路径）与 `business:expense:list/create` 权限、数据权限、操作日志 + `expenseFlow` BPMN 模板（部门负责人审批，>5000 增加财务会签）；`MinioProperties`/`MinioExpenseInvoiceStorage`（`io.minio:minio:9.0.4` + `okhttp-jvm:5.5.1`）；OpenAPI v0.12.0；单测 190/190（新增 27 项）、全量集成 65/65（新增 `ExpenseApplicationHttpIT` 6 项，真实 MinIO）
   - [x] Task5.4 实现采购/用印申请：Flyway V8（`wf_process_variable` 类型 CHECK 扩展 `LIST`；`biz_purchase_apply` 采购主表、`biz_purchase_item` 采购明细、`biz_seal_apply` 用印表）+ `PurchaseApplicationService`/`SealApplicationService`（采购数量×单价行金额与汇总、用印六类印章与日期/份数校验、归档编号预留、审批人解析、幂等重放、流程启动）+ `PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（6 路径）与 `business:purchase:list/create`、`business:seal:list/create` 权限、数据权限、操作日志 + `purchaseFlow`/`sealFlow` BPMN（部门负责人 → 财务并行多实例会签全员同意 → 金额严格大于 50000 追加总经理）+ `WorkflowService` 支持 `List<String>` 流程变量 + `FlowableMultiInstanceConfig` 关闭并行多实例异步离开修复会签并发乐观锁；OpenAPI v0.13.0；单测 219/219（新增 31 项）、全量集成 71/71（新增 `PurchaseSealApplicationHttpIT` 6 项）
   - [x] Task5.5 实现审批回调监听器：`WorkflowProcessEndedEvent` 终态事件 + `WorkflowService` 终态同步发布（启动即结束/审批全部通过/驳回终止/撤回，非终态不发布）+ `WorkflowBusinessCallbackListener`（`@EventListener` + `@Transactional(MANDATORY)` 同事务分发）+ 四个业务处理器与条件更新 SQL（请假状态与年假余额结算/释放、报销状态且打款保持 `UNPAID`、采购/用印状态与审批通过归档时间 `archived_at`）；监听器异常整笔审批回滚且失败不占用幂等键，同幂等键可重试；无新增接口/Flyway 迁移（OpenAPI 保持 v0.13.0）；单测 239/239（新增 20 项回调单测并扩展 `WorkflowServiceTest` 至 26 项）、真实 `WorkflowBusinessCallbackHttpIT` 5/5、全量 HTTP IT 62/62、全量集成 76/76
+  - [x] Task6.1 实现审批中心前端待办卡片流 + 批量列表模式切换：`ApprovalCenterView.vue` + `ApprovalCardStream`/`ApprovalBatchTable`/`ApprovalDetails`/`ApprovalPagination`/`approval-presenter` + `api/workflow.ts`，`ApprovalCard` 新增 `blur` prop、`ApprovalBatchTable` 新增 `selectable` prop；支持流程类型/业务标识/当前节点筛选（320ms 防抖 + URL 同步 + `AbortController` 防竞态）、卡片流 6 条/页与批量列表 10 条/页分页、J/K/Enter/Esc/X/Space 键盘交互、批量同意/驳回确认弹窗（列出所选任务/意见/危险警示，按序串行调用单条 `approve`/`reject` 并逐条生成 `Idempotency-Key`，部分失败汇总业务标识与原因、结果横幅 + Toast、刷新列表）、视图模式持久化 `oa.approvals.view-mode`、403 只读态/空状态/骨架/错误重试与 390px 移动端适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **37/37 PASS**（新增 23 项）、`build` 通过，真实后端 + Edge headless CDP E2E **48/48 PASS**
 - 待执行子任务：
-  - [ ] Task6.1 待办卡片流 + 批量列表模式切换（等待用户回复“批准继续 Task6.1”）
+  - [ ] Task6.2 审批抽屉：同意/驳回、常用语胶囊、意见输入、转办/加签（等待用户回复“批准继续 Task6.2”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -154,6 +155,10 @@
   - Task5.5：真实 MySQL 8.4.13 + Redis 7.4.12 + Flowable 8 集成测试 `WorkflowBusinessCallbackHttpIT` **5/5 PASS**（随机端口嵌入式 Tomcat，14000 段临时 RBAC 含 `business:leave/expense/purchase/seal:list/create`、`business:leave:cancel`、`workflow:task:approve/reject`、`workflow:instance:withdraw`，部署前缀 `OA-CB-IT-`）：年假提交冻结 2 天 → 部门审批通过 → 单据 `APPROVED` 且冻结结算为已用 2 天、可用 3 天 → 销假 1 天恢复已用 1 天/可用 4 天 → 病假审批通过仅改状态不动余额；年假驳回终止/撤回释放冻结并回退可用 5 天、绑定状态 `REJECTED`/`WITHDRAWN`；报销审批通过 `APPROVED` 且 `paymentStatus=UNPAID`、采购部门+两名财务并行会签通过 `APPROVED` 且 `archivedAt` 非空、用印部门+两名财务并行会签通过 `APPROVED` 且 `archivedAt` 非空；报销驳回 `REJECTED`、采购撤回 `WITHDRAWN` 且 `archivedAt` 为空、用印驳回 `REJECTED` 且 `archivedAt` 为空；人为清零冻结天数制造余额异常 → 审批 HTTP `409/40900` `年假余额状态异常，无法结算审批通过的冻结天数`，任务/流程实例/单据 `RUNNING`/绑定 `RUNNING`/余额整体回滚 → 恢复余额后使用同一 `Idempotency-Key` 重试成功且 `idempotentReplay=false`、结算完成
   - Task5.5：全量集成回归（`*IT`，13 个测试类）→ **76/76 PASS**（新增 `WorkflowBusinessCallbackHttpIT` 5；`*HttpIT` 11 类 **62/62**；含 `DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2）；既有 `LeaveApplicationHttpIT` 长假最终状态断言改为 `APPROVED` 并新增中间部门审批后仍 `RUNNING`，`PurchaseSealApplicationHttpIT` 大额采购最终状态改为 `APPROVED` 且 `archivedAt` 非空；Flyway 仍为 V1–V8（无新增迁移），OpenAPI 保持 `v0.13.0`
   - Task5.5：验证后清理：MySQL 核对 `sys_user` 14000 段、`biz_leave_apply`/`leave_balance`/`biz_expense_apply`/`biz_purchase_apply`/`biz_seal_apply`、`wf_business_binding`/`wf_process_variable`/`biz_approval_record`、`ACT_RU_TASK`/`ACT_HI_PROCINST`/`ACT_RE_DEPLOYMENT`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听；命名卷 `oa_mysql_data`/`oa_redis_data`/`oa_minio_data` 保留
+  - Task6.1：`pnpm type-check`（`vue-tsc -b`）通过；`pnpm test` 5 个测试文件 **37/37 PASS**（新增 `approval-presenter.spec.ts` 8 + `ApprovalBatchTable.spec.ts` 5 + `ApprovalCenterView.spec.ts` 10 = 23 项，覆盖展示转换、表格选择/展开、筛选防抖、分页、键盘、批量同意/部分失败/批量驳回、403 只读权限与串行调用顺序断言：第一条未 resolve 前不发出第二条请求）；`pnpm build` 通过（Vite 8.4.5，`ApprovalCenterView` 分包 JS 36.12 kB / gzip 11.90 kB）
+  - Task6.1：真实后端 + Vite + Edge headless CDP E2E **48/48 PASS**：Hero 标题与统计（待办总数 13、本页催办 1）、卡片流默认 6 条/页且首卡为报销流程/陈晨/催办 ×1、卡片关闭 backdrop blur；列表 10 条/页分页（第 1–10 条 · 共 13 条 → 第 11–13 条）、流程类型筛选 leaveFlow、业务标识输入防抖与 URL 查询参数、purchaseFlow 空状态与重置恢复 13；卡片/列表详情展开与 J/K/Enter/Esc/Space 键盘；批量同意 2 条（弹窗标题/列出所选业务标识/意见写入/成功报告/成功 Toast/选择清空/总数 13→11）；批量驳回 1 条（“终止流程实例”“无法恢复”“不指定回退节点”警示/确认/成功报告/列表移除/总数 11→10）；视图模式持久化与刷新恢复、cards 10 条分页 6+4；reduced-motion 令牌降级（`0.01ms`）；桌面与 390px 卡片/列表无页面横向溢出、移动端卡片单列、表格带 `data-lenis-prevent` 内部滚动；可见 `backdrop-filter` 元素数 5（≤8）；无运行时异常或控制台错误
+  - Task6.1：环境插曲：`oa-boot` 旧 jar 缺少 Expense/Purchase/Seal 控制器导致 E2E 初次 `/expenses/applications` 404，已执行 `.\mvnw.cmd -B -DskipTests package` 重新打包（7 模块 BUILD SUCCESS，新 jar 含全部控制器；后端源码无改动）；首次灌入测试 RBAC 时 MySQL 连接默认 latin1 导致中文乱码，已用 `SET NAMES utf8mb4` 修正 RBAC 并清理重建测试数据
+  - Task6.1：验证后清理：停止临时后端、Vite 与 Edge 进程；核对 15000 段 `sys_user`/`sys_role`/`sys_dept`/`sys_menu`、`sys_role_menu`/`sys_user_role`、`biz_leave_apply`/`biz_expense_apply`/`ACT_RU_TASK` 均为 0 行，`sys_oper_log`/`sys_login_log` 临时账号记录已删除，Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173/9333 均未监听，命名卷保留；临时目录 `.tmp-task61`（SQL/脚本/日志/截图/Edge profile）已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -297,7 +302,74 @@
   - Task5.5：事件匹配为 `businessType`/`formKey`/`processDefinitionKey` 任一忽略大小写命中，且首个 `supports` 处理器即返回；若配置多个业务共用相同 formKey/流程 key，需确保匹配优先级或调整配置避免误分发
   - Task5.5：年假余额异常（冻结天数不足/被外部改动）时审批返回 `409/40900` 并整体回滚，不产生"状态已通过但余额未结算"；生产若需人工调账必须先暂停相关审批或修复余额后重试；非年假类型只改状态不触余额
   - Task5.5：无新增 HTTP 接口、实体列或 Flyway 迁移，OpenAPI 保持 `v0.13.0`；只补充行为与文档；`archived_at` 仅审批通过写入，驳回/撤回保持空且不回收已预留的 `archive_no`
-  - Task5.5 等待：用户批准继续 Task6.1（不得提前开发待办卡片流与批量列表模式切换）
+  - Task6.1：批量同意/驳回为前端按所选顺序串行调用既有单条 `approve`/`reject`，后端无批量事务接口；部分失败不会回滚已成功项，结果横幅/Toast 区分全成功/部分失败/全失败并在失败明细展示业务标识，用户需按失败项决定重试
+  - Task6.1：批量选择仅作用于当前页/当前筛选结果，切换分页、筛选、视图模式或刷新列表都会清空选择，避免跨页误操作；Task6.2 接入单条审批抽屉后不得移除这一约束，除非改为服务端批量会话
+  - Task6.1：卡片流页大小 6、批量列表页大小 10；业务标识/当前节点筛选防抖 320ms，流程类型立即生效，请求并发通过 `AbortController` + 请求序号丢弃过期响应；新增筛选字段时须复用同一防抖与序号封装
+  - Task6.1：列表键盘处理仅在非输入控件聚焦、未打开弹窗、非加载中且当前视图有数据时生效，并忽略 Meta/Ctrl/Alt 组合；新增全局快捷键前需检查可编辑/可交互元素判定，避免与输入框、按钮、Tab 冲突
+  - Task6.1：`ApprovalCard` 新增 `blur` prop 默认 `true`，审批中心卡片流显式 `blur=false` 控制同屏 `backdrop-filter` 实测 5 个（≤8）；后续新增页面/浮层不得在卡片上恢复常驻模糊，保持玻璃仅用于 Shell/Hero/Modal 等控制层
+  - Task6.1：视图模式持久化键 `oa.approvals.view-mode`（`cards`/`list`，非法值回退 `cards`）；缺少 `workflow:task:approve` 与 `workflow:task:reject` 时 `ApprovalBatchTable` 的 `selectable=false` 禁用全部复选框并展示只读提示，新增审批类按钮权限时需同步该判断
+  - Task6.1：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与相关权限种子仍未入库，留 Task10.2；单条审批抽屉、常用语胶囊、转办/加签与流程时间线留待 Task6.2/Task6.3
+  - Task6.1 等待：用户批准继续 Task6.2（不得提前开发单条审批抽屉、流程时间线及后续任务）
+
+---
+
+## Task6.1 执行记录（2026-12-24 20:38）
+
+### 新增/修改文件
+
+- `frontend/src/views/ApprovalCenterView.vue`（新建）：审批中心主页面（Hero 概览、实色筛选栏、视图模式切换、卡片/列表/分页、键盘、批量同意/驳回确认弹窗与串行执行、结果横幅、403/空/错误态）
+- `frontend/src/components/approvals/ApprovalCardStream.vue`（新建）：卡片流容器，支持活动索引聚焦滚动与详情展开
+- `frontend/src/components/approvals/ApprovalBatchTable.vue`（新建/修改）：高对比实色批量表格、sticky 表头、内部滚动 `data-lenis-prevent`、行展开详情、全选 indeterminate、新增可选 `selectable` 只读控制
+- `frontend/src/components/approvals/ApprovalDetails.vue`（新建）：任务/流程元数据详情与复制任务 ID
+- `frontend/src/components/approvals/ApprovalPagination.vue`（新建）：分页条（`第 X–Y 条 · 共 N 条` 与当前页/总页数）
+- `frontend/src/components/approvals/approval-presenter.ts`（新建）：`TodoTaskItem` 到卡片/表格展示模型转换（流程类型短标签、状态/催办标记、日期格式化）
+- `frontend/src/components/approvals/__tests__/fixtures.ts`、`approval-presenter.spec.ts`、`ApprovalBatchTable.spec.ts`、`ApprovalCenterView.spec.ts`（新建）：新增 23 项前端单元测试
+- `frontend/src/api/workflow.ts`（新建）：待办分页查询、`approveWorkflowTaskApi`、`rejectWorkflowTaskApi`、流程部署与 `createTaskIdempotencyKey(action)` 封装
+- `frontend/src/api/http.ts`、`index.ts`、`types.ts`、`forms.ts`（修改）：HTTP 支持自定义请求头（`Idempotency-Key`）、审批中心相关类型与 API 导出
+- `frontend/src/design-system/ApprovalCard.vue`、`frontend/src/design-system/approval.ts`（修改）：`ApprovalCard` 新增可选 `blur` prop（默认 `true`），审批展示类型补充
+- `frontend/src/router/menuRegistry.ts`（修改）：`approvals/index` 由 `PlaceholderView` 切换为 `ApprovalCenterView.vue` 懒加载
+- `docs/APPROVAL_CENTER.md`（新建）：审批中心前端结构、筛选/分页/键盘/批量审批契约、响应式、测试口径与代码索引；`docs/API.md`（修改）：§4.16.1 增加 Task6.1 前端接入说明、§7.16 增加验证与范围记录（OpenAPI 保持 `v0.13.0`）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录
+
+### 关键设计决策
+
+- **视图模式与页大小**：`FluidTabs` 仅作「卡片流 / 批量列表」模式开关；卡片流 6 条/页、批量列表 10 条/页；模式持久化 `localStorage['oa.approvals.view-mode']`，非法值回退 `cards`；切换模式回到第 1 页并清空选择/展开/活动索引。
+- **筛选与竞态**：流程类型变更立即查询；业务标识/当前节点输入 320ms 防抖，Enter 立即应用；筛选同步 URL 查询参数，刷新可恢复；`AbortController` + 请求序号防止慢响应覆盖新结果；筛选变化清空选择/展开/旧批量报告；空页自动回退一页。
+- **批量操作边界**：后端不新增批量接口、不引入跨任务事务；前端按所选顺序串行调用既有单条 `approve`/`reject`，每条独立生成 `Idempotency-Key`，逐条捕获失败并汇总 `{taskId,businessKey,taskName,message}`；弹窗列出所选任务（前 6 条 + 其余数量）、可选意见（≤1000 字），驳回场景显式展示“终止流程实例、且无法恢复、不指定回退节点”警示；完成后结果横幅区分全成功/部分失败/全失败并 Toast 提示、刷新列表。
+- **权限与只读**：缺少 `workflow:task:todo` 展示 403 提示；缺少 `workflow:task:approve`/`workflow:task:reject` 时隐藏/禁用批量按钮且 `ApprovalBatchTable` 禁用全部复选框并提示只读；`ApprovalCard` 卡片流显式 `blur=false` 将同屏模糊层控制在 5（≤8）。
+- **键盘与可访问性**：J/K 循环移动活动项、Enter 展开/收起、Esc 收起、列表 X/Space 切换选择；忽略输入控件/弹窗打开/加载中与修饰键；表格行 `aria-expanded`/`aria-controls` 关联，复选框 indeterminate 同步。
+- **范围控制**：后端源码、接口、权限与 Flyway 均未改动；单条审批抽屉、常用语胶囊、转办/加签与流程时间线留待 Task6.2/Task6.3，未提前开发。
+
+### 对外接口（复用既有接口，无后端改动）
+
+- `GET /api/v1/workflow/tasks/todo`（权限 `workflow:task:todo`）：`page`、`size`、`processDefinitionKey`、`businessKey`、`taskName`，返回 `PageResult<TodoTaskItem>`；卡片流 `size=6`、批量列表 `size=10`。
+- `POST /api/v1/workflow/tasks/{taskId}/approve`（权限 `workflow:task:approve`，body 可选 `{comment}`，请求头 `Idempotency-Key`）：批量同意按序逐条调用。
+- `POST /api/v1/workflow/tasks/{taskId}/reject`（权限 `workflow:task:reject`，不传 `targetNode` 即终止流程，请求头 `Idempotency-Key`）：批量驳回按序逐条调用；部分失败不回滚成功项。
+- `POST /api/v1/workflow/definitions/deploy`（仅 E2E 临时部署使用，非页面功能）；OpenAPI 保持 `v0.13.0`，无新增权限标识、无新增 Flyway 迁移。
+
+### 验证命令（PowerShell）
+
+```powershell
+cd D:\Project\Java\OA\frontend
+.\node_modules\.bin\vue-tsc.CMD -b
+.\node_modules\.bin\vitest.CMD run
+.\node_modules\.bin\vite.CMD build
+```
+
+- E2E 使用真实 MySQL 8.4.13 + Redis 7.4.12 + 重新打包的 `oa-boot-0.1.0-SNAPSHOT.jar` + Vite dev server + Edge headless CDP，临时账号/菜单/业务流程数据均位于 15000 段并在验证后清理。
+
+### 验证结果摘要
+
+- 前端类型检查与构建：`vue-tsc -b` 通过；Vitest **37/37 PASS**（5 个测试文件，新增 23 项）；`vite build` 通过（`ApprovalCenterView` 分包 JS 36.12 kB / gzip 11.90 kB）。
+- 真实环境 E2E：**48/48 PASS**（卡片流/批量列表/筛选/分页/键盘/批量同意/批量驳回/只读态/移动端/主题与 reduced-motion/无控制台错误），覆盖见顶部“验证记录”。
+- 清理：15000 段临时 RBAC、四业务/Flowable 表、临时日志记录与 Redis `oa:*` 均为 0；临时后端/Vite/Edge 已停止；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲；`.tmp-task61` 已删除。
+
+### 已知风险/待确认
+
+- 批量审批无服务端事务，部分失败会保留已成功项，依赖结果横幅提示用户核对失败任务
+- 批量选择不跨页/筛选保留；切换分页/筛选/模式/刷新均清空
+- 卡片流关闭 `blur` 以控制模糊层预算；后续页面继续遵循玻璃仅用于控制层的约定
+- 单条审批抽屉、常用语、转办/加签与流程时间线未实现，等待 Task6.2 批准
+- `approvals/index` 菜单与按钮权限种子仍留 Task10.2，本地验收依赖临时 RBAC 数据（已清理）
 
 ---
 
@@ -2146,7 +2218,8 @@ OA/
 - Task5.3：新建 `docs/EXPENSE.md`；`docs/API.md` 更新至 `v0.12.0`（新增 §4.21 报销申请与发票、§7.13 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.17–§3.19 三张报销表与 V7 验证；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 - Task5.4：新建 `docs/PROCUREMENT.md`；`docs/API.md` 更新至 `v0.13.0`（新增 §4.22 采购申请、§4.23 用印申请、§7.14 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.20–§3.23 三张采购/用印表与 LIST 约束扩展、V8 验证；`docs/FLOWABLE.md` 新增 §14（LIST 变量与并行多实例同步离开修复）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 - Task5.5：新建 `docs/CALLBACK.md`（终态事件契约、监听器 MANDATORY 事务边界、四个处理器矩阵、幂等/失败语义、扩展指南与测试口径）；`docs/API.md` 更新 §4.20–§4.23 回调/归档说明并新增 §4.24 审批终态回调汇总（OpenAPI 保持 `v0.13.0`）；`docs/ER.md` 更新状态自动流转、`archived_at` 与 Task5.5 实测；`docs/LEAVE.md`/`docs/EXPENSE.md`/`docs/PROCUREMENT.md` 更新年假余额状态机、报销状态与采购/用印归档；`docs/FLOWABLE.md` 新增 §15 流程终态事件与业务回调；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
+- Task6.1：新建 `docs/APPROVAL_CENTER.md`（审批中心前端页面结构、筛选/分页/键盘/批量审批契约、权限与响应式、测试口径与代码索引）；`docs/API.md` 在 §4.16.1 增加 Task6.1 前端接入说明并新增 §7.16 验证与范围记录（OpenAPI 保持 `v0.13.0`）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 
 ## 下一步
 
-- 下一子任务：Task6.1 待办卡片流 + 批量列表模式切换（等待用户回复“批准继续 Task6.1”后才可执行；不得提前开发）。
+- 下一子任务：Task6.2 审批抽屉：同意/驳回、常用语胶囊、意见输入、转办/加签（等待用户回复“批准继续 Task6.2”后才可执行；不得提前开发）。

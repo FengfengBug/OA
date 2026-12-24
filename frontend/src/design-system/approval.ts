@@ -17,4 +17,6 @@ export interface ApprovalCardProps {
   avatarText?: string
   showActions?: boolean
   clickable?: boolean
+  /** 是否启用背景模糊；同屏多张卡片列表建议关闭，保持实色可读性与性能预算 */
+  blur?: boolean
 }
