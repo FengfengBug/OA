@@ -144,6 +144,8 @@ onBeforeUnmount(clearTimer)
           :key="current.id"
           class="toast-island"
           :class="{ 'is-expanded': expanded }"
+          data-testid="toast-island"
+          :data-toast-id="current.id"
           :initial="enterMotion"
           :animate="animateMotion"
           :exit="exitMotion"

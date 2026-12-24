@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、请假、报销、采购与用印业务 API 文档（Task3.2–Task5.4）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请与实时通知 API 文档（Task3.2–Task6.5）
 
 - 更新日期：2026-12-24
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -775,7 +775,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 允许人：流程发起人、当前任务办理人、加签参与人；否则 `403/40300` `只有流程发起人或当前任务办理人可以催办`。
 - 任务局部变量 `wfUrgeCount` 累加 1（兼容已有数值），写入 `urge` 类型 Flowable 评论。成功返回 `action=URGE`、`status=URGED`、`urgeCount=<累计次数>`、`assignee` 为当前办理人。
 - 同一操作人 60 秒内重复催办命中幂等记录（自然键 `urge` 或相同 `Idempotency-Key`）直接重放首次结果并置 `idempotentReplay=true`，次数与评论不增加；幂等键 TTL 60 秒。
-- 本任务不发送站内信/WebSocket 推送，后续通知任务（Task6.5/Task7）可基于 `urge` 评论扩展。
+- Task4.3 不发送站内信/WebSocket 推送；Task6.5 已接入 SSE 催办提醒（`TASK_URGED`，见 §4.25），持久化站内消息中心留 Task7.1。
 
 **常见错误码汇总**
 
@@ -792,7 +792,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.16 工作流运行期查询与抄送（Task4.4）
 
-由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后为 `v0.11.0`；Task5.3 新增报销申请与发票接口后为 `v0.12.0`；Task5.4 新增采购与用印申请接口后当前版本 `v0.13.0`（见 §4.17、§4.18、§4.19、§4.20、§4.21、§4.22、§4.23）；Task5.5 审批终态回调不新增接口，OpenAPI 保持 `v0.13.0`（见 §4.24）。
+由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后为 `v0.11.0`；Task5.3 新增报销申请与发票接口后为 `v0.12.0`；Task5.4 新增采购与用印申请接口后当前版本 `v0.13.0`（见 §4.17、§4.18、§4.19、§4.20、§4.21、§4.22、§4.23）；Task5.5 审批终态回调不新增接口，OpenAPI 保持 `v0.13.0`（见 §4.24）；Task6.5 新增实时通知 SSE 接口后当前版本 `v0.14.0`（见 §4.25）。
 
 **接口总览**
 
@@ -1747,6 +1747,66 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 处理器按 `businessType`/`formKey`/`processDefinitionKey` 任一匹配（忽略大小写），无匹配处理器或单据不存在/已非 `RUNNING` 时静默幂等忽略。
 - 事件字段、处理器矩阵、幂等策略与测试口径详见 `docs/CALLBACK.md`。
 
+### 4.25 实时通知 SSE（Task6.5）
+
+`GET /api/v1/notifications/stream`，需要 Bearer 访问令牌（任意启用用户均可订阅，不需要额外按钮权限）；响应 `Content-Type: text/event-stream`，并设置 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`。服务端允许 Servlet `ASYNC` 异步分派，连接由 Spring MVC `SseEmitter` 维持（默认 30 分钟超时）。
+
+**请求头**
+
+| 请求头 | 必须 | 说明 |
+|---|---|---|
+| `Authorization` | 是 | `Bearer <accessToken>`；未认证或令牌失效返回统一 `401/40100` JSON |
+| `Accept` | 建议 | `text/event-stream` |
+| `Last-Event-ID` | 否 | 上次收到的通知事件 ID（格式 `ntf-<seq>`）；服务端从该用户在内存回放缓冲中补发序号更大的未过期通知 |
+
+**SSE 事件类型**
+
+| `event` | 事件 `id` | `data`（JSON） | 说明 |
+|---|---|---|---|
+| `connected` | 无 | `{connectionId,userId,heartbeatIntervalSeconds,serverTime,replayBufferSize}` | 连接建立后立即发送；`serverTime` 为 ISO-8601 字符串 |
+| `notification` | `ntf-<seq>` | 实时通知对象（字段见下表） | 工作流通知；同一用户按全局递增序号标识 |
+| `heartbeat` | 无 | `{time}` | 默认每 20 秒广播一次，供客户端心跳看门狗检测假死连接 |
+
+**`notification` 载荷字段**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | string | 事件 ID，如 `ntf-12` |
+| `type` | string | 通知类型枚举（见下表） |
+| `title` / `description` | string | 中文标题与描述（含流程名、当前任务、业务单号与操作人显示名） |
+| `tone` | string | `info`/`success`/`warning`/`danger` |
+| `occurredAt` | string | ISO-8601 发生时间（UTC） |
+| `processInstanceId` / `processDefinitionKey` / `businessKey` | string/null | 关联流程实例、流程定义 key、业务单号 |
+| `taskId` / `taskName` | string/null | 关联审批任务及节点名称（非任务类通知可为 `null`） |
+| `actionLabel` / `actionUrl` | string/null | 通知动作文案与目标前端路由（当前统一为「前往审批中心 / 查看审批中心」与 `/approvals`） |
+
+**工作流通知类型**
+
+| `type` | 触发动作 | 接收人 | 标题 | `tone` |
+|---|---|---|---|---|
+| `TASK_CREATED` | 启动流程或审批推进产生新任务 | 新任务办理人 | `新待办 · <流程名>` | `info` |
+| `TASK_RETURNED` | 驳回到指定节点后产生新任务 | 退回节点任务办理人 | `驳回重办 · <流程名>` | `warning` |
+| `TASK_TRANSFERRED` | 转办成功 | 转办目标用户 | `任务转办 · <流程名>` | `info` |
+| `TASK_ADDED_SIGN` | 加签成功 | 被加签参与人 | `加签待办 · <流程名>` | `info` |
+| `TASK_DELEGATED` | 委派成功 | 被委派人 | `任务委派 · <流程名>` | `info` |
+| `TASK_DELEGATION_RETURNED` | 被委派人处理完成退回原办理人 | 原办理人 | `委派已处理 · <流程名>` | `warning` |
+| `TASK_URGED` | 催办成功 | 当前办理人及待同意加签参与人（去重并排除操作人） | `催办提醒 · <流程名>` | `warning` |
+| `PROCESS_CC` | 抄送流程 | 本次新增的抄送接收人 | `流程抄送 · <流程名>` | `info` |
+| `PROCESS_COMPLETED` | 流程全部审批通过 | 流程发起人（排除操作人） | `审批通过 · <流程名>` | `success` |
+| `PROCESS_REJECTED` | 驳回终止流程 | 流程发起人（排除操作人） | `申请被驳回 · <流程名>` | `warning` |
+| `PROCESS_WITHDRAWN` | 发起人撤回流程 | 流程发起人（排除操作人） | `申请已撤回 · <流程名>` | `info` |
+
+**缓冲、限额与配置**
+
+- 通知事件在工作流命令事务提交后发布（`afterCommit`），发布失败仅记录日志，不影响已提交业务；幂等重放不重复发通知。
+- 每个用户保留有界回放缓冲：默认最多 50 条、有效期 2 分钟；无在线连接时仍写入缓冲，短时间断线重连可携带 `Last-Event-ID` 补发遗漏通知。
+- 每个用户最多 5 条并发 SSE 连接，超出时淘汰最旧连接；心跳周期默认 20 秒，发送失败清理死连接。
+- 配置前缀 `oa.notification`：`sse-timeout`（默认 `30m`）、`heartbeat-interval`（`20s`）、`replay-ttl`（`2m`）、`max-connections-per-user`（`5`）、`replay-buffer-size`（`50`）。
+- 当前为单实例 JVM 内存通知中心，不持久化、不落库；多实例部署可替换为 Redis Pub/Sub，持久化站内消息中心由后续 Task7.1 实现。
+- 错误：未登录/令牌无效/账号停用返回 `401/40100` JSON；JWT `sub` 非正整数同样按未认证处理。
+
+完整设计、前端断线重连与 Dynamic Island 交互说明见 `docs/NOTIFICATIONS.md`。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -2013,3 +2073,13 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 前端验证：`vue-tsc -b --force` 通过；`vitest run` 13 个测试文件 **87/87 PASS**（新增 `application-forms.spec.ts` 9、`ApplicationStartView.spec.ts` 5，`DynamicFormRenderer.spec.ts` 4→5）；`vite build` 通过。
 - 真实环境 E2E（MySQL 8.4.13 + Redis 7.4.12 + `oa-boot` jar + Vite + Edge headless CDP，临时 17000 段 RBAC、角色、菜单与 2026 年假余额，部署四条流程）：**全部场景 PASS、0 运行时异常/0 console.error**——`t64_noperm` 显示 `no-permission-alert` 且 4 张类型卡禁用；`t64_applicant` 显示申请人「谢雨峰」；请假（事假 1 天，`LV-20261224-C3A08474`）、报销（2 条明细 ¥200.50，`EX-20261224-86A851EB`）、采购（2 台 × ¥1,999.50 = ¥3,999.00，`PO-20261224-3D3C179A`）、用印（合同章切人事章后合同金额/相对方隐藏、备注保留、摘要 6/8 字段，`SL-20261224-CA1AF0C3`，合同金额 ¥0.00，归档编号 `ARC-SL-20261224-CA1AF0C3`）均展示「审批中/首次提交」；核对后数据库核对 4 条业务主表 `RUNNING` 且 `process_instance_id` 非空，报销明细 2 条、采购明细 1 条，`ACT_RE_PROCDEF=4`、`ACT_RU_TASK=4`（均为 `deptApprove`）、`ACT_HI_PROCINST=4`；390px 页面横向溢出差值 0 且表单控件宽 332px；暗色主题 `data-theme=dark` 生效。
 - 清理：测试后 17000 段 RBAC 六表、`leave_balance`、四类业务主/明细/发票表、三张工作流追踪表、`sys_oper_log`/`sys_login_log` 均为 0 行；Flowable 非元数据表（37 张）清空且保留 `ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据 8 行；重启后端 `GET /api/v1/health` 200 后再停止；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲；临时目录 `.tmp-task64` 已删除。详细设计与组件索引见 `docs/APPLICATION_START.md`。
+
+### 7.20 Task6.5（SSE 通知 + Dynamic Island 实时提醒）
+
+- 后端接口：新增 `GET /api/v1/notifications/stream`（§4.25），OpenAPI 升至 `v0.14.0`，无新增 Flyway 迁移（仍 V1–V8）；`WorkflowService` 在事务提交后发布 11 类工作流通知事件，幂等重放/noop 不重复、异常仅记日志不影响已提交审批；`RealtimeNotificationHub` 提供每用户 SSE 连接、50 条/2 分钟回放缓冲、20 秒心跳、单用户最多 5 连接；`SecurityConfig` 放行 `DispatcherType.ASYNC`。
+- 前端实现：新增 `api/notifications.ts`（SSE 增量解析/载荷解析/相对时间）、`api/notificationStream.ts`（fetch 流 + Bearer、401 单次刷新、`Last-Event-ID`、心跳看门狗、指数退避、`online` 恢复与立即重连）、`stores/notifications.ts`（当前会话最多 50 条、未读计数、Dynamic Island Toast、动作跳转、登出/切账号 `reset()` 并 `toast.clear()` 防串账号）；`AppShell.vue` 增加顶栏通知铃铛/未读 badge/通知面板/连接横幅/立即重连/全部已读/外部点击与 Esc；`CommandPalette.vue` 增加「打开实时通知」；`ToastIsland.vue` 增加 `data-testid` 与通知 ID 属性。
+- 接口语义：事件 `connected`/`notification`/`heartbeat`；通知 ID 为 `ntf-<seq>`；`actionUrl` 统一 `/approvals`；订阅仅要求有效 Bearer，任意启用用户均可订阅本人通知；通知不持久化，服务重启或超过 2 分钟回放窗口后历史通知不补发，持久化消息中心留 Task7.1。
+- 后端验证：`.\mvnw.cmd clean verify` → 7 模块 BUILD SUCCESS，单元测试 **250/250 PASS**（新增 `RealtimeNotificationHubTest` 6 + `WorkflowNotificationListenerTest` 5，`WorkflowServiceTest` 26 项）；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT` **76/76 PASS**（13 个测试类；9 个 HTTP IT 的 15 处版本断言同步 `v0.14.0`）；重新打包 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- 真实环境验证：SSE API 级端到端 **18/18 PASS**（未登录 401、3 条长连接响应头与 `connected` 载荷、11 类通知场景、`Last-Event-ID` 回放、真实心跳、关闭无异常）；Edge headless CDP 真浏览器主场景 **14/14 PASS**（经 Vite 代理 `connected`、空态、新待办 Toast/未读 badge/标已读并跳转 `/approvals`、催办警告色与累计/全部已读、抄送跳转、命令面板「打开实时通知」+Esc、暗色面板实色、390×844 无横向溢出、登出/切账号旧 Toast 与通知清空、0 异常/0 `console.error`/0 API 4xx-5xx）；断线重连专项 **3/3 PASS**（停后端进入 `reconnecting` 与横幅/立即重连、新随机 JWT 密钥重启后经 401 刷新恢复 `connected`、重连后新抄送实时到达）。
+- 前端验证：`vue-tsc -b --force` 通过；`vitest run` 16 个测试文件 **107/107 PASS**（原 87 + 新增 20 项）；`vite build` 通过。
+- 清理：临时后端/Vite/Edge 已停止；MySQL 18000–18999 段 RBAC 临时数据、业务表、`wf_process_variable`/`wf_business_binding`、Flowable 非元数据表均清空，`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据 8 行保留，`sys_oper_log`/`sys_login_log` 0 行；Redis `DBSIZE=0`；`docker compose down` 后 3307/6379/9000/9001/8080/5173/9333 均空闲，命名卷保留；临时目录 `.tmp-task65` 已删除。详细设计与前端说明见 `docs/NOTIFICATIONS.md`。

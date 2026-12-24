@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +23,8 @@ import com.oa.common.exception.BusinessException;
 import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
 import com.oa.workflow.entity.WorkflowBusinessBinding;
+import com.oa.workflow.event.WorkflowNotificationEvent;
+import com.oa.workflow.event.WorkflowNotificationType;
 import com.oa.workflow.event.WorkflowProcessEndedEvent;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
@@ -72,7 +75,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       {@code addSign} 记录并作为任务参与人；只有全部参与人都同意后才完成 Flowable 任务。所有审批必须经
  *       {@link WorkflowService}，以触发该门槛。</li>
  *   <li>催办在 Flowable 评论中记录 {@code urge} 并累加任务局部变量 {@code wfUrgeCount}，同一操作人 60 秒内重复
- *       催办幂等重放；站内信/WebSocket 推送由后续通知任务基于催办评论实现，本任务不提前引入消息表。</li>
+ *       催办幂等重放；审批动作在事务提交后发布 {@code WorkflowNotificationEvent}（Task6.5），由 {@code oa-boot}
+ *       SSE 通知监听器实时投递，持久化消息中心留给后续 Task7.1，本任务不引入消息表。</li>
  * </ul>
  */
 @Service
@@ -267,7 +271,8 @@ public class WorkflowService {
                     String pid = instance.getId();
                     Instant now = Instant.now();
                     boolean ended = !isProcessRunning(pid);
-                    List<String> active = ended ? List.of() : activeTaskIds(pid);
+                    List<Task> activeTasks = ended ? List.of() : listActiveTasks(pid);
+                    List<String> active = taskIds(activeTasks);
                     String status = ended ? WorkflowConstants.STATUS_COMPLETED : WorkflowConstants.STATUS_RUNNING;
                     WorkflowCommandResult result = new WorkflowCommandResult(
                             "START", pid, definition.getId(), definition.getKey(), safeBusinessKey,
@@ -275,15 +280,17 @@ public class WorkflowService {
                             status, null, active, List.of(),
                             ended, 0, false, now);
                     String initiatorName = displayName(profile);
+                    ProcessMeta meta = new ProcessMeta(definition.getId(), definition.getKey(), safeBusinessKey);
                     trackingService.recordStart(new WorkflowTrackingService.StartBindingCommand(
                             safeBusinessKey, effectiveBusinessType, safeFormKey,
                             definition.getId(), definition.getKey(), pid, status,
                             operatorId, initiatorName, profile.deptId(), vars,
                             now, ended ? now : null));
                     if (ended) {
-                        publishProcessEnded(new ProcessMeta(
-                                        definition.getId(), definition.getKey(), safeBusinessKey),
-                                pid, WorkflowConstants.STATUS_COMPLETED, "START", operatorId, now);
+                        publishProcessEnded(meta, pid, WorkflowConstants.STATUS_COMPLETED, "START", operatorId, now);
+                    } else {
+                        publishTaskNotifications(pid, meta, activeTasks, operatorId, initiatorName,
+                                WorkflowNotificationType.TASK_CREATED, now);
                     }
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
@@ -371,6 +378,13 @@ public class WorkflowService {
         recordAction(meta, pid, taskId, task.getName(), task.getTaskDefinitionKey(),
                 WorkflowConstants.ACTION_APPROVE, "DELEGATE_RESOLVED", operator, null, null,
                 commentId(flowableComment), effectiveComment, now);
+        Long actorId = parseOperatorId(operator);
+        Long ownerId = parseLongSafely(owner);
+        if (ownerId != null && !ownerId.equals(actorId)) {
+            publishNotification(meta, pid, taskId, task.getName(), actorId, resolveDisplayName(operator),
+                    List.of(ownerId), WorkflowNotificationType.TASK_DELEGATION_RETURNED,
+                    effectiveComment, null, now);
+        }
         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
         return result;
     }
@@ -427,7 +441,8 @@ public class WorkflowService {
         String pid = task.getProcessInstanceId();
         ProcessMeta meta = loadProcessMeta(pid, task.getProcessDefinitionId());
         boolean ended = !isProcessRunning(pid);
-        List<String> active = ended ? List.of() : activeTaskIds(pid);
+        List<Task> activeTasks = ended ? List.of() : listActiveTasks(pid);
+        List<String> active = taskIds(activeTasks);
         String status = ended ? WorkflowConstants.STATUS_COMPLETED : "APPROVED";
         WorkflowCommandResult result = new WorkflowCommandResult(
                 "APPROVE", pid, meta.processDefinitionId(), meta.processDefinitionKey(), meta.businessKey(),
@@ -441,6 +456,10 @@ public class WorkflowService {
             trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_COMPLETED, now);
             publishProcessEnded(meta, pid, WorkflowConstants.STATUS_COMPLETED, "APPROVE",
                     parseOperatorId(operator), now);
+        } else {
+            List<Task> createdTasks = tasksCreatedSince(activeTasks, now, task.getId());
+            publishTaskNotifications(pid, meta, createdTasks, parseOperatorId(operator),
+                    resolveDisplayName(operator), WorkflowNotificationType.TASK_CREATED, now);
         }
         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
         return result;
@@ -517,7 +536,8 @@ public class WorkflowService {
                             .moveActivityIdTo(task.getTaskDefinitionKey(), safeTargetNode);
                     builder.changeState();
                     boolean ended = !isProcessRunning(pid);
-                    List<String> active = ended ? List.of() : activeTaskIds(pid);
+                    List<Task> activeTasks = ended ? List.of() : listActiveTasks(pid);
+                    List<String> active = taskIds(activeTasks);
                     String status = ended ? WorkflowConstants.STATUS_REJECTED : "REJECTED_TO_NODE";
                     WorkflowCommandResult result = new WorkflowCommandResult(
                             "REJECT", pid, meta.processDefinitionId(), meta.processDefinitionKey(),
@@ -531,6 +551,10 @@ public class WorkflowService {
                         trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_REJECTED, now);
                         publishProcessEnded(meta, pid, WorkflowConstants.STATUS_REJECTED, "REJECT",
                                 parseOperatorId(operator), now);
+                    } else {
+                        List<Task> returnedTasks = tasksCreatedSince(activeTasks, now, safeTaskId);
+                        publishTaskNotifications(pid, meta, returnedTasks, parseOperatorId(operator),
+                                resolveDisplayName(operator), WorkflowNotificationType.TASK_RETURNED, now);
                     }
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
@@ -675,6 +699,9 @@ public class WorkflowService {
                     recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
                             WorkflowConstants.ACTION_TRANSFER, "TRANSFERRED", operator, target, null,
                             commentId(transferComment), flowableComment, now);
+                    publishNotification(meta, pid, safeTaskId, task.getName(), parseOperatorId(operator),
+                            resolveDisplayName(operator), List.of(Long.valueOf(target)),
+                            WorkflowNotificationType.TASK_TRANSFERRED, safeComment, null, now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -760,6 +787,9 @@ public class WorkflowService {
                                 WorkflowConstants.ACTION_ADD_SIGN, "SIGN_PENDING", operator, user, null,
                                 commentId(addSignComment), flowableComment, now);
                     }
+                    publishNotification(meta, pid, safeTaskId, task.getName(), parseOperatorId(operator),
+                            resolveDisplayName(operator), parseRecipientIds(newUsers),
+                            WorkflowNotificationType.TASK_ADDED_SIGN, safeComment, null, now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -826,6 +856,9 @@ public class WorkflowService {
                     recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
                             WorkflowConstants.ACTION_DELEGATE, "DELEGATED", operator, target, null,
                             commentId(delegateComment), flowableComment, now);
+                    publishNotification(meta, pid, safeTaskId, task.getName(), parseOperatorId(operator),
+                            resolveDisplayName(operator), List.of(Long.valueOf(target)),
+                            WorkflowNotificationType.TASK_DELEGATED, safeComment, null, now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -909,10 +942,32 @@ public class WorkflowService {
                             safeTaskId, task.getTaskDefinitionKey(), null, operator, task.getAssignee(),
                             task.getOwner(), "URGED", safeMessage, activeTaskIds(pid), List.of(),
                             false, nextCount, false, now);
-                    recordAction(new ProcessMeta(definitionId, definitionKey, businessKey),
-                            pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                    ProcessMeta meta = new ProcessMeta(definitionId, definitionKey, businessKey);
+                    recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
                             WorkflowConstants.ACTION_URGE, "URGED", operator, null, null,
                             commentId(urgeComment), flowableMessage, now);
+                    LinkedHashSet<Long> urgeRecipients = new LinkedHashSet<>();
+                    Long assigneeId = parseLongSafely(task.getAssignee());
+                    if (assigneeId != null) {
+                        urgeRecipients.add(assigneeId);
+                    }
+                    if (!participants.isEmpty()) {
+                        List<String> approved = parseCsv(taskService.getVariableLocal(safeTaskId,
+                                WorkflowConstants.VAR_ADD_SIGN_APPROVED));
+                        for (String pendingUser : pendingUsers(participants, approved)) {
+                            Long pendingId = parseLongSafely(pendingUser);
+                            if (pendingId != null) {
+                                urgeRecipients.add(pendingId);
+                            }
+                        }
+                    }
+                    Long actorId = parseOperatorId(operator);
+                    if (actorId != null) {
+                        urgeRecipients.remove(actorId);
+                    }
+                    publishNotification(meta, pid, safeTaskId, task.getName(), actorId,
+                            resolveDisplayName(operator), List.copyOf(urgeRecipients),
+                            WorkflowNotificationType.TASK_URGED, safeMessage, nextCount, now);
                     saveReplayAfterCommit(idKey, result, URGE_COOLDOWN);
                     return result;
                 });
@@ -994,6 +1049,9 @@ public class WorkflowService {
                             "CC", safePid, meta.processDefinitionId(), meta.processDefinitionKey(),
                             meta.businessKey(), operator, ccUsers, newly, activeTaskIds(safePid),
                             safeComment, now, false);
+                    publishNotification(meta, safePid, null, null, parseOperatorId(operator),
+                            resolveDisplayName(operator), parseRecipientIds(newly),
+                            WorkflowNotificationType.PROCESS_CC, safeComment, null, now);
                     saveCcReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -1270,7 +1328,8 @@ public class WorkflowService {
     }
 
     /**
-     * 发布流程终态事件（Task5.5）：在当前事务内同步通知业务审批回调监听器。
+     * 发布流程终态事件（Task5.5）：在当前事务内同步通知业务审批回调监听器；
+     * 同时为发起人安排事务提交后的实时结束提醒（Task6.5）。
      *
      * <p>事件携带业务绑定的 businessType/formKey，供业务模块按业务类型或表单标识分发；
      * 找不到绑定（例如仅直接操作 Flowable 的旧数据）时仍发布事件，业务监听器按流程定义 key 匹配且
@@ -1297,6 +1356,147 @@ public class WorkflowService {
                 action,
                 operatorId,
                 occurredAt));
+
+        Long initiatorId = binding == null ? null : binding.getInitiatorId();
+        if (initiatorId == null || initiatorId.equals(operatorId)) {
+            return;
+        }
+        WorkflowNotificationType notificationType = switch (String.valueOf(finalStatus)) {
+            case WorkflowConstants.STATUS_COMPLETED -> WorkflowNotificationType.PROCESS_COMPLETED;
+            case WorkflowConstants.STATUS_REJECTED -> WorkflowNotificationType.PROCESS_REJECTED;
+            case WorkflowConstants.STATUS_WITHDRAWN -> WorkflowNotificationType.PROCESS_WITHDRAWN;
+            default -> null;
+        };
+        if (notificationType == null) {
+            return;
+        }
+        String actorName = operatorId == null ? null : resolveDisplayName(Long.toString(operatorId));
+        publishNotification(meta, processInstanceId, null, null, operatorId, actorName,
+                List.of(initiatorId), notificationType, null, null, occurredAt);
+    }
+
+    /**
+     * 为新建或退回产生的待办任务逐任务发布实时提醒，同一任务只通知当前办理人。
+     */
+    private void publishTaskNotifications(String processInstanceId, ProcessMeta meta, List<Task> tasks,
+            Long actorId, String actorName, WorkflowNotificationType type, Instant occurredAt) {
+        if (tasks == null || tasks.isEmpty()) {
+            return;
+        }
+        for (Task task : tasks) {
+            if (task == null || task.getId() == null) {
+                continue;
+            }
+            Long recipientId = parseLongSafely(task.getAssignee());
+            if (recipientId == null) {
+                continue;
+            }
+            publishNotification(meta, processInstanceId, task.getId(), task.getName(), actorId, actorName,
+                    List.of(recipientId), type, null, null, occurredAt);
+        }
+    }
+
+    /**
+     * 组装并发布事务提交后的实时通知事件；事务回滚时不推送。
+     */
+    private void publishNotification(ProcessMeta meta, String processInstanceId, String taskId, String taskName,
+            Long actorId, String actorName, List<Long> recipients, WorkflowNotificationType type,
+            String comment, Integer urgeCount, Instant occurredAt) {
+        if (meta == null || type == null || recipients == null || recipients.isEmpty()) {
+            return;
+        }
+        WorkflowNotificationEvent event = new WorkflowNotificationEvent(
+                type, processInstanceId, meta.processDefinitionKey(), meta.businessKey(),
+                taskId, taskName, actorId, actorName, recipients, comment, urgeCount, occurredAt);
+        publishNotificationAfterCommit(event);
+    }
+
+    private void publishNotificationAfterCommit(WorkflowNotificationEvent event) {
+        if (event == null || event.recipientUserIds().isEmpty()) {
+            return;
+        }
+        afterCommit(() -> {
+            try {
+                eventPublisher.publishEvent(event);
+            } catch (RuntimeException ex) {
+                log.warn("发布实时通知事件失败: type={}, reason={}", event.type(), ex.getMessage());
+            }
+        });
+    }
+
+    /**
+     * 过滤出本次动作提交后新产生的活动任务：排除已完成任务，并按创建时间不早于动作开始时间筛选，
+     * 避免多实例会签场景下已存在的其他任务被重复提醒。
+     */
+    private List<Task> tasksCreatedSince(List<Task> activeTasks, Instant since, String excludedTaskId) {
+        if (activeTasks == null || activeTasks.isEmpty() || since == null) {
+            return List.of();
+        }
+        List<Task> created = new ArrayList<>();
+        for (Task task : activeTasks) {
+            if (task == null || task.getId() == null) {
+                continue;
+            }
+            if (excludedTaskId != null && excludedTaskId.equals(task.getId())) {
+                continue;
+            }
+            if (task.getCreateTime() != null && task.getCreateTime().toInstant().isBefore(since)) {
+                continue;
+            }
+            created.add(task);
+        }
+        return created;
+    }
+
+    private List<String> taskIds(List<Task> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = new ArrayList<>(tasks.size());
+        for (Task task : tasks) {
+            if (task != null && task.getId() != null) {
+                ids.add(task.getId());
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    private List<Long> parseRecipientIds(Collection<String> values) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        for (String value : values) {
+            Long id = parseLongSafely(value);
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    private Long parseLongSafely(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(value.trim());
+            return id > 0 ? id : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private String resolveDisplayName(String operator) {
+        Long userId = parseOperatorId(operator);
+        if (userId == null || userId <= 0) {
+            return operator;
+        }
+        Optional<WorkflowUserProfile> profile = userDirectory.findActiveUser(userId);
+        if (profile == null || profile.isEmpty()) {
+            return operator;
+        }
+        return displayName(profile.get());
     }
 
     private Long parseOperatorId(String operator) {

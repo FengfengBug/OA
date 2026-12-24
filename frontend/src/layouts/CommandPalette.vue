@@ -46,7 +46,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   'toggle-theme': []
-  'preview-notification': []
+  'open-notifications': []
   logout: []
 }>()
 
@@ -92,15 +92,15 @@ const commands = computed<PaletteCommand[]>(() => {
       },
     },
     {
-      id: 'notification-preview',
+      id: 'open-notifications',
       group: '快捷操作',
-      label: '预览通知胶囊',
-      description: '在顶部 Dynamic Island 展示一条流程提醒',
-      keywords: ['通知', '消息', '胶囊', 'dynamic island', 'toast', 'preview'],
+      label: '打开实时通知',
+      description: '查看 SSE 实时连接状态与最近收到的审批提醒',
+      keywords: ['通知', '消息', '实时', '胶囊', 'dynamic island', 'toast', 'notification'],
       icon: Bell,
       run: () => {
         emit('update:open', false)
-        emit('preview-notification')
+        emit('open-notifications')
       },
     },
     {
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
           <GlassSurface class="command-panel__surface" variant="strong" radius="card">
             <DialogTitle class="sr-only">命令面板</DialogTitle>
             <DialogDescription class="sr-only">
-              搜索并跳转到已授权页面，或执行主题切换、通知预览与退出登录等快捷操作。
+              搜索并跳转到已授权页面，或执行主题切换、打开实时通知与退出登录等快捷操作。
             </DialogDescription>
 
             <div class="command-panel__search">

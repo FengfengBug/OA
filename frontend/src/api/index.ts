@@ -1,7 +1,28 @@
-export { ApiError, apiRequest } from './http'
+export { ApiError, apiRequest, refreshAccessToken } from './http'
 export type { RequestOptions } from './http'
 export { clearSession, getSession, setSession, subscribeSession } from './session'
 export type { AuthSession } from './session'
+export {
+  SseEventParser,
+  formatNotificationTime,
+  normalizeNotificationTone,
+  parseConnectedPayload,
+  parseHeartbeatPayload,
+  parseNotification,
+} from './notifications'
+export type {
+  NotificationConnectedPayload,
+  NotificationHeartbeatPayload,
+  NotificationTone,
+  ParsedSseEvent,
+  RealtimeNotification,
+} from './notifications'
+export { NotificationStreamClient } from './notificationStream'
+export type {
+  NotificationStreamCallbacks,
+  NotificationStreamOptions,
+  NotificationStreamState,
+} from './notificationStream'
 export { getMeApi, getMyMenusApi, loginApi, logoutApi } from './auth'
 export { getSystemMenusApi } from './system'
 export { createApplicationIdempotencyKey, submitApplicationApi } from './applications'

@@ -9,9 +9,11 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Search,
   Sun,
   Workflow,
+  X,
 } from '@lucide/vue'
 import {
   GlassSurface,
@@ -24,6 +26,9 @@ import {
   useToast,
 } from '@/design-system'
 import type { ThemeMode } from '@/design-system'
+import { formatNotificationTime } from '@/api/notifications'
+import type { SessionNotification } from '@/stores/notifications'
+import { MAX_SESSION_NOTIFICATIONS, useNotificationStore } from '@/stores/notifications'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { resetDynamicRoutes } from '@/router/dynamicRoutes'
@@ -33,6 +38,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const notificationStore = useNotificationStore()
 const { push: pushToast } = useToast()
 
 const isMobile = useMediaQuery('(max-width: 760px)')
@@ -41,6 +47,8 @@ const mobileNavOpen = ref(false)
 const commandOpen = ref(false)
 const loggingOut = ref(false)
 const theme = ref<ThemeMode>(resolveTheme())
+const notificationPanelOpen = ref(false)
+const notificationCenterRef = ref<HTMLElement | null>(null)
 
 const collapsedVisual = computed(
   () => !isMobile.value && (isCompact.value || appStore.sidebarCollapsed),
@@ -94,23 +102,97 @@ function toggleTheme() {
   theme.value = next
 }
 
-function showNotificationPreview() {
-  const canOpenApprovals = authStore.navItems.some((item) => item.to === '/approvals')
-  pushToast({
-    id: 'approval-preview',
-    title: '待审批 · 差旅报销',
-    description: '张伟提交的差旅报销 ¥6,800 已进入部门主管审批节点，等待你的处理。',
-    tone: 'info',
-    duration: 6000,
-    ...(canOpenApprovals
-      ? {
-          actionLabel: '前往审批中心',
-          onAction: () => {
-            void router.push('/approvals')
-          },
-        }
-      : {}),
-  })
+const notificationStateLabel = computed(() => {
+  switch (notificationStore.state) {
+    case 'connected':
+      return '实时连接'
+    case 'connecting':
+      return '连接中'
+    case 'reconnecting':
+      return '重连中'
+    case 'closed':
+      return '已断开'
+    default:
+      return '未连接'
+  }
+})
+
+const notificationConnectionHint = computed(() => {
+  switch (notificationStore.state) {
+    case 'connecting':
+      return '正在建立实时通知连接…'
+    case 'reconnecting':
+      return notificationStore.lastError || '实时通知连接中断，正在自动重连…'
+    case 'closed':
+      return notificationStore.lastError || '实时通知已断开'
+    case 'idle':
+      return '实时通知尚未启动'
+    default:
+      return ''
+  }
+})
+
+const notificationBellLabel = computed(() =>
+  notificationStore.unreadCount > 0
+    ? `实时通知，${notificationStore.unreadCount} 条未读`
+    : '实时通知',
+)
+
+function resolveNotificationTarget(url?: string | null): string | null {
+  if (!url || !url.startsWith('/') || url.startsWith('//')) return null
+  const path = url.split(/[?#]/)[0] || '/'
+  return authStore.navItems.some((item) => item.to === path) ? url : null
+}
+
+function handleNotificationAction(url: string) {
+  const target = resolveNotificationTarget(url)
+  if (!target) {
+    pushToast({
+      id: 'notification-target-unavailable',
+      title: '无法打开通知目标',
+      description: '当前账号暂无该页面访问权限，通知已标记为已读。',
+      tone: 'warning',
+      duration: 5000,
+    })
+    return
+  }
+  notificationPanelOpen.value = false
+  void router.push(target)
+}
+
+function openNotification(item: SessionNotification) {
+  notificationStore.markRead(item.id)
+  const target = resolveNotificationTarget(item.actionUrl)
+  if (target) {
+    notificationPanelOpen.value = false
+    void router.push(target)
+    return
+  }
+  if (item.actionUrl) {
+    pushToast({
+      id: 'notification-target-unavailable',
+      title: '无法打开通知目标',
+      description: '当前账号暂无该页面访问权限，通知已标记为已读。',
+      tone: 'warning',
+      duration: 5000,
+    })
+  }
+}
+
+function toggleNotificationPanel() {
+  notificationPanelOpen.value = !notificationPanelOpen.value
+}
+
+function openNotificationPanel() {
+  commandOpen.value = false
+  notificationPanelOpen.value = true
+}
+
+function handleDocumentPointerDown(event: PointerEvent) {
+  if (!notificationPanelOpen.value) return
+  const target = event.target as Node | null
+  if (target && notificationCenterRef.value?.contains(target)) return
+  notificationPanelOpen.value = false
 }
 
 async function handleLogout() {
@@ -118,6 +200,8 @@ async function handleLogout() {
   loggingOut.value = true
   commandOpen.value = false
   mobileNavOpen.value = false
+  notificationPanelOpen.value = false
+  notificationStore.stop(true)
   try {
     await authStore.logout()
     resetDynamicRoutes(router)
@@ -152,12 +236,17 @@ watch(
   () => route.fullPath,
   () => {
     mobileNavOpen.value = false
+    notificationPanelOpen.value = false
   },
 )
 
 function handleWindowKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && mobileNavOpen.value) {
     closeMobileNav(true)
+    return
+  }
+  if (!commandOpen.value && event.key === 'Escape' && notificationPanelOpen.value) {
+    notificationPanelOpen.value = false
     return
   }
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
@@ -168,10 +257,16 @@ function handleWindowKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleWindowKeydown)
+  document.addEventListener('pointerdown', handleDocumentPointerDown)
+  notificationStore.setActionHandler(handleNotificationAction)
+  notificationStore.start()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleWindowKeydown)
+  document.removeEventListener('pointerdown', handleDocumentPointerDown)
+  notificationStore.stop(true)
+  notificationStore.setActionHandler(null)
   releaseNavScrollLock()
 })
 </script>
@@ -319,19 +414,144 @@ onBeforeUnmount(() => {
             <Moon v-else :size="18" :stroke-width="1.75" aria-hidden="true" />
           </MagneticButton>
 
-          <MagneticButton
-            variant="ghost"
-            size="md"
-            icon-only
-            :magnetic="false"
-            class="notification-btn"
-            aria-label="预览通知胶囊"
-            title="预览通知胶囊"
-            @click="showNotificationPreview"
-          >
-            <Bell :size="18" :stroke-width="1.75" aria-hidden="true" />
-            <span class="notification-dot" aria-hidden="true"></span>
-          </MagneticButton>
+          <div ref="notificationCenterRef" class="notification-center">
+            <MagneticButton
+              variant="ghost"
+              size="md"
+              icon-only
+              :magnetic="false"
+              class="notification-btn"
+              :class="{
+                'is-active': notificationPanelOpen,
+                'has-unread': notificationStore.unreadCount > 0,
+              }"
+              data-testid="notification-btn"
+              :data-stream-state="notificationStore.state"
+              :aria-label="notificationBellLabel"
+              :title="notificationBellLabel"
+              aria-haspopup="dialog"
+              :aria-expanded="notificationPanelOpen"
+              aria-controls="notification-panel"
+              @click="toggleNotificationPanel"
+            >
+              <Bell :size="18" :stroke-width="1.75" aria-hidden="true" />
+              <span
+                v-if="notificationStore.unreadCount > 0"
+                class="notification-badge"
+                data-testid="notification-unread-badge"
+              >
+                {{ notificationStore.unreadCount > 99 ? '99+' : notificationStore.unreadCount }}
+              </span>
+            </MagneticButton>
+
+            <Transition name="notification-panel">
+              <section
+                v-if="notificationPanelOpen"
+                id="notification-panel"
+                class="notification-panel"
+                data-testid="notification-panel"
+                role="dialog"
+                aria-label="实时通知"
+              >
+                <header class="notification-panel__header">
+                  <div class="notification-panel__heading">
+                    <strong>实时通知</strong>
+                    <span
+                      class="notification-stream"
+                      :class="`is-${notificationStore.state}`"
+                      data-testid="notification-stream-status"
+                    >
+                      <span class="notification-stream__dot" aria-hidden="true"></span>
+                      {{ notificationStateLabel }}
+                    </span>
+                  </div>
+                  <div class="notification-panel__actions">
+                    <button
+                      v-if="notificationStore.unreadCount > 0"
+                      type="button"
+                      class="notification-panel__text-btn"
+                      data-testid="notification-read-all"
+                      @click="notificationStore.markAllRead()"
+                    >
+                      全部已读
+                    </button>
+                    <button
+                      type="button"
+                      class="notification-panel__icon-btn"
+                      data-testid="notification-close"
+                      aria-label="关闭实时通知"
+                      @click="notificationPanelOpen = false"
+                    >
+                      <X :size="16" :stroke-width="1.75" aria-hidden="true" />
+                    </button>
+                  </div>
+                </header>
+
+                <div
+                  v-if="notificationStore.state !== 'connected'"
+                  class="notification-panel__banner"
+                  :class="`is-${notificationStore.state}`"
+                  data-testid="notification-connection-banner"
+                >
+                  <span>{{ notificationConnectionHint }}</span>
+                  <button
+                    v-if="notificationStore.state === 'reconnecting'"
+                    type="button"
+                    class="notification-panel__retry"
+                    data-testid="notification-retry"
+                    @click="notificationStore.reconnectNow()"
+                  >
+                    <RefreshCw :size="13" :stroke-width="1.75" aria-hidden="true" />
+                    立即重连
+                  </button>
+                </div>
+
+                <div
+                  v-if="notificationStore.items.length === 0"
+                  class="notification-panel__empty"
+                  data-testid="notification-empty"
+                >
+                  <Bell :size="20" :stroke-width="1.6" aria-hidden="true" />
+                  <strong>暂无实时通知</strong>
+                  <span>新的审批待办、催办与进度提醒会实时推送到这里。</span>
+                </div>
+
+                <ul v-else class="notification-list" data-testid="notification-list">
+                  <li v-for="item in notificationStore.items" :key="item.id">
+                    <button
+                      type="button"
+                      class="notification-item"
+                      :class="{ 'is-unread': !item.read }"
+                      :data-testid="`notification-item-${item.id}`"
+                      @click="openNotification(item)"
+                    >
+                      <span
+                        class="notification-item__dot"
+                        :class="`is-${item.tone}`"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="notification-item__body">
+                        <span class="notification-item__top">
+                          <strong>{{ item.title }}</strong>
+                          <time :datetime="item.occurredAt">
+                            {{ formatNotificationTime(item.occurredAt) }}
+                          </time>
+                        </span>
+                        <span class="notification-item__desc">{{ item.description }}</span>
+                        <span v-if="item.actionLabel" class="notification-item__action">
+                          {{ item.actionLabel }} →
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+
+                <footer class="notification-panel__foot">
+                  SSE 实时推送 · 当前会话保留最近 {{ MAX_SESSION_NOTIFICATIONS }} 条
+                </footer>
+              </section>
+            </Transition>
+          </div>
 
           <div class="user-chip" :aria-label="`当前用户：${authStore.displayName}`">
             <span class="avatar" aria-hidden="true">{{ authStore.avatarText }}</span>
@@ -371,7 +591,7 @@ onBeforeUnmount(() => {
       v-model:open="commandOpen"
       :theme="theme"
       @toggle-theme="toggleTheme"
-      @preview-notification="showNotificationPreview"
+      @open-notifications="openNotificationPanel"
       @logout="handleLogout"
     />
     <ToastIsland position="top-center" />
@@ -771,20 +991,377 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.notification-center {
+  position: relative;
+  display: inline-flex;
+}
+
 .notification-btn {
   position: relative;
 }
 
-.notification-dot {
+.notification-btn.is-active {
+  color: var(--text-primary);
+  background: var(--surface-selected);
+}
+
+.notification-badge {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-circle);
-  background: var(--accent-blue);
+  top: 1px;
+  right: 1px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   box-shadow: 0 0 0 2px var(--glass-fallback-bg);
   pointer-events: none;
+}
+
+.notification-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: var(--z-dropdown);
+  width: min(392px, calc(100vw - 32px));
+  max-height: min(72vh, 560px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+}
+
+.notification-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.notification-panel__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.notification-panel__heading strong {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.notification-stream {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.notification-stream__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--text-tertiary);
+}
+
+.notification-stream.is-connected {
+  color: var(--success-ink);
+  background: var(--success-soft);
+}
+
+.notification-stream.is-connected .notification-stream__dot {
+  background: var(--success);
+}
+
+.notification-stream.is-connecting,
+.notification-stream.is-reconnecting {
+  color: var(--warning-ink);
+  background: var(--warning-soft);
+}
+
+.notification-stream.is-connecting .notification-stream__dot,
+.notification-stream.is-reconnecting .notification-stream__dot {
+  background: var(--warning);
+  animation: notification-pulse 1.4s ease-in-out infinite;
+}
+
+.notification-stream.is-closed {
+  color: var(--danger-ink);
+  background: var(--danger-soft);
+}
+
+.notification-stream.is-closed .notification-stream__dot {
+  background: var(--danger);
+}
+
+.notification-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.notification-panel__text-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-blue-ink);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.notification-panel__text-btn:hover {
+  background: var(--accent-blue-soft);
+}
+
+.notification-panel__icon-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.notification-panel__icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.notification-panel__banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notification-panel__banner.is-closed {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.notification-panel__banner.is-idle,
+.notification-panel__banner.is-connecting {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.notification-panel__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.notification-panel__retry:hover {
+  background: var(--surface-hover);
+}
+
+.notification-panel__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 30px 24px 28px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.notification-panel__empty svg {
+  color: var(--text-tertiary);
+}
+
+.notification-panel__empty strong {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.notification-panel__empty span {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notification-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.notification-item:hover {
+  background: var(--surface-hover);
+}
+
+.notification-item.is-unread {
+  background: var(--accent-blue-soft);
+}
+
+.notification-item:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+}
+
+.notification-item__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: var(--radius-circle);
+  background: var(--text-tertiary);
+}
+
+.notification-item__dot.is-info {
+  background: var(--accent-blue);
+}
+
+.notification-item__dot.is-success {
+  background: var(--success);
+}
+
+.notification-item__dot.is-warning {
+  background: var(--warning);
+}
+
+.notification-item__dot.is-danger {
+  background: var(--danger);
+}
+
+.notification-item__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notification-item__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.notification-item__top strong {
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.notification-item__top time {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.notification-item__desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.notification-item__action {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--accent-blue-ink);
+}
+
+.notification-panel__foot {
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.notification-panel-enter-active,
+.notification-panel-leave-active {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.notification-panel-enter-from,
+.notification-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.985);
+}
+
+@keyframes notification-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .user-chip {
@@ -978,6 +1555,20 @@ onBeforeUnmount(() => {
     display: none;
   }
 
+  .notification-panel {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 84px);
+    right: var(--space-3);
+    left: var(--space-3);
+    width: auto;
+    max-height: min(68vh, 520px);
+  }
+
+  .notification-badge {
+    top: 0;
+    right: 0;
+  }
+
   .shell-content {
     padding: var(--space-2) 0 var(--space-10);
   }
@@ -999,13 +1590,20 @@ onBeforeUnmount(() => {
   .command-trigger,
   .skip-link,
   .page-fade-enter-active,
-  .page-fade-leave-active {
+  .page-fade-leave-active,
+  .notification-panel-enter-active,
+  .notification-panel-leave-active {
     transition: none;
   }
 
   .nav-item:hover,
   .command-trigger:active {
     transform: none;
+  }
+
+  .notification-stream.is-connecting .notification-stream__dot,
+  .notification-stream.is-reconnecting .notification-stream__dot {
+    animation: none;
   }
 }
 </style>

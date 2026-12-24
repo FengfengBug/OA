@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task6 审批中心前端
-- 当前子任务：Task6.4
+- 当前阶段：Task6 审批中心前端与实时通知
+- 当前子任务：Task6.5
 - 状态：已完成待审批
-- 最近更新：2026-12-24 22:17
+- 最近更新：2026-12-24 23:05
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -37,8 +37,9 @@
   - [x] Task6.2 实现审批抽屉：新增 `ApprovalDrawer.vue`/`approval-actions.ts`，扩展 `api/workflow.ts`（`targetNode` 透传 + `transfer`/`add-sign` + 幂等键前缀 `web-task-${action}-`），卡片流/批量列表新增「办理」入口；支持同意/驳回（终止流程或退回指定节点）/转办/加签四模式、常用语胶囊（4/4/3/3 条）、意见输入（≤1000 字）、权限与 `suspended`/委派/加签状态阻塞、只读态、前端校验（退回节点、目标用户、加签去重/人数/不能含办理人或自己）、提交中锁定与同 payload 幂等重试、语义 Toast 与列表刷新、桌面悬浮玻璃/≤560px 全屏抽屉；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **48/48 PASS**（7 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **41/41 PASS**
   - [x] Task6.3 实现流程时间线与 SVG 玻璃胶囊节点图：扩展 `api/workflow.ts` 接入 `GET /workflow/instances/{id}/diagram|transitions`（`AbortSignal` 透传与完整类型）；新增 `approval-flow.ts`、`WorkflowNodeGraph.vue`、`WorkflowTimeline.vue`、`ApprovalFlowPanel.vue`，修改 `ApprovalDrawer.vue`（`canViewFlow` 默认 `false`、正文顶部嵌入轨迹面板、桌面宽 560px）与 `ApprovalCenterView.vue`（`workflow:instance:diagram` 权限计算）；SVG 玻璃胶囊节点、渐变高光/rim/状态色、活动节点脉冲（reduced-motion 降级）、自绘图标、Bézier 实线/虚线箭头、条件/默认分支标签、Kahn 拓扑布局与回边兜底、`data-lenis-prevent` 横向滚动与活动节点自动入视口、时间线动作/结果/退回节点/评论、平行加载骨架/错误重试/abort、无权限不发请求；后端无改动，无新增接口/权限/Flyway 迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **72/72 PASS**（11 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **9/9 场景组 PASS（全部断言通过）**
 - [x] Task6.4 发起申请动态表单页，分步渐进披露：`ApplicationStartView.vue` + `api/applications.ts` + `application-forms.ts` + `ApplicationItemsEditor.vue` + `ApplicationReview.vue`；`DynamicFormRenderer.vue` 向后兼容新增 `fieldKeys`/`hideHeader`；统一四类申请四步向导（选择类型→主信息→明细/补充→确认提交），步骤级与条件级渐进披露（请假交接说明、用印合同金额/相对方），报销/采购明细 1–50 条实时合计，摘要栏实时指标与审批路径预览，`business:<type>:create` 权限门控、同签名幂等重试、核对页与成功结果页、390px/暗色主题适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `vue-tsc -b --force` 通过、Vitest **87/87 PASS**（13 个测试文件，新增 15 项）、`vite build` 通过，真实后端 + MySQL/Redis + Edge headless CDP E2E **全部场景 PASS（0 控制台错误）**，4 类申请真实落库并启动审批流程
+  - [x] Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒：后端新增 `WorkflowNotificationType`（11 类）与 `WorkflowNotificationEvent`，`WorkflowService` 在事务提交后 `afterCommit` 发布通知（幂等重放/noop 不重复、异常不影响已提交事务）；`oa-boot` 新增 `notification` 包（`NotificationProperties`/`NotificationDraft`/`RealtimeNotification`/`NotificationConnectedPayload`/`NotificationHeartbeatPayload`/`RealtimeNotificationHub`/`WorkflowNotificationListener`）与 `NotificationStreamController`，`SecurityConfig` 放行 `DispatcherType.ASYNC`，OpenAPI 升至 `v0.14.0`；`GET /api/v1/notifications/stream` 提供 Bearer SSE（`connected`/`notification`/`heartbeat`、`Last-Event-ID` 回放 2 分钟/50 条、心跳 20s、单用户最多 5 连接）；前端新增 `api/notifications.ts`（SSE 解析/时间格式）、`api/notificationStream.ts`（fetch 流 + Bearer + 401 单次刷新 + 心跳看门狗 + 指数退避 + `online` 恢复 + 立即重连）、`stores/notifications.ts`（会话最多 50 条、未读、Dynamic Island toast、动作跳转、注销清理并 `toast.clear()` 防串账号），`AppShell.vue` 增加铃铛/未读 badge/通知面板/连接横幅/全部已读/外部点击与 Esc，`CommandPalette.vue` 增加「打开实时通知」，`ToastIsland.vue` 增加 testid；后端全量单测 250/250（新增 11 项）、全量集成 76/76；前端 `vue-tsc -b --force`、Vitest 16 文件 107/107（新增 20 项）、`vite build` 通过；真实 SSE API 级 E2E 18/18、Edge 真浏览器主场景 14/14、断线重连专项 3/3（0 未捕获异常/0 console.error/0 API 4xx-5xx）
 - 待执行子任务：
-  - [ ] Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒（等待用户回复“批准继续 Task6.5”）
+  - [ ] Task7.1 公告通知与已读/未读统计（等待用户回复“批准继续 Task7.1”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -174,6 +175,13 @@
   - Task6.4：真实后端（`oa-boot-0.1.0-SNAPSHOT.jar`，JDK 25）+ MySQL 8.4.13 + Redis 7.4.12 + Vite + Edge headless CDP E2E 全部场景 PASS，0 运行时异常/0 `console.error`（临时 17000 段 RBAC/角色/菜单/2026 年假余额，部署 `leaveFlow`/`expenseFlow`/`purchaseFlow`/`sealFlow`）：无权限账号 `no-permission-alert` 且 4 张类型卡禁用；申请人「谢雨峰 / 人工智能学院」；请假事假 1 天（`LV-20261224-C3A08474`）、报销 2 条明细合计 ¥200.50（`EX-20261224-86A851EB`）、采购 2 台 × ¥1,999.50 = ¥3,999.00（`PO-20261224-3D3C179A`）、用印合同章切人事章后合同金额/相对方隐藏、备注保留、披露字段 6/8、核对无合同金额、提交合同金额 ¥0.00 并返回归档编号 `ARC-SL-20261224-CA1AF0C3`（`SL-20261224-CA1AF0C3`）；核对页请假审批路径显示 1 个工作日、核对页金额/天数一致；390px 首步/表单页横向溢出均为 0、表单控件宽 332px；暗色主题 `data-theme=dark` 生效
   - Task6.4：E2E 后数据库核对 4 类业务主表各 1 条且 `status=RUNNING`、`process_instance_id` 非空，`biz_expense_item=2`、`biz_purchase_item=1`，`ACT_RE_PROCDEF=4`、`ACT_RU_TASK=4`（流程定义含 `expenseFlow`/`leaveFlow`/`purchaseFlow`/`sealFlow` 各 v1，4 个初始任务均为 `deptApprove`）、`ACT_HI_PROCINST=4`；E2E 备注：Edge headless 首个 page target 可能被浏览器扩展页占用，需按 URL 选择 `http://127.0.0.1:5173` 的 target 并在导航后用 CDP `Emulation.setDeviceMetricsOverride` 固定 1440×1000 视口
   - Task6.4：验证后清理：停止临时后端、Vite 与 Edge；核对 17000 段 `sys_user`/`sys_role`/`sys_dept`/`sys_menu`/`sys_user_role`/`sys_role_menu` 与 `leave_balance`、`biz_leave_apply`/`biz_leave_apply_detail`、`biz_expense_apply`/`biz_expense_item`/`biz_expense_invoice`、`biz_purchase_apply`/`biz_purchase_item`、`biz_seal_apply`、`biz_approval_record`/`wf_process_variable`/`wf_business_binding`、`sys_oper_log`/`sys_login_log` 均为 0 行；Flowable 37 张非元数据表清空，`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据 8 行保留；清理后重启后端 `/api/v1/health` 200 再停止；Redis 清理 `oa:*` 14 键后 `DBSIZE=0`；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲，命名卷保留；临时目录 `.tmp-task64`（SQL/脚本/日志/截图/Edge profile）已删除
+  - Task6.5：`.\mvnw.cmd clean verify` → 7 模块 BUILD SUCCESS，后端全量单元测试 **250/250 PASS**（Task6.4 基线 239 + 新增 `RealtimeNotificationHubTest` 6、`WorkflowNotificationListenerTest` 5；`WorkflowServiceTest` 26 项含通知事件捕获与事务提交后发布断言）；重新打包 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task6.5：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量集成测试（`*IT`，13 个测试类）→ **76/76 PASS**（`*HttpIT` 11 类 62/62、`DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2）；9 个 HTTP IT 的 15 处 OpenAPI 版本断言由 `v0.13.0` 同步至 `v0.14.0`；Flyway 保持 V1–V8 无新增迁移
+  - Task6.5：真实环境 SSE API 级端到端 **18/18 PASS**：未登录 401；部署 `leaveFlow` 并建立 3 条 SSE 长连接（响应头 `text/event-stream`/`cache-control:no-cache`/`x-accel-buffering:no` 与 `connected` 载荷）；流程 A 新待办 `TASK_CREATED`、催办 `TASK_URGED`、抄送 `PROCESS_CC`、`Last-Event-ID:ntf-9` 回放 `ntf-10`、通过 `PROCESS_COMPLETED`；流程 B 驳回终止 `PROCESS_REJECTED`；流程 C 转办→转回→委派→委派退回→最终通过；流程 D 加签 `TASK_ADDED_SIGN`；真实心跳到达；连接关闭无异常
+  - Task6.5：Edge headless（CDP 9333）真浏览器主场景 **14/14 PASS**：经 Vite 代理建立 SSE `connected`、空面板状态；新待办触发 Dynamic Island toast/未读 badge=1、toast 动作「前往审批中心」标已读并跳转 `/approvals`（显示审批单号）；通知面板已读项与动作提示；催办 toast/badge/警告色/累计次数/全部已读；抄送 toast 与点击面板条目跳转；⌘K 命令面板「打开实时通知」+ Esc 关闭；暗色面板实色 `rgb(20, 20, 24)`；390×844 无横向溢出且面板在视口内；登出前有未读+toast，切换账号后旧 Toast 与旧通知清空；0 未捕获异常/0 `console.error`/0 API 4xx-5xx
+  - Task6.5：断线重连专项 **3/3 PASS**：停止后端后浏览器进入 `reconnecting` 并显示连接横幅与「立即重连」；使用新随机 JWT 密钥重启后端（旧 access token 失效、Redis 刷新令牌仍有效）后点击重试，`reconnect-after` 验证经 401 刷新令牌自动恢复 `connected`、横幅消失且新抄送通知实时到达面板与 Dynamic Island
+  - Task6.5：前端 `vue-tsc -b --force` 通过；`vitest run` 16 个测试文件 **107/107 PASS**（原 87 + `api/__tests__/notifications.spec.ts` 9、`api/__tests__/notificationStream.spec.ts` 7、`stores/__tests__/notifications.spec.ts` 4；store 用例补充 `toast.clear()` 清空断言）；`vite build` 通过
+  - Task6.5：验证后清理：停止临时后端、Vite 与 Edge（整树回收）；MySQL 18000–18999 段 RBAC、`biz_*`、`wf_process_variable`/`wf_business_binding`、Flowable 非元数据表清空，`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据 8 行保留，`sys_oper_log`/`sys_login_log` 0 行；Redis `DBSIZE=0`；`docker compose down` 后 3307/6379/9000/9001/8080/5173/9333 均空闲，命名卷保留；临时目录 `.tmp-task65`（SQL/脚本/日志/截图/Edge profile）已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -342,7 +350,95 @@
   - Task6.4：采购/用印审批路径预览按“至少 2 名有效财务用户会签”展示；实际会签人数与金额阈值由后端配置和启用财务用户解析决定，前端仅做提示性预览
   - Task6.4：同签名幂等重试仅覆盖相同 `{type,payload}` 的失败重试；若用户在失败后修改任一字段，会生成新幂等键并作为新请求提交，这是预期语义
   - Task6.4：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`applications/index` 菜单与 `business:*:create` 权限种子仍留 Task10.2，真实页面依赖动态菜单下发该组件键
-  - Task6.4 等待：用户批准继续 Task6.5（不得提前开发 WebSocket/SSE 通知、Dynamic Island 实时提醒及后续任务）
+  - Task6.5：实时通知为单实例 JVM 内存通道（每用户回放最近 50 条/2 分钟、最多 5 条 SSE 连接、心跳 20s、连接 30m），不落库不持久化；服务重启/超过缓冲期后历史通知不补发，多实例部署需将 `RealtimeNotificationHub` 切换为 Redis Pub/Sub 或外部消息中间件；持久化消息中心留 Task7.1
+  - Task6.5：`WorkflowService` 通知在事务提交后发布且异常仅记日志，确保不影响已提交审批；幂等重放和 noop 不重复发送。后续新增通知类型须继续走 `afterCommit` 并保持接收人去重/排除操作人规则
+  - Task6.5：前端 SSE 使用 `fetch + ReadableStream`（EventSource 无法携带 Authorization），401 仅刷新令牌重试一次；登出/切账号必须 `stop(true)` 清空通知、`lastEventId` 与 `toast.clear()`，避免旧账号 Toast 残留串号
+  - Task6.5：通知动作统一跳 `/approvals`，前端还会校验当前账号路由权限；无权限时标记已读并提示「无法打开通知目标」。通知不持久化，刷新页面后面板清空属预期
+  - Task6.5：后端无新增 Flyway 迁移（仍 V1–V8），OpenAPI 升至 `v0.14.0`；订阅接口只要求登录（任意启用用户），未新增菜单/按钮权限种子
+  - Task6.5 等待：用户批准继续 Task7.1（公告通知与已读/未读统计；不得提前开发后续任务）
+
+---
+
+## Task6.5 执行记录（2026-12-24 23:05）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒
+- 状态：已完成待审批
+- 下一子任务：Task7.1 公告通知与已读/未读统计（等待用户批准继续）
+
+### 新增/修改文件
+
+- `backend/oa-workflow/src/main/java/com/oa/workflow/event/WorkflowNotificationType.java`、`WorkflowNotificationEvent.java`（新建）：11 种实时通知类型与流程通知领域事件 record
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowService.java`（修改）：构造注入 `ApplicationEventPublisher`，在命令事务提交后 `afterCommit` 发布通知事件（启动/同意新任务、驳回到节点、转办、加签、委派、委派退回、催办、抄送、流程通过/驳回/撤回）；幂等重放与 noop 不重复；异常仅记录日志不影响已提交事务；同步更新类 Javadoc
+- `backend/oa-boot/src/main/java/com/oa/boot/notification/NotificationProperties.java`、`NotificationDraft.java`、`RealtimeNotification.java`、`NotificationConnectedPayload.java`、`NotificationHeartbeatPayload.java`、`RealtimeNotificationHub.java`、`WorkflowNotificationListener.java`（新建）：配置、通知草稿/载荷、用户级 SSE 连接与有界回放缓冲/心跳中心、工作流事件到中文通知的监听翻译器
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/NotificationStreamController.java`（新建）：`GET /api/v1/notifications/stream` SSE 订阅接口（Bearer 鉴权、`Last-Event-ID` 透传、`Cache-Control: no-cache`、`X-Accel-Buffering: no`）
+- `backend/oa-boot/src/main/java/com/oa/boot/config/SecurityConfig.java`（修改）：放行 Servlet `DispatcherType.ASYNC` 异步分派
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本升至 `v0.14.0`
+- `backend/oa-boot/src/test/java/com/oa/boot/notification/RealtimeNotificationHubTest.java`（新建，6 项）、`WorkflowNotificationListenerTest.java`（新建，5 项）；`backend/oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java`（修改，26 项含通知事件断言）；9 个 HTTP IT 的 15 处 `v0.13.0 → v0.14.0` 版本断言同步
+- `frontend/src/api/http.ts`（修改）：导出 `refreshAccessToken` 供 SSE 401 刷新复用
+- `frontend/src/api/notifications.ts`（新建）：`RealtimeNotification`/连接与心跳载荷类型、`SseEventParser` 增量解析器、载荷解析/归一化与相对时间格式化
+- `frontend/src/api/notificationStream.ts`（新建）：基于 `fetch + ReadableStream` 的 `NotificationStreamClient`（Bearer 头、401 单次刷新重试、`Last-Event-ID`、心跳看门狗、指数退避重连、`online` 恢复、`reconnectNow`）
+- `frontend/src/stores/notifications.ts`（新建）：Pinia 通知中心（会话最多 50 条、未读计数、已读/全部已读、Dynamic Island Toast、动作跳转、登出/切账号 `reset()` 并 `toast.clear()`）
+- `frontend/src/api/index.ts`（修改）：导出实时通知 API 与类型
+- `frontend/src/layouts/AppShell.vue`（修改）：顶栏通知铃铛与未读 badge、通知面板（连接状态/横幅/立即重连/空态/列表/全部已读/关闭）、动作权限校验与路由跳转、外部点击/Esc 关闭、注销清理、响应式与暗色样式
+- `frontend/src/layouts/CommandPalette.vue`（修改）：命令面板入口改为「打开实时通知」
+- `frontend/src/design-system/ToastIsland.vue`（修改）：增加 `data-testid="toast-island"` 与 `:data-toast-id`
+- `frontend/src/api/__tests__/notifications.spec.ts`（新建，9 项）、`notificationStream.spec.ts`（新建，7 项）、`frontend/src/stores/__tests__/notifications.spec.ts`（新建，4 项，含 `stop(true)` 清空 Toast 断言）
+- 文档：`docs/NOTIFICATIONS.md`（新建）；`docs/API.md`（标题/覆盖范围/版本说明、新增 §4.25 实时通知 SSE、追加 §7.20 验证口径、催办说明同步）；`docs/PROGRESS.md`
+
+### 关键设计决策
+
+- **工作流解耦**：`oa-workflow` 只定义类型枚举与事件并发布，不依赖通知实现；`oa-boot` 监听并翻译为中文标题/描述/语气，保持模块依赖单向（boot → workflow）。
+- **事务提交后发布**：通知事件在 `afterCommit` 发布，发布/监听异常仅记录日志，不改变审批事务结果；幂等重放与 noop 不重复发送，避免重试产生重复提醒。
+- **SSE 而非 WebSocket**：通知为服务端单向推送、无客户端上行需求，选用原生 `text/event-stream` 降低网关/连接管理复杂度；控制器仅要求登录，不新增按钮权限。
+- **带事件序号的内存回放**：全局递增 `ntf-<seq>` 作为 SSE 事件 id；每用户保留 50 条/2 分钟回放缓冲，`Last-Event-ID` 续传且无在线连接时也写入缓冲；单用户最多 5 条连接，心跳 20s 清理死连接，连接超时 30m。
+- **fetch 流客户端**：原生 `EventSource` 无法携带 `Authorization`，故使用 `fetch + ReadableStream` + 自研 SSE 增量解析；401 刷新令牌重试一次、心跳看门狗 2.5 倍周期、指数退避（1s–15s + 抖动）、`online` 与手动「立即重连」。
+- **会话级 UI**：当前会话保留最近 50 条通知；新通知同时进入 Dynamic Island Toast（8s）与面板；点击 Toast 动作或面板条目会标已读并按权限校验后跳转 `/approvals`；登出/切账号调用 `stop(true)` 清空列表、事件 ID 与 Toast 队列，防止跨账号残留。
+- **范围控制**：不新增 Flyway 迁移；持久化站内消息中心/公告已读留 Task7.1；单实例内存方案在多实例部署时替换为 Redis Pub/Sub。
+
+### 对外接口
+
+- 新增 `GET /api/v1/notifications/stream`（`produces=text/event-stream`，Bearer access token，任意启用用户；不需要额外按钮权限）：
+  - 响应头：`Content-Type: text/event-stream`、`Cache-Control: no-cache`、`X-Accel-Buffering: no`；
+  - 事件：`connected`（`connectionId/userId/heartbeatIntervalSeconds/serverTime/replayBufferSize`）、`notification`（`id=ntf-<seq>`，JSON 包含 `id/type/title/description/tone/occurredAt/processInstanceId/processDefinitionKey/businessKey/taskId/taskName/actionLabel/actionUrl`）、`heartbeat`（`{"time": ISO}`）；
+  - 重连带 `Last-Event-ID: ntf-<seq>` 回放 2 分钟内序号更大的最近通知；
+  - 未登录/令牌无效/账号停用返回 `401/40100` JSON。
+- 通知类型：`TASK_CREATED`、`TASK_RETURNED`、`TASK_TRANSFERRED`、`TASK_ADDED_SIGN`、`TASK_DELEGATED`、`TASK_DELEGATION_RETURNED`、`TASK_URGED`、`PROCESS_CC`、`PROCESS_COMPLETED`、`PROCESS_REJECTED`、`PROCESS_WITHDRAWN`；`actionUrl` 统一 `/approvals`。
+- 配置前缀 `oa.notification`：`sse-timeout=30m`、`heartbeat-interval=20s`、`replay-ttl=2m`、`max-connections-per-user=5`、`replay-buffer-size=50`。
+- OpenAPI `v0.14.0`；无新增 Flyway 迁移（仍 V1–V8）；无新增业务权限标识/菜单种子。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd clean verify
+# 启动 MySQL/Redis/MinIO 并注入 OA_RUN_MYSQL_IT=true、OA_DB_URL/OA_DB_USERNAME/OA_DB_PASSWORD、OA_REDIS_*、OA_JWT_SECRET、OA_MINIO_* 后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+cd ..\frontend
+.\node_modules\.bin\vue-tsc.CMD -b --force
+.\node_modules\.bin\vitest.CMD run
+.\node_modules\.bin\vite.CMD build
+# 真实 SSE API E2E：node .tmp-task65\api-e2e.mjs
+# 真实 Edge headless E2E：node .tmp-task65\browser-e2e.mjs；断线重连：reconnect-panel.mjs / reconnect-after.mjs
+```
+
+### 验证结果摘要
+
+- 后端：`.\mvnw.cmd clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **250/250 PASS**（新增 `RealtimeNotificationHubTest` 6 + `WorkflowNotificationListenerTest` 5 = 11 项；`WorkflowServiceTest` 26 项）；全量集成测试 `*IT` **76/76 PASS**（13 个测试类，含 `DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2、`*HttpIT` 62）；9 个 HTTP IT 的 15 处版本断言同步 `v0.14.0`；重新打包 `oa-boot-0.1.0-SNAPSHOT.jar` 成功
+- SSE API 级真实端到端：**18/18 PASS**（未登录 401、`connected` 头与载荷、11 类工作流通知按流程 A–D 覆盖、`Last-Event-ID` 回放、真实心跳、连接关闭无异常）
+- Edge 真浏览器：主场景 **14/14 PASS**（动态 Island Toast、未读 badge、标记已读并跳转审批中心、面板已读/动作提示、催办累计与全部已读、抄送跳转、⌘K/Esc、暗色面板实色、390×844 无横向溢出、登出/切账号清空旧 Toast 与通知、0 异常/0 console.error/0 API 4xx-5xx）；断线重连专项 **3/3 PASS**（`reconnecting` 与横幅/立即重连按钮、新随机 JWT 密钥重启后经 401 刷新恢复 `connected`、重连后新抄送实时到达）
+- 前端：`vue-tsc -b --force` 通过；`vitest run` 16 文件 **107/107 PASS**（原 87 + 20 项新增）；`vite build` 通过
+- 清理：临时后端/Vite/Edge 已停止；MySQL 18000–18999 段 RBAC 与业务/Flowable 临时数据清零、元数据保留 8 行；Redis `DBSIZE=0`；容器已停止且端口空闲；`.tmp-task65` 已删除
+
+### 已知风险/待确认
+
+- 单实例 JVM 内存通道，不持久化；重启/过期后不补发，多实例需替换为 Redis Pub/Sub；完整持久化消息中心留 Task7.1
+- 通知在 `afterCommit` 发布，失败只记日志不影响主事务；后续新增通知类型需复用接收人去重/排除操作人规则
+- 前端登出/切账号必须清理通知与 Toast 队列，避免跨账号残留；SSE 401 只刷新令牌一次，刷新失败需重新登录
+- 通知动作跳转需通过当前账号路由权限校验；无权限时标已读并提示「无法打开通知目标」
+- 未新增 Flyway 迁移/权限种子；菜单与按钮权限种子仍留 Task10.2
 
 ---
 

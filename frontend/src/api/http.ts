@@ -59,7 +59,7 @@ async function parseEnvelope<T>(response: Response): Promise<Result<T>> {
   throw new ApiError(`服务响应格式异常（HTTP ${response.status}）`, response.status, null)
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+export async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise
   refreshPromise = (async () => {
     const session = getSession()

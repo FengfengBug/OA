@@ -30,6 +30,8 @@ import com.oa.common.exception.BusinessException;
 import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
 import com.oa.workflow.entity.WorkflowBusinessBinding;
+import com.oa.workflow.event.WorkflowNotificationEvent;
+import com.oa.workflow.event.WorkflowNotificationType;
 import com.oa.workflow.event.WorkflowProcessEndedEvent;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
@@ -404,7 +406,16 @@ class WorkflowServiceTest {
         assertEquals(PROCESS_KEY, actionCaptor.getValue().processDefinitionKey());
         assertEquals(BUSINESS_KEY, actionCaptor.getValue().businessKey());
         verify(trackingService, never()).updateProcessStatus(anyString(), anyString(), any());
-        verifyNoInteractions(eventPublisher);
+        ArgumentCaptor<WorkflowNotificationEvent> notificationCaptor =
+                ArgumentCaptor.forClass(WorkflowNotificationEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(notificationCaptor.capture());
+        WorkflowNotificationEvent notification = notificationCaptor.getValue();
+        assertEquals(WorkflowNotificationType.TASK_CREATED, notification.type());
+        assertEquals(List.of(9703L), notification.recipientUserIds());
+        assertEquals("task-2", notification.taskId());
+        assertEquals(APPROVER_ID, notification.actorId());
+        assertEquals(PROCESS_KEY, notification.processDefinitionKey());
+        assertEquals(BUSINESS_KEY, notification.businessKey());
     }
 
     @Test
@@ -583,7 +594,15 @@ class WorkflowServiceTest {
         WorkflowCommandResult replay = service.reject(TASK_ID, "deptApprove", "请补充材料");
         assertTrue(replay.idempotentReplay());
         verify(builder, times(1)).changeState();
-        verifyNoInteractions(eventPublisher);
+        ArgumentCaptor<WorkflowNotificationEvent> notificationCaptor =
+                ArgumentCaptor.forClass(WorkflowNotificationEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(notificationCaptor.capture());
+        WorkflowNotificationEvent notification = notificationCaptor.getValue();
+        assertEquals(WorkflowNotificationType.TASK_RETURNED, notification.type());
+        assertEquals(List.of(9701L), notification.recipientUserIds());
+        assertEquals("task-new", notification.taskId());
+        assertEquals(APPROVER_ID, notification.actorId());
+        assertEquals("部门审批", notification.taskName());
     }
 
     @Test
