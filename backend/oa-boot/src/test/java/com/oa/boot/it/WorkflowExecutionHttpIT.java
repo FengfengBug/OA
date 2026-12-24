@@ -1107,7 +1107,7 @@ class WorkflowExecutionHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.6.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.7.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(INSTANCES_PATH)).isTrue();
         assertThat(paths.has(INSTANCES_PATH + "/{processInstanceId}/withdraw")).isTrue();

@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
+import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
@@ -39,6 +40,7 @@ import org.flowable.engine.history.HistoricProcessInstance;
 import org.flowable.engine.repository.ProcessDefinition;
 import org.flowable.engine.runtime.ChangeActivityStateBuilder;
 import org.flowable.engine.runtime.ProcessInstance;
+import org.flowable.engine.task.Comment;
 import org.flowable.task.api.DelegationState;
 import org.flowable.task.api.Task;
 import org.flowable.task.api.history.HistoricTaskInstance;
@@ -84,6 +86,7 @@ public class WorkflowService {
     public static final int MAX_VARIABLE_KEY_LENGTH = 64;
     public static final int MAX_STRING_VARIABLE_LENGTH = 2000;
     public static final int MAX_ADD_SIGN_USERS = 20;
+    public static final int MAX_CC_USERS = 20;
 
     public static final Duration LOCK_TTL = Duration.ofSeconds(15);
     public static final Duration IDEMPOTENCY_TTL = Duration.ofMinutes(10);
@@ -789,6 +792,167 @@ public class WorkflowService {
                     saveReplayAfterCommit(idKey, result, URGE_COOLDOWN);
                     return result;
                 });
+    }
+
+    // ---------------------------------------------------------------------
+    // 抄送
+    // ---------------------------------------------------------------------
+
+    /**
+     * 抄送运行中的流程实例给 1~20 名启用用户。
+     *
+     * <p>抄送记录采用 Flowable 评论持久化：每个接收人写入一条类型为 {@code cc:<接收人用户ID>}、
+     * 作者为当前操作人的历史评论。相比运行期流程身份链接，历史评论在流程结束、撤回、驳回后仍保留，
+     * 可直接支撑“抄送我的”查询；同一流程对同一接收人只写入一次，重复抄送返回幂等结果。</p>
+     *
+     * @param processInstanceId 流程实例 ID（必须处于运行中）
+     * @param users             抄送接收人用户 ID 列表（1~20 个，自动去重，不能包含操作人自己）
+     * @param comment           抄送说明（可选，未填写时写入“抄送”）
+     * @param requestId         调用方幂等键（可选，对应 HTTP 头 Idempotency-Key）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public WorkflowCcResult cc(String processInstanceId, List<Long> users, String comment, String requestId) {
+        String operator = requireOperator();
+        String safePid = requireText(processInstanceId, MAX_ID_LENGTH,
+                "流程实例 ID 不能为空", "流程实例 ID 长度不能超过 " + MAX_ID_LENGTH);
+        List<String> ccUsers = requireCcUsers(users, operator);
+        String safeComment = optionalText(comment, MAX_MESSAGE_LENGTH,
+                "抄送说明长度不能超过 " + MAX_MESSAGE_LENGTH);
+        String safeRequestId = normalizeRequestId(requestId);
+        List<String> sortedUsers = ccUsers.stream().sorted().toList();
+
+        return executeLocked("instance:" + safePid, operator, ResultCode.CONFLICT,
+                "抄送操作失败，请刷新后重试", () -> {
+                    String natural = String.join(",", sortedUsers);
+                    String idKey = idempotencyKey("cc:" + safePid, operator, natural, safeRequestId);
+                    Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
+                    if (replay.isPresent()) {
+                        return fromCcReplay(replay.get());
+                    }
+
+                    ProcessInstance instance = runtimeService.createProcessInstanceQuery()
+                            .processInstanceId(safePid).singleResult();
+                    if (instance == null) {
+                        HistoricProcessInstance historic = historyService.createHistoricProcessInstanceQuery()
+                                .processInstanceId(safePid).singleResult();
+                        if (historic == null) {
+                            throw new BusinessException(ResultCode.NOT_FOUND, "流程实例不存在: " + safePid);
+                        }
+                        throw new BusinessException(ResultCode.CONFLICT, "流程实例已结束，无法抄送");
+                    }
+
+                    Set<String> alreadyCc = existingCcRecipients(safePid);
+                    List<String> newly = new ArrayList<>();
+                    for (String user : ccUsers) {
+                        if (!alreadyCc.contains(user)) {
+                            newly.add(user);
+                        }
+                    }
+                    ProcessMeta meta = loadProcessMeta(safePid, instance.getProcessDefinitionId());
+                    if (newly.isEmpty()) {
+                        WorkflowCcResult noop = new WorkflowCcResult(
+                                "CC", safePid, meta.processDefinitionId(), meta.processDefinitionKey(),
+                                meta.businessKey(), operator, ccUsers, List.of(), activeTaskIds(safePid),
+                                safeComment, Instant.now(), true);
+                        return noop;
+                    }
+
+                    String flowableMessage = defaultComment(safeComment, "抄送");
+                    for (String target : newly) {
+                        taskService.addComment(null, safePid,
+                                WorkflowConstants.COMMENT_CC_PREFIX + target, flowableMessage);
+                    }
+                    WorkflowCcResult result = new WorkflowCcResult(
+                            "CC", safePid, meta.processDefinitionId(), meta.processDefinitionKey(),
+                            meta.businessKey(), operator, ccUsers, newly, activeTaskIds(safePid),
+                            safeComment, Instant.now(), false);
+                    saveCcReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
+                    return result;
+                });
+    }
+
+    private Set<String> existingCcRecipients(String processInstanceId) {
+        List<Comment> comments = taskService.getProcessInstanceComments(processInstanceId);
+        Set<String> recipients = new LinkedHashSet<>();
+        if (comments == null) {
+            return recipients;
+        }
+        for (Comment item : comments) {
+            String type = item == null ? null : item.getType();
+            if (type != null && type.startsWith(WorkflowConstants.COMMENT_CC_PREFIX)) {
+                String recipient = type.substring(WorkflowConstants.COMMENT_CC_PREFIX.length());
+                if (!recipient.isBlank()) {
+                    recipients.add(recipient);
+                }
+            }
+        }
+        return recipients;
+    }
+
+    private List<String> requireCcUsers(List<Long> users, String operator) {
+        if (users == null || users.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "抄送用户不能为空");
+        }
+        if (users.size() > MAX_CC_USERS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "一次最多抄送 " + MAX_CC_USERS + " 个用户");
+        }
+        LinkedHashSet<Long> uniqueIds = new LinkedHashSet<>();
+        for (Long user : users) {
+            if (user == null || user <= 0) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "抄送用户 ID 必须为正整数");
+            }
+            uniqueIds.add(user);
+        }
+        List<String> result = new ArrayList<>(uniqueIds.size());
+        for (Long userId : uniqueIds) {
+            if (Long.toString(userId).equals(operator)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "不能抄送给自己");
+            }
+            userDirectory.findActiveUser(userId)
+                    .orElseThrow(() -> new BusinessException(ResultCode.BAD_REQUEST,
+                            "抄送用户不存在或已停用: " + userId));
+            result.add(Long.toString(userId));
+        }
+        return List.copyOf(result);
+    }
+
+    private void saveCcReplayAfterCommit(String idKey, WorkflowCcResult result, Duration ttl) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        putReplay(fields, "action", result.action());
+        putReplay(fields, "processInstanceId", result.processInstanceId());
+        putReplay(fields, "processDefinitionId", result.processDefinitionId());
+        putReplay(fields, "processDefinitionKey", result.processDefinitionKey());
+        putReplay(fields, "businessKey", result.businessKey());
+        putReplay(fields, "operatorId", result.operatorId());
+        putReplay(fields, "ccUserIds", csv(result.ccUserIds()));
+        putReplay(fields, "newlyCcUserIds", csv(result.newlyCcUserIds()));
+        putReplay(fields, "activeTaskIds", csv(result.activeTaskIds()));
+        putReplay(fields, "comment", result.comment());
+        putReplay(fields, "operatedAt", result.operatedAt() == null ? "" : result.operatedAt().toString());
+        afterCommit(() -> {
+            try {
+                commandGuard.saveReplay(idKey, fields, ttl);
+            } catch (RuntimeException ex) {
+                log.warn("保存抄送命令幂等结果失败: key={}, reason={}", idKey, ex.getMessage());
+            }
+        });
+    }
+
+    private WorkflowCcResult fromCcReplay(Map<String, String> fields) {
+        return new WorkflowCcResult(
+                emptyToNull(fields.get("action")),
+                emptyToNull(fields.get("processInstanceId")),
+                emptyToNull(fields.get("processDefinitionId")),
+                emptyToNull(fields.get("processDefinitionKey")),
+                emptyToNull(fields.get("businessKey")),
+                emptyToNull(fields.get("operatorId")),
+                parseCsv(fields.get("ccUserIds")),
+                parseCsv(fields.get("newlyCcUserIds")),
+                parseCsv(fields.get("activeTaskIds")),
+                emptyToNull(fields.get("comment")),
+                parseInstant(fields.get("operatedAt")),
+                true);
     }
 
     // ---------------------------------------------------------------------

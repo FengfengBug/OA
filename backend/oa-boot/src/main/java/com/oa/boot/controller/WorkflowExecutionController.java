@@ -4,6 +4,7 @@ import com.oa.boot.dto.workflow.AddSignRequest;
 import com.oa.boot.dto.workflow.ApproveTaskRequest;
 import com.oa.boot.dto.workflow.DelegateTaskRequest;
 import com.oa.boot.dto.workflow.RejectTaskRequest;
+import com.oa.boot.dto.workflow.SendCcRequest;
 import com.oa.boot.dto.workflow.StartProcessRequest;
 import com.oa.boot.dto.workflow.TransferTaskRequest;
 import com.oa.boot.dto.workflow.UrgeTaskRequest;
@@ -11,6 +12,7 @@ import com.oa.boot.dto.workflow.WithdrawProcessRequest;
 import com.oa.common.api.Result;
 import com.oa.common.log.OperationLog;
 import com.oa.common.log.OperationType;
+import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
 import com.oa.workflow.service.WorkflowService;
 
@@ -31,7 +33,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 工作流运行期执行接口：启动、同意、驳回、撤回、转办、加签、委派、催办。
+ * 工作流运行期执行接口：启动、撤回、抄送、同意、驳回、转办、加签、委派、催办。
  *
  * <p>统一走 OA Controller + Spring Security 按钮权限 + 操作日志，不暴露 Flowable REST 接口。
  * 所有写命令支持可选请求头 {@code Idempotency-Key}（1~64 位字母、数字、点、下划线、冒号、短横线）；
@@ -82,6 +84,21 @@ public class WorkflowExecutionController {
             @Valid @RequestBody(required = false) WithdrawProcessRequest request) {
         String reason = request == null ? null : request.reason();
         return Result.ok(workflowService.withdraw(processInstanceId, reason, idempotencyKey));
+    }
+
+    @PostMapping("/instances/{processInstanceId}/cc")
+    @PreAuthorize("hasAuthority('workflow:instance:cc')")
+    @OperationLog(module = "流程执行", operation = "抄送流程", type = OperationType.UPDATE)
+    @Operation(summary = "抄送流程实例",
+            description = "需要按钮权限 workflow:instance:cc；将运行中的流程实例抄送 1~20 名启用用户，不能抄送给自己；"
+                    + "同一流程对同一接收人只写入一次抄送记录，重复抄送返回幂等结果；流程结束、撤回或驳回后不可再抄送")
+    public Result<WorkflowCcResult> cc(
+            @PathVariable @Size(max = 128, message = "流程实例 ID 长度不能超过 128") String processInstanceId,
+            @Parameter(description = "可选幂等键")
+            @RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody SendCcRequest request) {
+        return Result.ok(workflowService.cc(
+                processInstanceId, request.users(), request.comment(), idempotencyKey));
     }
 
     @PostMapping("/tasks/{taskId}/approve")

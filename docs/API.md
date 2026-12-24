@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志与工作流执行 API 文档（Task3.2–Task4.3）
+# OA 认证、RBAC、数据权限、审计日志与工作流执行/查询 API 文档（Task3.2–Task4.4）
 
 - 更新日期：2026-12-24
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MySQL 8.4.13 · Redis 7.4.12
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -594,12 +594,13 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.15 工作流运行期执行（Task4.3）
 
-统一由 `oa-workflow` 的 `WorkflowService` 提供领域能力，`WorkflowExecutionController` 暴露 8 个写接口；不暴露 Flowable REST。全部接口要求 Bearer 访问令牌，支持可选请求头 `Idempotency-Key`（1~64 位，仅允许字母、数字、点 `.`、下划线 `_`、冒号 `:`、短横线 `-`；非法返回 `400/40000`）。
+统一由 `oa-workflow` 的 `WorkflowService` 提供领域能力，`WorkflowExecutionController` 暴露 9 个写接口（Task4.4 新增抄送接口）；不暴露 Flowable REST。全部接口要求 Bearer 访问令牌，支持可选请求头 `Idempotency-Key`（1~64 位，仅允许字母、数字、点 `.`、下划线 `_`、冒号 `:`、短横线 `-`；非法返回 `400/40000`）。
 
 | 方法与路径 | 按钮权限 | 操作日志（module=流程执行） | 请求体 |
 |---|---|---|---|
 | `POST /api/v1/workflow/instances` | `workflow:instance:start` | `启动流程` / `CREATE` | 必填 |
 | `POST /api/v1/workflow/instances/{processInstanceId}/withdraw` | `workflow:instance:withdraw` | `撤回流程` / `UPDATE` | 可选 |
+| `POST /api/v1/workflow/instances/{processInstanceId}/cc` | `workflow:instance:cc` | `抄送流程` / `UPDATE` | 必填 |
 | `POST /api/v1/workflow/tasks/{taskId}/approve` | `workflow:task:approve` | `同意审批任务` / `UPDATE` | 可选 |
 | `POST /api/v1/workflow/tasks/{taskId}/reject` | `workflow:task:reject` | `驳回审批任务` / `UPDATE` | 可选 |
 | `POST /api/v1/workflow/tasks/{taskId}/transfer` | `workflow:task:transfer` | `转办审批任务` / `UPDATE` | 必填 |
@@ -607,13 +608,13 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `POST /api/v1/workflow/tasks/{taskId}/delegate` | `workflow:task:delegate` | `委派审批任务` / `UPDATE` | 必填 |
 | `POST /api/v1/workflow/tasks/{taskId}/urge` | `workflow:task:urge` | `催办审批任务` / `OTHER` | 可选 |
 
-权限标识 `workflow:instance:start/withdraw` 与 `workflow:task:approve/reject/transfer/add-sign/delegate/urge` 的菜单/按钮种子数据随 Task10.2 初始化；Task4.3 集成测试使用 9700 段临时 RBAC 夹具。无按钮权限返回 `403/40300` 且不写操作日志；未认证返回 `401/40100`。
+权限标识 `workflow:instance:start/withdraw/cc` 与 `workflow:task:approve/reject/transfer/add-sign/delegate/urge` 的菜单/按钮种子数据随 Task10.2 初始化；Task4.3/Task4.4 集成测试使用 9700 段临时 RBAC 夹具。无按钮权限返回 `403/40300` 且不写操作日志；未认证返回 `401/40100`。
 
 **统一响应 `data`（`WorkflowCommandResult`）**
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `action` | string | `START` / `APPROVE` / `REJECT` / `WITHDRAW` / `TRANSFER` / `ADD_SIGN` / `DELEGATE` / `URGE` |
+| `action` | string | `START` / `APPROVE` / `REJECT` / `WITHDRAW` / `TRANSFER` / `ADD_SIGN` / `DELEGATE` / `URGE`（抄送接口单独返回 `WorkflowCcResult`，见 §4.16.5） |
 | `processInstanceId` | string | 流程实例 ID |
 | `processDefinitionId` / `processDefinitionKey` | string | 流程定义 ID / key |
 | `businessKey` | string | 业务标识 |
@@ -735,7 +736,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 用户校验：空列表 `400/40001`；一次超过 20 个 `400/40001`（服务层亦校验并返回 `400/40000`）；含自己 → `400/40000` `不能给自己加签`；用户不存在/停用 → `400/40000` `加签用户不存在或已停用: <id>`；已在当前办理人或已有加签列表 → `400/40000` `用户已在当前任务办理或加签列表中: <id>`。允许在已有加签基础上追加新加签人。
 - 任务局部变量 `wfAddSignParticipants` 保存逗号分隔的全体参与人（首次为当前办理人 + 新加签人，后续追加），`wfAddSignApproved` 保留已有已同意列表；为每个新用户写入 Flowable 任务身份链接 `addSign`；写 `add_sign` 评论。
 - 成功返回 `action=ADD_SIGN`、`status=SIGN_PENDING`、`pendingUserIds=全部未同意参与人`、`activeTaskIds=[taskId]`。存在待处理加签时该任务不能转办或委派（`409`）。
-- 约束：这是服务层共同签人门槛，只有通过 `WorkflowService` / 本接口审批才生效；直接在 Flowable 中完成任务不会触发加签门槛。Task4.4 待办查询需同时纳入 `addSign` 身份链接/加签参与人变量。
+- 约束：这是服务层共同签人门槛，只有通过 `WorkflowService` / 本接口审批才生效；直接在 Flowable 中完成任务不会触发加签门槛。Task4.4 待办查询已纳入 `addSign` 身份链接与 `wfAddSignParticipants` 参与人变量，并剔除已在 `wfAddSignApproved` 中同意的用户（见 §4.16.1）。
 
 #### 4.15.7 委派审批任务
 
@@ -771,6 +772,165 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | 流程定义、流程实例或任务不存在 | 404 | 40400 | `流程定义不存在: ...` / `流程实例不存在: ...` / `任务不存在: ...` |
 | 运行中业务单据冲突、流程已结束、已处理、挂起、锁冲突、并发乐观锁 | 409 | 40900 | 具体冲突提示 |
 | Redis 锁/幂等存储不可用、数据库异常 | 500 | 50000 | 服务暂不可用或系统内部错误 |
+
+### 4.16 工作流运行期查询与抄送（Task4.4）
+
+由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。OpenAPI 版本 `v0.7.0`。
+
+**接口总览**
+
+| 方法与路径 | 按钮权限 | 操作日志 | 说明 |
+|---|---|---|---|
+| `GET /api/v1/workflow/tasks/todo` | `workflow:task:todo` | 不记录 | 分页查询我的待办 |
+| `GET /api/v1/workflow/tasks/done` | `workflow:task:done` | 不记录 | 分页查询我的已办 |
+| `GET /api/v1/workflow/instances/started` | `workflow:instance:started` | 不记录 | 分页查询我发起的流程 |
+| `GET /api/v1/workflow/instances/cc` | `workflow:instance:cc-list` | 不记录 | 分页查询抄送我的流程 |
+| `POST /api/v1/workflow/instances/{processInstanceId}/cc` | `workflow:instance:cc` | `抄送流程` / `UPDATE` | 抄送运行中流程给 1~20 名启用用户 |
+
+- 全部接口要求 Bearer 访问令牌，未认证 `401/40100`；缺少对应按钮权限 `403/40300`；只读查询不写 `sys_oper_log`，抄送写操作写 `sys_oper_log`。
+- 数据范围：**全部查询严格按 JWT 解析的当前用户 ID 过滤**（当前办理人/当前加签参与人、评论作者、流程发起人、抄送接收人），不提供跨用户或管理员全局视角，也不经过 MyBatis `@DataPermission`（Flowable `ACT_*` 表不参与数据权限拦截）。
+- 通用分页参数：`page` 默认 `1`（`@Min(1)`）；`size` 默认 `20`（`@Min(1)`、`@Max(100)`）；服务层再次兜底页码 `<1` 取 1、条数 `<1` 取 20、`>100` 截断为 100。通用返回体 `PageResult<T>`：`{ "total": number, "page": number, "size": number, "records": T[] }`。
+- 过滤参数：`processDefinitionKey` 精确匹配（≤64）；`businessKey` 模糊匹配（≤128）；`taskName` 模糊匹配（仅待办/已办，≤128）；`action` 仅已办（≤16，`APPROVE`/`REJECT`，忽略大小写）；`finished` 仅我发起/抄送我的（布尔，`true` 仅已结束、`false` 仅运行中）。
+- 参数错误：Bean Validation 失败 `400/40001`；服务层业务校验（非法 `action` 等）`400/40000`。
+
+**流程状态字段 `status`（已办/我发起/抄送我的）**
+
+| 值 | 判定规则 |
+|---|---|
+| `RUNNING` | 流程尚未结束（历史实例 `endTime == null`）；运行中实例附带当前活动任务 |
+| `COMPLETED` | 流程正常结束（`endTime != null`、无 `withdraw` 评论、`deleteReason == null`） |
+| `WITHDRAWN` | 流程存在 `withdraw` 类型评论，或其他非“驳回”开头的删除原因（发起人撤回） |
+| `REJECTED` | 流程删除原因以“驳回”开头（部门/审批人驳回终止，删除原因为 `驳回: <comment>`） |
+
+`finished` 为 `endTime != null`（与 `status != RUNNING` 等价）；`deleteReason` 原样返回 Flowable 历史删除原因；`activeTaskIds`/`activeTaskNames` 为运行中实例当前活动任务（按任务创建时间升序，其余为空数组）。流程状态在同一次请求内缓存。
+
+#### 4.16.1 我的待办
+
+`GET /api/v1/workflow/tasks/todo`，权限 `workflow:task:todo`，按任务创建时间倒序、任务 ID 倒序。参数见 §4.16 通用参数（`processDefinitionKey`、`businessKey`、`taskName`）。
+
+**待办口径（与运行期命令可办理规则一致）**
+
+- 当前任务办理人：`assignee = 当前用户`，覆盖普通任务、被委派人（委派 `PENDING`）、加签中的原办理人。
+- 加签参与人：存在 `addSign` 任务身份链接，或任务局部变量 `wfAddSignParticipants` 包含当前用户；且任务局部变量 `wfAddSignApproved` 尚未包含当前用户（已同意的加签人不再出现在待办）。
+- 委派 `PENDING` 期间仅被委派人（`assignee`）可见，原办理人（`owner`）不可见；被委派人同意退回后任务回到原办理人待办。
+- 实现采用 Flowable `NativeTaskQuery` 原生 SQL（MySQL 8.4 `FIND_IN_SET`）对 `ACT_RU_TASK`、`ACT_RE_PROCDEF`、`ACT_RU_EXECUTION`、`ACT_RU_IDENTITYLINK`、`ACT_RU_VARIABLE` 做集合查询，总数与分页准确；列表页再批量补充流程变量、历史流程元数据与任务局部变量，无逐条 N+1 查询。
+- 流程定义挂起的任务仍返回并置 `suspended=true`（前端可禁用办理）；正常办理会由运行期接口返回 `409/40900`。
+
+**响应 `records[]`（`TodoTaskItem`）**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `taskId` / `taskName` / `taskDefinitionKey` | string | 任务 ID / 名称 / BPMN 节点 key |
+| `processInstanceId` / `processDefinitionId` | string | 流程实例 ID / 流程定义 ID |
+| `processDefinitionKey` / `processDefinitionName` | string | 流程定义 key / 名称（名称为空时回退 key） |
+| `businessKey` / `formKey` | string | 业务标识 / 表单标识（流程变量 `formKey`，可为 `null`） |
+| `initiatorId` / `initiatorName` | string | 流程发起人用户 ID / 展示名（流程变量 `initiatorName`，可为 `null`） |
+| `assigneeId` / `ownerId` | string | 当前办理人 / Flowable owner（委派时为原办理人，否则可为 `null`） |
+| `delegationState` | string | 仅委派处理中为 `PENDING`，其他情况 `null`（`RESOLVED` 归一为 `null`） |
+| `addSignTask` | boolean | 是否存在加签参与人变量（加签任务） |
+| `pendingUserIds` | string[] | 加签任务尚未同意的全部参与人（含原办理人）；非加签任务为 `[]` |
+| `urgeCount` | int | 任务局部变量 `wfUrgeCount` 累计催办次数（无则 0） |
+| `createdAt` / `dueDate` | ISO-8601 | 任务创建时间 / 到期时间（UTC，`dueDate` 可为 `null`） |
+| `suspended` | boolean | 任务是否因流程定义挂起而暂停 |
+
+#### 4.16.2 我的已办
+
+`GET /api/v1/workflow/tasks/done`，权限 `workflow:task:done`。参数：通用过滤参数 + `action`（`APPROVE`/`REJECT`，忽略大小写，非法返回 `400/40000` `已办动作只能为 APPROVE 或 REJECT`）；`taskName` 过滤历史任务名称。按审批评论时间倒序、评论 ID 倒序。
+
+- 数据来源：Flowable 历史评论中类型为 `approve` 或 `reject`、作者 `userId = 当前用户` 的记录（当前通过 `TaskService.getCommentsByType` 读取后在应用层按用户过滤、补历史任务/流程信息并分页；Task4.5 审批记录表落库后替换为 SQL 分页并保持语义）。
+- 计入范围：普通任务的同意/驳回；加签参与人的每一次同意（包括最终完成任务前已同意但任务继续等待其他人的中间同意）；被委派人委派处理完成退回原办理人（`DELEGATE_RESOLVED`）。
+- 不计入范围：转办、加签、委派、催办、撤回等非审批动作（`transfer`/`add_sign`/`delegate`/`urge`/`withdraw` 评论）。
+- `processStatus` 为流程**当前**状态（运行中 `RUNNING` 或已结束的最终状态），`processFinished` 等价于已结束。
+
+**响应 `records[]`（`DoneTaskItem`）**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `commentId` | string | Flowable 审批评论 ID |
+| `taskId` / `taskName` / `taskDefinitionKey` | string | 任务 ID / 名称 / 节点 key（历史任务缺失时可为 `null`） |
+| `processInstanceId` / `processDefinitionId` | string | 流程实例 ID / 流程定义 ID |
+| `processDefinitionKey` / `processDefinitionName` | string | 流程定义 key / 名称（名称为空回退 key） |
+| `businessKey` / `formKey` | string | 业务标识 / 表单标识（流程变量 `formKey`，可为 `null`） |
+| `initiatorId` / `initiatorName` | string | 流程发起人用户 ID / 展示名 |
+| `action` | string | `APPROVE`（同意，含加签同意/委派退回）或 `REJECT`（驳回） |
+| `comment` | string | 审批意见评论正文 |
+| `processStatus` / `processFinished` | string / boolean | 流程当前状态 / 是否已结束 |
+| `operatedAt` | ISO-8601 | 审批操作时间（UTC） |
+
+#### 4.16.3 我发起的
+
+`GET /api/v1/workflow/instances/started`，权限 `workflow:instance:started`。参数：通用过滤参数 + `finished`（布尔）；按流程启动时间倒序、流程实例 ID 倒序。范围 `HistoricProcessInstanceQuery.startedBy(当前用户)`，包含运行中、已完成、已撤回、已驳回终止的全部实例。
+
+**响应 `records[]`（`StartedProcessItem`）**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `processInstanceId` / `processDefinitionId` | string | 流程实例 ID / 流程定义 ID |
+| `processDefinitionKey` / `processDefinitionName` / `processDefinitionVersion` | string / string / int | 流程定义 key / 名称（为空回退 key）/ 版本号 |
+| `businessKey` / `formKey` | string | 业务标识 / 表单标识（可为 `null`） |
+| `initiatorId` / `initiatorName` | string | 发起人用户 ID / 展示名 |
+| `status` / `finished` | string / boolean | 流程状态（规则见 §4.16）/ 是否已结束 |
+| `deleteReason` | string | 流程结束删除原因（撤回原因、`驳回: <意见>` 等；正常结束为 `null`） |
+| `startTime` / `endTime` | ISO-8601 | 启动时间 / 结束时间（UTC，运行中 `endTime=null`） |
+| `durationInMillis` | number | 流程耗时毫秒（运行中 `null`） |
+| `activeTaskIds` / `activeTaskNames` | string[] | 当前活动任务 ID / 名称（按创建时间升序；已结束为 `[]`） |
+
+#### 4.16.4 抄送我的
+
+`GET /api/v1/workflow/instances/cc`，权限 `workflow:instance:cc-list`。参数：通用过滤参数 + `finished`（布尔）；按抄送时间倒序。数据来源为类型 `cc:<当前用户ID>` 的 Flowable 历史评论（见 §4.16.5），因此**流程审批完成、撤回或驳回终止后仍可查询**。同一流程多次抄送给同一用户只返回最近一次抄送记录。
+
+**响应 `records[]`（`CcProcessItem`）**
+
+- 流程字段与 `StartedProcessItem` 相同：`processInstanceId`、`processDefinitionId`、`processDefinitionKey`、`processDefinitionName`、`processDefinitionVersion`、`businessKey`、`formKey`、`initiatorId`、`initiatorName`、`status`、`finished`、`deleteReason`、`startTime`、`endTime`、`durationInMillis`、`activeTaskIds`、`activeTaskNames`。
+- 抄送字段：`ccFromId`（抄送人用户 ID）、`ccMessage`（抄送说明，未填写时为 `抄送`）、`ccAt`（抄送时间，UTC ISO-8601）。
+
+#### 4.16.5 抄送流程
+
+`POST /api/v1/workflow/instances/{processInstanceId}/cc`，权限 `workflow:instance:cc`，操作日志 `module=流程执行` / `operation=抄送流程` / `type=UPDATE`，支持可选请求头 `Idempotency-Key`。
+
+请求体（必填）：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `users` | number[] | 是 | 1~20 个正整数，自动去重 | 抄送接收人 `sys_user.id` 列表；不能包含当前操作人自己；每个用户须存在、未删除且启用 |
+| `comment` | string | 否 | ≤500 | 抄送说明；未填写时评论正文写入 `抄送`，响应 `comment=null` |
+
+```json
+{ "users": [9702, 9703], "comment": "请财务知悉" }
+```
+
+- 仅**运行中**流程实例可抄送：实例不存在返回 `404/40400` `流程实例不存在: <processInstanceId>`；流程已结束（含撤回、驳回终止）返回 `409/40900` `流程实例已结束，无法抄送`。
+- 抄送持久化：为每个新接收人写入一条 Flowable 历史评论，类型为 `cc:<接收人用户ID>`，评论作者 `userId=当前操作人`，正文为抄送说明；不使用运行期流程身份链接（Flowable 在流程结束时会清理运行期身份链接及对应历史链接，无法保证结束后可查）。
+- 自然幂等：同一流程对同一接收人只写一次评论；再次抄送已抄送过的接收人（部分或全部）只新增未抄送过的接收人，若全部已抄送则 `newlyCcUserIds=[]`、`idempotentReplay=true`，不重复写评论。
+- 请求幂等：相同 `Idempotency-Key`（10 分钟 TTL，存 Redis `oa:wf:idem:*`）重放首次响应并置 `idempotentReplay=true`；锁粒度为 `instance:<processInstanceId>`（TTL 15 秒），锁冲突 `409/40900`，Redis 不可用 fail-closed `500/50000`。
+- 校验错误：空列表/超过 20 个/空用户 ID 等 Bean Validation `400/40001`；不能抄送给自己 `400/40000` `不能抄送给自己`；用户不存在或停用 `400/40000` `抄送用户不存在或已停用: <id>`；超长说明 `400/40000`。
+- 权限/未认证：无权限 `403/40300` `无权访问该资源`；未认证 `401/40100`。
+- 暂不支持撤回抄送、已读状态、抄送通知推送。
+
+**响应 `data`（`WorkflowCcResult`）**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `action` | string | 固定 `CC` |
+| `processInstanceId` / `processDefinitionId` / `processDefinitionKey` | string | 流程实例 ID / 流程定义 ID / 流程定义 key |
+| `businessKey` | string | 业务标识 |
+| `operatorId` | string | 抄送操作人用户 ID |
+| `ccUserIds` | string[] | 本次请求的全部接收人（去重后顺序） |
+| `newlyCcUserIds` | string[] | 本次新写入抄送记录的接收人（已抄送过的不重复） |
+| `activeTaskIds` | string[] | 操作后流程仍活动的任务 ID 列表 |
+| `comment` | string | 本次抄送说明（未填写为 `null`） |
+| `operatedAt` | ISO-8601 | 操作完成时间（UTC；幂等重放为首次执行时间） |
+| `idempotentReplay` | boolean | 是否命中请求幂等重放或全部接收人已抄送的自然幂等结果 |
+
+**Task4.4 常见错误补充**
+
+| 场景 | HTTP | code | message |
+|---|---|---|---|
+| 查询分页/过滤参数校验失败（`page=0`、`size=101`、超长 key/businessKey/taskName/action） | 400 | 40001 | 参数校验明细 |
+| 已办 `action` 非 `APPROVE`/`REJECT` | 400 | 40000 | `已办动作只能为 APPROVE 或 REJECT` |
+| 抄送给自己 / 接收人不存在或停用 / 超长说明 | 400 | 40000 | 具体业务提示 |
+| 抄送流程实例不存在 | 404 | 40400 | `流程实例不存在: <id>` |
+| 抄送已结束流程实例、锁冲突、并发冲突 | 409 | 40900 | 具体冲突提示 |
 
 ## 5. 鉴权与密码实现说明
 
@@ -811,13 +971,17 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-workflow/.../service/ProcessDefinitionService.java` | 流程定义部署（BPMN XML/事务回滚）、分页/版本查询、挂起/启用幂等状态机 |
 | `oa-workflow/.../dto/ProcessDefinitionItem.java`、`ProcessDefinitionDeployResponse.java` | 流程定义视图与部署结果响应 DTO |
 | `oa-boot/.../dto/workflow/DeployProcessRequest.java`、`controller/WorkflowDefinitionController.java` | `/api/v1/workflow/definitions/**` 接口、参数校验、按钮权限与操作日志注解 |
-| `oa-workflow/.../service/WorkflowService.java`、`WorkflowConstants.java` | 统一工作流运行期服务：启动、同意、驳回、撤回、转办、加签、催办、委派；Redis 幂等/互斥封装调用、变量校验、Flowable 异常映射、评论/局部变量/身份链接写入 |
+| `oa-workflow/.../service/WorkflowService.java`、`WorkflowConstants.java` | 统一工作流运行期服务：启动、同意、驳回、撤回、转办、加签、催办、委派、抄送；Redis 幂等/互斥封装调用、变量校验、Flowable 异常映射、评论/局部变量/身份链接写入；`COMMENT_CC_PREFIX="cc:"`、`MAX_CC_USERS=20` |
+| `oa-workflow/.../service/WorkflowQueryService.java` | 工作流运行期只读查询：我的待办（`NativeTaskQuery` 原生 SQL + 加签/委派口径）、我的已办（审批评论过滤与历史补全）、我发起的（历史流程 + 活动任务）、抄送我的（`cc:` 评论去重）；统一流程状态派生 `resolveProcessStatus` 与请求内缓存 |
 | `oa-workflow/.../dto/WorkflowCommandResult.java` | 8 类 Flowable 运行期命令统一响应 DTO |
+| `oa-workflow/.../dto/TodoTaskItem.java`、`DoneTaskItem.java`、`StartedProcessItem.java`、`CcProcessItem.java`、`WorkflowCcResult.java` | 待办/已办/我发起/抄送我的分页记录 DTO 与抄送命令响应 DTO |
 | `oa-workflow/.../spi/WorkflowOperatorProvider.java`、`WorkflowUserDirectory.java`、`WorkflowUserProfile.java`、`WorkflowCommandGuard.java` | 当前操作人、启用用户目录、命令互斥锁与幂等重放端口（`oa-workflow` 不依赖 Web/Security/Redis） |
 | `oa-boot/.../workflow/SecurityContextWorkflowOperatorProvider.java`、`SystemWorkflowUserDirectory.java`、`RedisWorkflowCommandGuard.java` | 端口实现：从 JWT `sub` 解析用户 ID；基于 `sys_user`/`sys_role` 校验启用用户与画像；Redis 锁（`oa:wf:lock:*`，Lua 安全解锁）与幂等 Hash（`oa:wf:idem:*`） |
-| `oa-boot/.../controller/WorkflowExecutionController.java`、`dto/workflow/StartProcessRequest.java`、`ApproveTaskRequest.java`、`RejectTaskRequest.java`、`WithdrawProcessRequest.java`、`TransferTaskRequest.java`、`DelegateTaskRequest.java`、`AddSignRequest.java`、`UrgeTaskRequest.java` | `/api/v1/workflow/instances/**` 与 `/api/v1/workflow/tasks/**` 8 个执行接口、请求校验、按钮权限、操作日志与可选 `Idempotency-Key` 请求头 |
-| `oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java` | `WorkflowService` 单元测试（23 项：启动/变量/重载、同意普通/委派/加签、驳回终止/目标节点、撤回权限、转办、委派、加签、催办、幂等重放、锁冲突、乐观锁映射） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java` | 工作流执行真实 HTTP 集成测试（7 项：启动/同意/完成/幂等/重启；驳回终止与退回节点；撤回；转办/委派；加签共同同意/参与人驳回；催办冷却；权限/校验/审计/OpenAPI，含 Flowable 表零残留校验） |
+| `oa-boot/.../controller/WorkflowExecutionController.java`、`dto/workflow/StartProcessRequest.java`、`ApproveTaskRequest.java`、`RejectTaskRequest.java`、`WithdrawProcessRequest.java`、`TransferTaskRequest.java`、`DelegateTaskRequest.java`、`AddSignRequest.java`、`UrgeTaskRequest.java`、`SendCcRequest.java` | `/api/v1/workflow/instances/**` 与 `/api/v1/workflow/tasks/**` 9 个执行接口（含抄送）、请求校验、按钮权限、操作日志与可选 `Idempotency-Key` 请求头 |
+| `oa-boot/.../controller/WorkflowQueryController.java` | `GET /api/v1/workflow/tasks/todo`、`/tasks/done`、`/instances/started`、`/instances/cc` 4 个分页查询接口；`@PreAuthorize` 按钮权限、分页与过滤参数 Bean Validation；只读不写操作日志 |
+| `oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java` | `WorkflowService` 单元测试（25 项：启动/变量/重载、同意普通/委派/加签、驳回终止/目标节点、撤回权限、转办、委派、加签、催办、抄送、幂等重放、锁冲突、乐观锁映射） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java` | 工作流执行真实 HTTP 集成测试（7 项：启动/同意/完成/幂等/重启；驳回终止与退回节点；撤回；转办/委派；加签共同同意/参与人驳回；催办冷却；权限/校验/审计/OpenAPI `v0.7.0`，含 Flowable 表零残留校验） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowQueryHttpIT.java` | 工作流查询与抄送真实 HTTP 集成测试（5 项：待办口径含加签/委派与过滤分页；已办含加签同意/委派退回/驳回；我发起的含 `finished` 与状态派生；抄送写入/抄送我的/自然与请求幂等/已结束拒绝；权限、参数校验、只读不写操作日志与 OpenAPI `v0.7.0`） |
 | `oa-boot/src/test/java/com/oa/workflow/service/ProcessDefinitionServiceTest.java` | 流程定义服务单元测试（20 项：校验、分页过滤、部署映射/回滚兜底、版本、启停幂等/冲突） |
 | `oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java` | 流程定义真实 HTTP 集成测试（7 项：版本/分页、启停与实例、非法/XXE/空定义拒绝、404/校验、权限、审计、OpenAPI） |
 | `oa-common/.../log/OperationLog.java`、`OperationType.java` | 操作日志注解与操作类型枚举 |
@@ -888,3 +1052,11 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12，随机端口嵌入式 Tomcat）：`WorkflowExecutionHttpIT` **7/7 PASS**；全量集成测试 **38/38 PASS**（`WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）。
 - `WorkflowExecutionHttpIT` 覆盖：启动写入标准变量与业务变量、同幂等键重放不新建实例、同 `businessKey` 运行中冲突、旧实例结束后可用原幂等键重启；普通同意推进/终审结束、评论归属 `userId`、历史 `startUserId`、已处理任务冲突；驳回终止（默认评论、历史删除原因、评论归属）与驳回到前序用户任务后可重新办理；撤回仅发起人、评论保留、自然幂等重放、已结束/不存在错误；转办目标校验与永久改派、委派 `PENDING` 状态/owner/assignee、委派期间限制、被委派人同意退回原办理人再确认；加签写参与人变量与 `addSign` 身份链接、共同同意门槛、已同意重复提交不重复评论、追加加签、待处理加签阻止转办/委派、参与人可直接驳回；催办发起人/办理人/加签参与人权限、任务局部计数累加、60 秒幂等重放与 TTL、默认评论与评论归属；8 个接口无权限 403 不写日志、未认证 401、字段/业务校验 400、未知定义/任务 404、挂起定义启动 409、操作日志字段与 OpenAPI `v0.6.0` 8 个路径。
 - 清理：`ACT_RE_PROCDEF`、`ACT_RU_EXECUTION`、`ACT_RU_TASK`、`ACT_RU_IDENTITYLINK`、`ACT_HI_PROCINST`、`ACT_HI_TASKINST`、`ACT_HI_COMMENT`、`ACT_GE_BYTEARRAY` 均为 0 行；9700 段临时 RBAC、`sys_oper_log`、`sys_login_log` 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留。详见 `docs/FLOWABLE.md` §10。
+
+### 7.8 Task4.4（待办/已办/我发起/抄送我的查询与抄送接口）
+
+- OpenAPI 升至 `v0.7.0`，新增 5 个接口（见 §4.16）：`GET /api/v1/workflow/tasks/todo`、`GET /api/v1/workflow/tasks/done`、`GET /api/v1/workflow/instances/started`、`GET /api/v1/workflow/instances/cc`、`POST /api/v1/workflow/instances/{processInstanceId}/cc`；新增权限标识 `workflow:task:todo`、`workflow:task:done`、`workflow:instance:started`、`workflow:instance:cc`、`workflow:instance:cc-list`；无新增 Flyway 迁移（仍为 V1–V3），无种子数据。
+- 单元测试：`WorkflowServiceTest` **25/25 PASS**（新增抄送评论持久化/自然幂等/请求幂等重放、非法接收人与已结束流程拒绝 2 项）；全量单元测试 **110/110 PASS**（`oa-common` 5；`oa-boot` 105 = 原 103 + 2）。
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12，随机端口嵌入式 Tomcat）：`WorkflowQueryHttpIT` **5/5 PASS**；全量集成测试 **43/43 PASS**（`WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）。
+- `WorkflowQueryHttpIT` 覆盖：我的待办按当前办理人/加签参与人/被委派人返回并排除已同意加签人、原办理人在委派期间不可见；`processDefinitionKey` 精确、`businessKey`/`taskName` 模糊过滤与分页总数/排序；我的已办含普通同意、加签中间同意、委派退回、驳回并排除转办/加签/委派/催办等非审批动作，`action` 过滤与非法值 `400/40000`；我发起的含运行中/已完成/已撤回/已驳回状态派生与 `finished` 过滤；抄送写入 `cc:<userId>` 评论、抄送我的在流程结束/撤回/驳回后仍可查且同流程多次抄送只保留最新、重复抄送自然幂等与同 `Idempotency-Key` 重放、抄送自己/停用用户/已结束流程错误、抄送说明非空与默认文案；全部接口无权限 `403/40300`、未认证 `401/40100`、分页与过滤参数校验 `400/40001`、只读查询不写 `sys_oper_log`、抄送写操作日志字段、OpenAPI `v0.7.0` 含 5 个新路径。
+- 清理：测试后 Flowable 运行/历史表与 `sys_oper_log`、`sys_login_log`、9700 段临时 RBAC 数据均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留；Docker MySQL/Redis 容器 `docker compose down` 停止，3307/6379 端口释放。详见 `docs/FLOWABLE.md` §11。

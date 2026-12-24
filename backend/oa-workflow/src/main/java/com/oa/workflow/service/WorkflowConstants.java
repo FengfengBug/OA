@@ -12,6 +12,10 @@ public final class WorkflowConstants {
     public static final String COMMENT_ADD_SIGN = "add_sign";
     public static final String COMMENT_DELEGATE = "delegate";
     public static final String COMMENT_URGE = "urge";
+    /**
+     * 抄送评论类型前缀：实际写入类型为 {@code cc:<接收人用户ID>}，用于按接收人检索且随流程历史永久保留。
+     */
+    public static final String COMMENT_CC_PREFIX = "cc:";
 
     public static final String VAR_INITIATOR_USER_ID = "initiatorUserId";
     public static final String VAR_INITIATOR_NAME = "initiatorName";

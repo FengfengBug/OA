@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
+import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
@@ -48,6 +49,7 @@ import org.flowable.engine.repository.ProcessDefinitionQuery;
 import org.flowable.engine.runtime.ChangeActivityStateBuilder;
 import org.flowable.engine.runtime.ProcessInstance;
 import org.flowable.engine.runtime.ProcessInstanceQuery;
+import org.flowable.engine.task.Comment;
 import org.flowable.task.api.DelegationState;
 import org.flowable.task.api.Task;
 import org.flowable.task.api.TaskQuery;
@@ -703,6 +705,88 @@ class WorkflowServiceTest {
         assertEquals(3, result.urgeCount());
         verify(taskService).setVariableLocal(TASK_ID, WorkflowConstants.VAR_URGE_COUNT, 3);
         verify(taskService).addComment(TASK_ID, PID, "urge", "催办");
+    }
+
+    @Test
+    void ccWritesRecipientCommentsAndReplaysIdempotently() {
+        when(operatorProvider.currentUserId()).thenReturn(STARTER_ID);
+        when(userDirectory.findActiveUser(APPROVER2_ID)).thenReturn(Optional.of(
+                new WorkflowUserProfile(APPROVER2_ID, "approver2", "复核人", 9700L, List.of())));
+        when(userDirectory.findActiveUser(GM_ID)).thenReturn(Optional.of(
+                new WorkflowUserProfile(GM_ID, "gm", "总经理", 9700L, List.of())));
+        ProcessInstance instance = runtimeInstance("9700");
+        when(processQuery.singleResult()).thenReturn(instance);
+        stubHistoricProcess(PID, "9700");
+        when(taskQuery.list()).thenReturn(List.of());
+
+        WorkflowCcResult result = service.cc(PID, List.of(APPROVER2_ID, APPROVER2_ID, GM_ID), "请知悉", "cc-req-1");
+
+        assertEquals("CC", result.action());
+        assertEquals(PID, result.processInstanceId());
+        assertEquals(PROCESS_KEY, result.processDefinitionKey());
+        assertEquals(BUSINESS_KEY, result.businessKey());
+        assertEquals("9700", result.operatorId());
+        assertEquals(List.of("9702", "9703"), result.ccUserIds());
+        assertEquals(List.of("9702", "9703"), result.newlyCcUserIds());
+        assertEquals("请知悉", result.comment());
+        assertFalse(result.idempotentReplay());
+        assertTrue(result.activeTaskIds().isEmpty());
+        verify(taskService).addComment(null, PID, "cc:9702", "请知悉");
+        verify(taskService).addComment(null, PID, "cc:9703", "请知悉");
+
+        WorkflowCcResult replay = service.cc(PID, List.of(APPROVER2_ID, GM_ID), "请知悉", "cc-req-1");
+        assertTrue(replay.idempotentReplay());
+        assertEquals(List.of("9702", "9703"), replay.newlyCcUserIds());
+        verify(taskService, times(1)).addComment(null, PID, "cc:9702", "请知悉");
+        verify(taskService, times(1)).addComment(null, PID, "cc:9703", "请知悉");
+
+        Comment cc9702 = mock(Comment.class);
+        when(cc9702.getType()).thenReturn("cc:9702");
+        Comment cc9703 = mock(Comment.class);
+        when(cc9703.getType()).thenReturn("cc:9703");
+        when(taskService.getProcessInstanceComments(PID)).thenReturn(List.of(cc9702, cc9703));
+        WorkflowCcResult naturalNoop = service.cc(PID, List.of(APPROVER2_ID, GM_ID), "再次提醒", null);
+        assertTrue(naturalNoop.idempotentReplay());
+        assertTrue(naturalNoop.newlyCcUserIds().isEmpty());
+        assertEquals("再次提醒", naturalNoop.comment());
+        verify(taskService, times(2)).addComment(any(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void ccRejectsInvalidUsersAndUnavailableProcess() {
+        when(operatorProvider.currentUserId()).thenReturn(STARTER_ID);
+
+        BusinessException self = assertThrows(BusinessException.class,
+                () -> service.cc(PID, List.of(STARTER_ID), null, null));
+        assertEquals(ResultCode.BAD_REQUEST, self.getResultCode());
+        assertEquals("不能抄送给自己", self.getMessage());
+
+        BusinessException empty = assertThrows(BusinessException.class,
+                () -> service.cc(PID, List.of(), null, null));
+        assertEquals(ResultCode.BAD_REQUEST, empty.getResultCode());
+        assertEquals("抄送用户不能为空", empty.getMessage());
+
+        when(userDirectory.findActiveUser(9706L)).thenReturn(Optional.empty());
+        BusinessException disabled = assertThrows(BusinessException.class,
+                () -> service.cc(PID, List.of(9706L), null, null));
+        assertEquals(ResultCode.BAD_REQUEST, disabled.getResultCode());
+        assertEquals("抄送用户不存在或已停用: 9706", disabled.getMessage());
+
+        when(userDirectory.findActiveUser(OUTSIDER_ID)).thenReturn(Optional.of(
+                new WorkflowUserProfile(OUTSIDER_ID, "outsider", "无关用户", 9700L, List.of())));
+        when(processQuery.singleResult()).thenReturn(null);
+        HistoricProcessInstance historic = mock(HistoricProcessInstance.class);
+        when(historicProcessQuery.singleResult()).thenReturn(historic);
+        BusinessException ended = assertThrows(BusinessException.class,
+                () -> service.cc(PID, List.of(OUTSIDER_ID), null, null));
+        assertEquals(ResultCode.CONFLICT, ended.getResultCode());
+        assertEquals("流程实例已结束，无法抄送", ended.getMessage());
+
+        when(historicProcessQuery.singleResult()).thenReturn(null);
+        BusinessException missing = assertThrows(BusinessException.class,
+                () -> service.cc("no-such", List.of(OUTSIDER_ID), null, null));
+        assertEquals(ResultCode.NOT_FOUND, missing.getResultCode());
+        assertEquals("流程实例不存在: no-such", missing.getMessage());
     }
 
     @Test

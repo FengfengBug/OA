@@ -1,4 +1,4 @@
-# Flowable 8 工作流引擎集成、流程定义管理与运行期执行（Task4.1–Task4.3）
+# Flowable 8 工作流引擎集成、流程定义管理与运行期执行/查询（Task4.1–Task4.4）
 
 - 完成日期：2026-12-24
 - 版本：Flowable **8.0.0**（`flowable-spring-boot-starter-process`）
@@ -155,7 +155,7 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 
 ## 8. 下一子任务
 
-**Task4.4**：按路线图继续工作流运行期查询能力（待办/已办/我发起/抄送等查询与分页，具体以路线图与用户批准为准）；本轮已完成 Task4.3 `WorkflowService`，不提前执行 Task4.4，等待用户批准。
+**Task4.5**：按路线图继续工作流业务绑定/审批记录等后续能力（具体以路线图与用户批准为准）；本轮已完成 Task4.4 运行期查询与抄送，不提前执行 Task4.5–4.6，等待用户批准。
 
 ## 9. 流程定义管理实现（Task4.2）
 
@@ -273,3 +273,54 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 - Task4.4 待办/已办/我发起/抄送查询与分页尚未实现；待办查询必须纳入当前 `assignee`、`addSign` 身份链接及加签参与人变量，并考虑委派 `PENDING` 时被委派人与原办理人的可见性。
 - 催办暂无消息推送；驳回目标节点仅校验定义中的 `UserTask`，不校验流程可达性或业务权限；流程变量仅支持标量（字符串/布尔/有限数字），不支持数组/对象/日期类型；三参启动重载在 Task4.5 业务绑定表落地后应改为按流程定义 key + 表单 key 分离解析。
 - 流程定义/运行期权限按钮种子数据仍留待 Task10.2；本轮不提前开发 Task4.4–4.6，等待用户批准继续。
+
+## 11. 工作流运行期查询与抄送实现（Task4.4）
+
+### 11.1 模块划分与接口
+
+- **领域查询服务（`oa-workflow`，不依赖 Web/Security/Redis）**：`com.oa.workflow.service.WorkflowQueryService` 提供 4 个只读查询：`pageTodoTasks`（我的待办）、`pageDoneTasks`（我的已办）、`pageStartedProcesses`（我发起的）、`pageCcProcesses`（抄送我的）；响应 DTO 为 `TodoTaskItem`、`DoneTaskItem`、`StartedProcessItem`、`CcProcessItem`，全部返回 `PageResult<T>`。
+- **抄送写命令（`oa-workflow`）**：`WorkflowService.cc(processInstanceId, users, comment, requestId)` 返回 `WorkflowCcResult`；`WorkflowConstants` 新增 `COMMENT_CC_PREFIX="cc:"`、`MAX_CC_USERS=20`。
+- **接口层（`oa-boot`）**：`WorkflowQueryController` 暴露 `GET /api/v1/workflow/tasks/todo`、`/tasks/done`、`/instances/started`、`/instances/cc`，分别要求 `workflow:task:todo`、`workflow:task:done`、`workflow:instance:started`、`workflow:instance:cc-list`，只读不加 `@OperationLog`；`WorkflowExecutionController` 新增 `POST /api/v1/workflow/instances/{processInstanceId}/cc`（`workflow:instance:cc`，操作日志 `抄送流程`/`UPDATE`），请求 DTO `SendCcRequest`（`users` 1~20 个正整数、`comment` ≤500），支持可选 `Idempotency-Key`。
+- **版本与迁移**：OpenAPI 升至 `v0.7.0`；无新增 Flyway 迁移（仍为 V1–V3），无种子数据；`WorkflowDefinitionHttpIT`、`WorkflowExecutionHttpIT` 的版本断言同步为 `v0.7.0`。接口契约见 `docs/API.md` §4.16。
+
+### 11.2 查询口径与实现
+
+- **我的待办**：使用 Flowable `NativeTaskQuery` 原生 SQL 查询 `ACT_RU_TASK`（别名 `T`）关联 `ACT_RE_PROCDEF`、`ACT_RU_EXECUTION`、`ACT_RU_IDENTITYLINK`、`ACT_RU_VARIABLE`：
+  - 命中条件：`T.ASSIGNEE_ = 当前用户`，或存在 `addSign` 任务身份链接（`ACT_RU_IDENTITYLINK` 中 `TASK_ID_=T.ID_`、`TYPE_='addSign'`、`USER_ID_=当前用户`），或任务局部变量 `wfAddSignParticipants` 逗号列表包含当前用户（MySQL `FIND_IN_SET`）；同时排除 `wfAddSignApproved` 已包含当前用户的记录。
+  - 委派 `PENDING` 期间 `assignee` 为被委派人、`owner` 为原办理人，因此仅被委派人待办可见；被委派人同意（`resolveTask`）后 `assignee` 回到原办理人，原办理人重新可见。
+  - 过滤：`processDefinitionKey` 精确、`businessKey` 模糊（`LK.BUSINESS_KEY_`）、`taskName` 模糊；排序 `T.CREATE_TIME_ DESC, T.ID_ DESC`。
+  - **实现注意**：Flowable 8 `NativeTaskQuery.count()` 直接执行传入 SQL 并按 long 映射结果，不能先把 `SELECT T.* ...` 交给 `.count()`（会因列 `ID_` 为 UUID 报 `NumberFormatException`）；必须分别构造 `SELECT COUNT(*) ...` 与 `SELECT T.* ... ORDER BY ...` 两个 `NativeTaskQuery`。
+  - 分页后一次批量加载流程变量（`formKey`、`initiatorName`）、历史流程元数据与任务局部变量（`wfAddSignParticipants`/`wfAddSignApproved`/`wfUrgeCount`），映射 `TodoTaskItem`；`pendingUserIds` 为全部尚未同意的参与人（含原办理人）；`delegationState` 仅在 `DelegationState.PENDING` 时输出 `PENDING`（委派退回后 Flowable 可能保留 `RESOLVED`，统一归一为 `null`）；`suspended` 取任务挂起状态。
+- **我的已办**：读取 `taskService.getCommentsByType("approve")` 与 `("reject")`，过滤 `userId=当前用户`，关联历史任务与历史流程（含流程变量）补全名称/业务标识/发起人，按 `processDefinitionKey` 精确、`businessKey`/`taskName` 模糊、`action`（忽略大小写，非法值 `400/40000`）过滤后按评论时间倒序、评论 ID 倒序内存分页。普通同意、加签中间同意与委派 `resolve` 退回均计入；转办/加签/委派/催办/撤回不计入。`processStatus` 为流程当前状态，`processFinished = endTime != null`。
+- **我发起的**：`historyService.createHistoricProcessInstanceQuery().startedBy(当前用户)`，支持 key 精确、businessKey 模糊、`finished`（`true`→`finished()`，`false`→`unfinished()`），`includeProcessVariables()`，按启动时间倒序、实例 ID 倒序分页；批量加载未结束实例的活动任务（按任务创建时间升序）填充 `activeTaskIds`/`activeTaskNames`。
+- **抄送我的**：读取 `taskService.getCommentsByType("cc:" + 当前用户)`，同一流程保留最新一条抄送，按抄送时间倒序；加载对应历史流程支持 key/businessKey/finished 过滤并内存分页，映射 `CcProcessItem`（`ccFromId`、`ccMessage`、`ccAt`）。
+- **流程状态派生 `resolveProcessStatus`**：`endTime == null` → `RUNNING`；已结束且存在 `withdraw` 评论 → `WITHDRAWN`；`deleteReason` 以“驳回”开头 → `REJECTED`；其他非空 `deleteReason` → `WITHDRAWN`；否则 `COMPLETED`。同一次请求内按实例 ID 缓存状态查询结果。
+- **用户隔离**：所有查询严格按 JWT 解析的当前用户 ID 过滤，不提供跨用户/管理员全局视角，也不经过 MyBatis `@DataPermission`；Flowable `ACT_*` 表不参与数据权限拦截。
+
+### 11.3 抄送命令设计
+
+- **校验**：`users` 1~20 个正整数、去重、不能包含当前操作人（`不能抄送给自己`）、每个用户须存在未删除且启用（`抄送用户不存在或已停用: <id>`）；说明 ≤500；仅运行中流程实例可抄送（不存在 404 `流程实例不存在: <pid>`；已结束 409 `流程实例已结束，无法抄送`）。
+- **持久化**：为每个新接收人写入一条 Flowable 历史评论 `taskService.addComment(null, pid, "cc:" + userId, messageOr("抄送"))`，评论作者为当前操作人。不使用运行期身份链接，因为 Flowable 流程结束时会删除运行期身份链接并同步清理历史身份链接，无法支撑结束后查询。
+- **幂等与并发**：复用 `executeLocked("instance:" + pid, ...)`（Redis 锁 `oa:wf:lock:*`，TTL 15 秒）；幂等键 `idempotencyKey("cc:" + pid, operator, 排序用户CSV, requestId)`，TTL 10 分钟，事务提交后写入/重放；已抄送过的接收人不重复写评论，全部已存在时返回 `newlyCcUserIds=[]`、`idempotentReplay=true`。
+- **边界**：暂不支持撤回抄送、已读状态、抄送通知推送；仅运行中流程可抄送，已结束后只能查询。
+
+### 11.4 测试与验证结果（2026-12-24）
+
+- 单元测试：`WorkflowServiceTest` **25/25 PASS**（新增 `ccWritesRecipientCommentsAndReplaysIdempotently`、`ccRejectsInvalidUsersAndUnavailableProcess`）；全量 `.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，**110/110 PASS**（`oa-common` 5；`oa-boot` 105）。
+- 真实环境集成测试：`WorkflowQueryHttpIT` **5/5 PASS**（真实 MySQL 8.4.13 + Redis 7.4.12 + 随机端口嵌入式 Tomcat，9700 段临时 RBAC 18 个菜单节点含 5 个新权限，BPMN `oaWfItQueryFlow` 两节点流程）：
+  1. 我的待办：委派 `PENDING` 仅被委派人可见、`resolve` 后回到原办理人；转办后新办理人可见；加签参与人待办、`pendingUserIds` 随同意递减且已同意者剔除；原办理人加签完成后仍需确认；流程 key/业务标识/任务名过滤与分页排序；不同用户严格隔离；
+  2. 我的已办：普通同意、驳回、加签中间参与人同意、委派 `resolve` 退回均计入；转办/加签/委派/催办/撤回不计入；`action`、`taskName`、`businessKey` 过滤；分页与时间倒序；非法 `action` 400/40000；
+  3. 我发起的：`COMPLETED`/`RUNNING`/`WITHDRAWN`/`REJECTED` 状态派生、运行中实例活动任务、`finished=true/false` 过滤、`processDefinitionKey`/`businessKey` 过滤分页；
+  4. 抄送与抄送我的：写 `cc:<userId>` 评论并返回 `newlyCcUserIds`；抄送自己的校验、停用用户、空用户、用户不存在、超长说明、已结束流程 409；同幂等键重放与重复抄送自然幂等；追加新接收人；流程完成/撤回/驳回后抄送我的仍可查；同一流程多次抄送只保留最新；`finished`/key/businessKey 过滤与分页；
+  5. 权限/校验/审计/OpenAPI：无按钮权限 4 个查询与抄送接口全部 403 且不写操作日志；未认证 401；分页/过滤参数校验 400/40001；只读查询不写 `sys_oper_log`；抄送操作日志字段（模块 `流程执行`、操作 `抄送流程`、类型 `UPDATE`）；`/v3/api-docs` 为 `v0.7.0` 且包含 5 个新路径；测试后 Flowable 运行/历史/评论/变量/身份链接表、9700 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行，Redis `oa:auth:*` 与 `oa:wf:*` 无残留。
+- 全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）：**43/43 PASS**（`WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）。
+- 清理核验：验证结束后 `docker compose down` 停止 MySQL/Redis 容器，3307/6379 端口释放；Flyway 仍为 V1–V3，无新增迁移。
+
+### 11.5 已知边界与后续事项
+
+- 待办原生 SQL 使用 MySQL `FIND_IN_SET` 与 Flowable 默认表名/列名，仅适配 MySQL 8.4；若未来切换数据库或修改 Flowable 表前缀需同步调整 SQL。
+- 已办与抄送我的当前通过 `taskService.getCommentsByType` 读取评论后在应用层过滤/分页；评论量大时存在内存与延迟风险，Task4.5 审批记录表落库后应切换为 SQL 分页查询并保持相同语义。
+- 流程结束状态按请求内缓存逐条查询 `withdraw` 评论（每页最多 100 条），后续可批量优化；用户撤回原因若以“驳回”开头且无评论的极端情况可能误判，正常经 `WorkflowService.withdraw` 均写 `withdraw` 评论不会触发。
+- 待办口径仅适配 MySQL 且假设加签参与人/已同意变量为逗号分隔的字符串；加签共同签人门槛仍是服务层约束。
+- 5 个新权限的菜单/按钮种子数据留待 Task10.2；前端待办/已办/我发起/抄送列表页面不在本轮范围。
+- 本轮不提前开发 Task4.5–4.6，等待用户批准继续。

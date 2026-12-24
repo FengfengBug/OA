@@ -1,0 +1,112 @@
+package com.oa.boot.controller;
+
+import com.oa.common.api.PageResult;
+import com.oa.common.api.Result;
+import com.oa.workflow.dto.CcProcessItem;
+import com.oa.workflow.dto.DoneTaskItem;
+import com.oa.workflow.dto.StartedProcessItem;
+import com.oa.workflow.dto.TodoTaskItem;
+import com.oa.workflow.service.WorkflowQueryService;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 工作流查询接口：我的待办、已办、我发起的、抄送我的。
+ *
+ * <p>全部查询严格限定当前登录用户自身数据（由 JWT 解析用户 ID），不提供跨用户查看入口；
+ * 访问控制由按钮权限完成：{@code workflow:task:todo}、{@code workflow:task:done}、
+ * {@code workflow:instance:started}、{@code workflow:instance:cc-list}。分页参数统一为
+ * {@code page>=1}、{@code 1<=size<=100}。</p>
+ */
+@RestController
+@RequestMapping("/api/v1/workflow")
+@Validated
+@Tag(name = "流程查询", description = "我的待办、已办、我发起的与抄送我的分页查询")
+@SecurityRequirement(name = "bearerAuth")
+public class WorkflowQueryController {
+
+    private final WorkflowQueryService workflowQueryService;
+
+    public WorkflowQueryController(WorkflowQueryService workflowQueryService) {
+        this.workflowQueryService = workflowQueryService;
+    }
+
+    @GetMapping("/tasks/todo")
+    @PreAuthorize("hasAuthority('workflow:task:todo')")
+    @Operation(summary = "分页查询我的待办",
+            description = "需要按钮权限 workflow:task:todo；返回当前用户可办理的活动任务：当前办理人（普通任务、委派处理中的被委派人、"
+                    + "加签中的原办理人）以及尚未同意的加签参与人；支持按流程定义 key 精确、业务标识模糊、任务名称模糊过滤，"
+                    + "按任务创建时间倒序排列")
+    public Result<PageResult<TodoTaskItem>> todo(
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于等于 1") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "每页条数必须大于等于 1")
+            @Max(value = 100, message = "每页条数不能超过 100") int size,
+            @RequestParam(required = false) @Size(max = 64, message = "流程 key 长度不能超过 64") String processDefinitionKey,
+            @RequestParam(required = false) @Size(max = 128, message = "业务标识长度不能超过 128") String businessKey,
+            @RequestParam(required = false) @Size(max = 128, message = "任务名称长度不能超过 128") String taskName) {
+        return Result.ok(workflowQueryService.pageTodoTasks(page, size, processDefinitionKey, businessKey, taskName));
+    }
+
+    @GetMapping("/tasks/done")
+    @PreAuthorize("hasAuthority('workflow:task:done')")
+    @Operation(summary = "分页查询我的已办",
+            description = "需要按钮权限 workflow:task:done；返回当前用户实际执行的同意（含加签参与人同意、委派处理完成退回）"
+                    + "与驳回记录，支持按流程定义 key 精确、业务标识模糊、任务名称模糊、动作 APPROVE/REJECT 过滤，"
+                    + "按操作时间倒序排列")
+    public Result<PageResult<DoneTaskItem>> done(
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于等于 1") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "每页条数必须大于等于 1")
+            @Max(value = 100, message = "每页条数不能超过 100") int size,
+            @RequestParam(required = false) @Size(max = 64, message = "流程 key 长度不能超过 64") String processDefinitionKey,
+            @RequestParam(required = false) @Size(max = 128, message = "业务标识长度不能超过 128") String businessKey,
+            @RequestParam(required = false) @Size(max = 128, message = "任务名称长度不能超过 128") String taskName,
+            @RequestParam(required = false) @Size(max = 16, message = "已办动作长度不能超过 16") String action) {
+        return Result.ok(workflowQueryService.pageDoneTasks(
+                page, size, processDefinitionKey, businessKey, taskName, action));
+    }
+
+    @GetMapping("/instances/started")
+    @PreAuthorize("hasAuthority('workflow:instance:started')")
+    @Operation(summary = "分页查询我发起的流程",
+            description = "需要按钮权限 workflow:instance:started；返回当前用户发起的全部流程实例，支持按流程定义 key 精确、"
+                    + "业务标识模糊、是否已结束 finished 过滤，按启动时间倒序排列；运行中实例附带当前活动任务")
+    public Result<PageResult<StartedProcessItem>> started(
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于等于 1") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "每页条数必须大于等于 1")
+            @Max(value = 100, message = "每页条数不能超过 100") int size,
+            @RequestParam(required = false) @Size(max = 64, message = "流程 key 长度不能超过 64") String processDefinitionKey,
+            @RequestParam(required = false) @Size(max = 128, message = "业务标识长度不能超过 128") String businessKey,
+            @RequestParam(required = false) Boolean finished) {
+        return Result.ok(workflowQueryService.pageStartedProcesses(
+                page, size, processDefinitionKey, businessKey, finished));
+    }
+
+    @GetMapping("/instances/cc")
+    @PreAuthorize("hasAuthority('workflow:instance:cc-list')")
+    @Operation(summary = "分页查询抄送我的流程",
+            description = "需要按钮权限 workflow:instance:cc-list；返回抄送给当前用户的流程实例，同一流程只保留最近一次抄送，"
+                    + "流程结束、撤回或驳回后仍可查询；支持按流程定义 key 精确、业务标识模糊、是否已结束 finished 过滤，"
+                    + "按抄送时间倒序排列")
+    public Result<PageResult<CcProcessItem>> ccList(
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于等于 1") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "每页条数必须大于等于 1")
+            @Max(value = 100, message = "每页条数不能超过 100") int size,
+            @RequestParam(required = false) @Size(max = 64, message = "流程 key 长度不能超过 64") String processDefinitionKey,
+            @RequestParam(required = false) @Size(max = 128, message = "业务标识长度不能超过 128") String businessKey,
+            @RequestParam(required = false) Boolean finished) {
+        return Result.ok(workflowQueryService.pageCcProcesses(
+                page, size, processDefinitionKey, businessKey, finished));
+    }
+}
