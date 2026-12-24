@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
@@ -230,6 +230,68 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - 不引入 Flowable REST starter，不暴露 `/process-api/**`；流程定义管理接口由 OA 自己的 `WorkflowDefinitionController` / `ProcessDefinitionService` 提供（Task4.2 完成），后续运行期接口继续由 `WorkflowController`/`WorkflowService` 提供（Task4.3 起）。
 - `FlowableDatabaseConfig` 启动时从 JDBC 连接自动绑定 `databaseCatalog` 到当前库，避免 MySQL Connector/J 26.10.0 在 catalog 为空时跨库匹配 `ACT_GE_PROPERTY` 导致新库误判升级失败；详见 `docs/FLOWABLE.md` §3。
 
+### 3.10 `wf_business_binding` 工作流业务绑定表（Task4.5）
+
+每次成功启动流程写入一条绑定记录（同一 `business_key` 因撤回/驳回后重新发起可有多条历史，默认取 `id` 最大即最新一条）。业务标识、用户、部门均为逻辑引用，不建外键。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `business_key` | VARCHAR(128) | NOT NULL | 业务单据编号/业务主键 |
+| `business_type` | VARCHAR(64) | NOT NULL | 业务类型（未显式传入时回退 `form_key` 或流程定义 key） |
+| `form_key` | VARCHAR(128) | NULL | 表单标识 |
+| `process_definition_id` | VARCHAR(128) | NOT NULL | Flowable 流程定义 ID |
+| `process_definition_key` | VARCHAR(64) | NOT NULL | 流程定义 key |
+| `process_instance_id` | VARCHAR(128) | NOT NULL, UNIQUE `uk_wf_business_binding_process_instance` | 流程实例 ID |
+| `process_status` | VARCHAR(16) | NOT NULL DEFAULT `'RUNNING'` | 流程状态：`RUNNING` / `COMPLETED` / `WITHDRAWN` / `REJECTED`（CHECK 约束） |
+| `initiator_id` | BIGINT UNSIGNED | NOT NULL | 发起人用户 ID |
+| `initiator_name` | VARCHAR(64) | NULL | 发起人展示名快照 |
+| `initiator_dept_id` | BIGINT UNSIGNED | NULL | 发起人部门 ID 快照 |
+| `started_at` | DATETIME | NOT NULL | 流程启动时间 |
+| `finished_at` | DATETIME | NULL | 流程结束时间（运行中为空） |
+| `created_at` / `updated_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP（`updated_at` ON UPDATE） | 创建 / 更新时间 |
+
+二级索引：`(business_key, id)`、`(business_key, form_key, id)`、`(process_status)`、`(initiator_id)`。
+
+### 3.11 `wf_process_variable` 流程变量快照表（Task4.5）
+
+启动流程时全部流程变量（服务端标准变量 + 调用方业务变量）的业务侧快照，每个实例每个变量一行。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `process_instance_id` | VARCHAR(128) | NOT NULL | 流程实例 ID（逻辑引用绑定表） |
+| `business_key` | VARCHAR(128) | NOT NULL | 业务标识（冗余，便于按业务单据查询） |
+| `variable_key` | VARCHAR(64) | NOT NULL | 变量名 |
+| `variable_type` | VARCHAR(16) | NOT NULL | `STRING` / `BOOLEAN` / `NUMBER`（CHECK 约束） |
+| `value_text` | VARCHAR(2000) | NOT NULL | 文本值（数值为十进制规范文本，布尔为 `true`/`false`） |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+
+唯一键：`(process_instance_id, variable_key)`；二级索引：`(business_key, variable_key)`。
+
+### 3.12 `biz_approval_record` 业务侧审批记录表（Task4.5）
+
+覆盖全部运行期命令的追加式审批记录，与 Flowable 命令同事务写入；加签/抄送按目标用户逐人写一行。没有任何外键，流程/任务/用户均为逻辑引用或快照。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键（审批记录 ID） |
+| `process_instance_id` | VARCHAR(128) | NOT NULL | 流程实例 ID |
+| `process_definition_id` / `process_definition_key` | VARCHAR(128) / VARCHAR(64) | NULL | 流程定义 ID / key 快照 |
+| `business_key` | VARCHAR(128) | NULL | 业务标识快照 |
+| `task_id` / `task_name` / `task_definition_key` | VARCHAR(128) / VARCHAR(255) / VARCHAR(128) | NULL | 任务 ID / 名称 / 节点 key 快照（长值截断；发起/撤回/抄送等按语义可空） |
+| `action` | VARCHAR(16) | NOT NULL | `START` / `APPROVE` / `REJECT` / `WITHDRAW` / `TRANSFER` / `ADD_SIGN` / `DELEGATE` / `URGE` / `CC`（CHECK 约束） |
+| `result_status` | VARCHAR(32) | NULL | 执行结果状态（`RUNNING`/`APPROVED`/`COMPLETED`/`SIGN_PENDING`/`DELEGATE_RESOLVED`/`REJECTED`/`REJECTED_TO_NODE`/`WITHDRAWN`/`TRANSFERRED`/`DELEGATED`/`URGED`/`CC` 等） |
+| `operator_id` | BIGINT UNSIGNED | NOT NULL | 操作人用户 ID |
+| `target_user_id` | BIGINT UNSIGNED | NULL | 目标用户 ID（转办/委派目标、加签参与人、抄送接收人） |
+| `target_node` | VARCHAR(128) | NULL | 驳回目标节点 key（仅回退到指定节点时有值） |
+| `comment_id` | VARCHAR(128) | NULL | Flowable 评论 ID |
+| `comment_text` | VARCHAR(1000) | NULL | 有效意见/原因/说明文本快照（含默认文案） |
+| `occurred_at` | DATETIME(3) | NOT NULL | 操作发生时间（毫秒精度） |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+
+二级索引：`(process_instance_id, occurred_at, id)`（流程时间线）、`(operator_id, action, occurred_at, id)`（我的已办 SQL 分页）、`(business_key)`、`(task_id)`。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
@@ -238,14 +300,16 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - **Task3.5 登录日志与操作日志（已完成）**：`AuthService` 在登录成功/失败路径写入 `sys_login_log`；`@OperationLog` AOP 切面在标注的控制器方法（刷新令牌、退出登录、系统菜单查询）执行后写入 `sys_oper_log`，成功与异常均记录且请求参数递归脱敏；`GET /api/v1/system/login-logs`、`GET /api/v1/system/oper-logs` 提供分页查询并受 `system:log:list` 按钮权限保护。详见 `docs/AUDIT_LOG.md`。
 - **Task4.1 Flowable 引擎集成（已完成）**：`oa-workflow` 引入 `flowable-spring-boot-starter-process:8.0.0`，启用引擎自管 schema 与异步执行器，关闭 classpath 自动部署；新增 `FlowableDatabaseConfig` 自动绑定当前数据库 catalog；`FlowableIntegrationIT` 验证 BPMN 部署/启动/完成任务/历史查询与级联清理。Flowable 新增 39 张 `ACT_*` 表，Flyway 仍为 V1–V3（无 V4），详见 `docs/FLOWABLE.md`。
 - **Task4.2 流程定义管理（已完成）**：基于 Flowable `RepositoryService` 实现流程定义部署（BPMN XML，服务端生成 `process-<uuid>.bpmn20.xml`）、版本列表、启用/挂起与分页查询；部署/定义/资源字节直接复用 `ACT_RE_DEPLOYMENT`、`ACT_RE_PROCDEF`、`ACT_GE_BYTEARRAY`，**未新增 OA 扩展表与 Flyway 迁移（仍为 V1–V3）**；非法 BPMN/XXE 返回 400 且回滚不残留，启用/挂起仅作用于定义版本不影响已有实例。接口与权限见 `docs/API.md` §4.10–4.14，实现细节见 `docs/FLOWABLE.md` §9。
+- **Task4.3 运行期执行（已完成）**：`WorkflowService` 统一启动/同意/驳回/撤回/转办/加签/委派/催办/抄送命令；Task4.5 起启动与全部命令同事务写入 §3.10–3.12 三张追踪表，流程终态同步更新绑定状态与 `finished_at`；“我的已办”查询切换为 `biz_approval_record` SQL 分页。
 - **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
 - 数据验证：`PermissionHttpIT` 真实 HTTP 测试实际写入登录成功/失败与操作成功/失败记录，字段均符合设计；测试清理后 RBAC 六表与两张日志表行数全部为 0。
 - 2026-12-24 Flowable 8.0.0 实测（Task4.1）：已有库 `oa` 保持 Flyway V1–V3（9 张 `sys_*` 表），新增 39 张 `ACT_*` 表；`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 共 8 行引擎元数据，`schema.version=common.schema.version=eventregistry.schema.version=8.0.0.0`；流程定义/运行实例/任务/历史/身份业务数据清理后均为 0 行。全新空库 `oa_task41_fresh` 实测 Flyway V1–V3 与 Flowable 39 张 `ACT_*` 表可在同一次启动中自动完成初始化且无 WARN/ERROR（临时库已删除）。
 - 2026-12-24 Flowable 流程定义管理实测（Task4.2）：复用既有 `ACT_RE_DEPLOYMENT`/`ACT_RE_PROCDEF`/`ACT_GE_BYTEARRAY`，无新增表与 Flyway 迁移（仍为 V1–V3）；`WorkflowDefinitionHttpIT` 7/7 验证部署/版本/启停/权限/审计/非法 BPMN 回滚，测试后部署、流程定义、运行/历史、资源字节与 9600 段临时 RBAC 数据均为 0 行。
+- 2026-12-24 工作流追踪落库实测（Task4.5）：Flyway 增量应用 `V4__init_workflow_tracking.sql`，新增 `wf_business_binding`、`wf_process_variable`、`biz_approval_record` 三表（InnoDB + utf8mb4_0900_ai_ci）；`WorkflowTrackingHttpIT` 4/4 与全量 `*IT` 47/47 验证三表写入、状态流转、变量类型往返、已办分页与权限/错误契约，测试后三表与 Flowable 业务表、9800 段临时 RBAC、日志均为 0 行，Redis `oa:auth:*`/`oa:wf:*` 无残留。

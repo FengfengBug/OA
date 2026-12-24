@@ -2,6 +2,7 @@ package com.oa.boot.controller;
 
 import com.oa.common.api.PageResult;
 import com.oa.common.api.Result;
+import com.oa.workflow.dto.BusinessBindingDetail;
 import com.oa.workflow.dto.CcProcessItem;
 import com.oa.workflow.dto.DoneTaskItem;
 import com.oa.workflow.dto.StartedProcessItem;
@@ -18,22 +19,24 @@ import jakarta.validation.constraints.Size;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 工作流查询接口：我的待办、已办、我发起的、抄送我的。
+ * 工作流查询接口：我的待办、已办、我发起的、抄送我的与业务绑定查询。
  *
- * <p>全部查询严格限定当前登录用户自身数据（由 JWT 解析用户 ID），不提供跨用户查看入口；
+ * <p>待办/已办/我发起/抄送我的严格限定当前登录用户自身数据（由 JWT 解析用户 ID）；业务绑定查询按 businessKey
+ * 返回业务单据最新流程绑定与启动流程变量快照，由按钮权限 {@code workflow:binding:query} 控制。
  * 访问控制由按钮权限完成：{@code workflow:task:todo}、{@code workflow:task:done}、
- * {@code workflow:instance:started}、{@code workflow:instance:cc-list}。分页参数统一为
- * {@code page>=1}、{@code 1<=size<=100}。</p>
+ * {@code workflow:instance:started}、{@code workflow:instance:cc-list}、{@code workflow:binding:query}。
+ * 分页参数统一为 {@code page>=1}、{@code 1<=size<=100}。</p>
  */
 @RestController
 @RequestMapping("/api/v1/workflow")
 @Validated
-@Tag(name = "流程查询", description = "我的待办、已办、我发起的与抄送我的分页查询")
+@Tag(name = "流程查询", description = "我的待办、已办、我发起的、抄送我的分页查询与业务绑定查询")
 @SecurityRequirement(name = "bearerAuth")
 public class WorkflowQueryController {
 
@@ -108,5 +111,17 @@ public class WorkflowQueryController {
             @RequestParam(required = false) Boolean finished) {
         return Result.ok(workflowQueryService.pageCcProcesses(
                 page, size, processDefinitionKey, businessKey, finished));
+    }
+
+    @GetMapping("/business-bindings/{businessKey}")
+    @PreAuthorize("hasAuthority('workflow:binding:query')")
+    @Operation(summary = "按业务标识查询流程绑定",
+            description = "需要按钮权限 workflow:binding:query；返回业务单据最近一次流程绑定（businessKey、业务类型、表单 key、"
+                    + "流程定义/实例、发起人、流程状态、起止时间）与启动时流程变量快照；可通过 processInstanceId 精确查询历史某次发起")
+    public Result<BusinessBindingDetail> businessBinding(
+            @PathVariable @Size(max = 128, message = "业务标识长度不能超过 128") String businessKey,
+            @RequestParam(required = false) @Size(max = 128, message = "流程实例 ID 长度不能超过 128")
+            String processInstanceId) {
+        return Result.ok(workflowQueryService.getBusinessBinding(businessKey, processInstanceId));
     }
 }

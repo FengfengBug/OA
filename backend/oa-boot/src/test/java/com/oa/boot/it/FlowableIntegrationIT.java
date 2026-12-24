@@ -101,10 +101,10 @@ class FlowableIntegrationIT {
             assertThat(count).as("Flowable 表 %s 应存在", table).isEqualTo(1);
         }
 
-        // OA 业务表仍由 Flyway 管理（当前 V1-V3），Flowable 不应改动 Flyway 历史
+        // OA 业务表仍由 Flyway 管理（当前 V1-V4），Flowable 不应改动 Flyway 历史
         Integer flywayCount = jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1",
                 Integer.class);
-        assertThat(flywayCount).isGreaterThanOrEqualTo(3);
+        assertThat(flywayCount).isGreaterThanOrEqualTo(4);
         Integer seededIdentityUsers = jdbc.queryForObject("SELECT COUNT(*) FROM ACT_ID_USER", Integer.class);
         assertThat(seededIdentityUsers).isZero();
     }

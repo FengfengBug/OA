@@ -60,15 +60,16 @@ public class WorkflowExecutionController {
     @PreAuthorize("hasAuthority('workflow:instance:start')")
     @OperationLog(module = "流程执行", operation = "启动流程", type = OperationType.CREATE)
     @Operation(summary = "启动流程实例",
-            description = "需要按钮权限 workflow:instance:start；提交流程定义 key、业务标识 businessKey、可选表单标识与业务变量；"
-                    + "自动写入发起人、部门、角色、businessKey、formKey 等标准流程变量；同一业务标识存在运行中实例时返回 409")
+            description = "需要按钮权限 workflow:instance:start；提交流程定义 key、业务标识 businessKey、可选表单标识、业务类型与业务变量；"
+                    + "自动写入发起人、部门、角色、businessKey、formKey 等标准流程变量，并落库业务绑定与流程变量快照；"
+                    + "同一业务标识存在运行中实例时返回 409")
     public Result<WorkflowCommandResult> start(
             @Valid @RequestBody StartProcessRequest request,
             @Parameter(description = "可选幂等键；同一操作人相同幂等键在有效期内重放首次结果")
             @RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String idempotencyKey) {
         return Result.ok(workflowService.startProcess(
                 request.processDefinitionKey(), request.businessKey(), request.formKey(),
-                request.variables(), idempotencyKey));
+                request.businessType(), request.variables(), idempotencyKey));
     }
 
     @PostMapping("/instances/{processInstanceId}/withdraw")

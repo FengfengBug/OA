@@ -1107,7 +1107,7 @@ class WorkflowExecutionHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.7.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.8.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(INSTANCES_PATH)).isTrue();
         assertThat(paths.has(INSTANCES_PATH + "/{processInstanceId}/withdraw")).isTrue();
@@ -1133,6 +1133,9 @@ class WorkflowExecutionHttpIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ACT_HI_PROCINST", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ACT_HI_TASKINST", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ACT_HI_COMMENT", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wf_business_binding", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wf_process_variable", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM biz_approval_record", Integer.class)).isZero();
         Set<String> wfKeys = redis.keys("oa:wf:*");
         assertThat(wfKeys == null || wfKeys.isEmpty()).isTrue();
     }
@@ -1209,6 +1212,15 @@ class WorkflowExecutionHttpIT {
                 .deploymentNameLike(DEPLOYMENT_PREFIX + "%").list()) {
             repositoryService.deleteDeployment(deployment.getId(), true);
         }
+        jdbc.update("DELETE FROM wf_process_variable WHERE business_key LIKE 'WE-IT-%'");
+        jdbc.update("""
+                DELETE FROM biz_approval_record
+                WHERE operator_id BETWEEN 9700 AND 9799 OR business_key LIKE 'WE-IT-%'
+                """);
+        jdbc.update("""
+                DELETE FROM wf_business_binding
+                WHERE initiator_id BETWEEN 9700 AND 9799 OR business_key LIKE 'WE-IT-%'
+                """);
         jdbc.update("""
                 DELETE FROM sys_oper_log
                 WHERE user_id BETWEEN 9700 AND 9799 OR username LIKE 'it_we_%' OR user_agent LIKE 'OA-WE-IT%'

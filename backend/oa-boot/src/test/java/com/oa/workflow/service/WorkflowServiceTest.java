@@ -83,6 +83,7 @@ class WorkflowServiceTest {
     private HistoryService historyService;
     private WorkflowOperatorProvider operatorProvider;
     private WorkflowUserDirectory userDirectory;
+    private WorkflowTrackingService trackingService;
     private InMemoryCommandGuard guard;
     private WorkflowService service;
 
@@ -99,9 +100,10 @@ class WorkflowServiceTest {
         historyService = mock(HistoryService.class);
         operatorProvider = mock(WorkflowOperatorProvider.class);
         userDirectory = mock(WorkflowUserDirectory.class);
+        trackingService = mock(WorkflowTrackingService.class);
         guard = new InMemoryCommandGuard();
         service = new WorkflowService(repositoryService, runtimeService, taskService, historyService,
-                operatorProvider, userDirectory, guard);
+                operatorProvider, userDirectory, guard, trackingService);
 
         when(operatorProvider.currentUserId()).thenReturn(STARTER_ID);
         when(taskService.createTaskQuery()).thenAnswer(invocation -> taskQuery);
@@ -139,7 +141,7 @@ class WorkflowServiceTest {
         variables.put("amount", 6000);
         variables.put("deptApprover", "9701");
 
-        WorkflowCommandResult result = service.startProcess(PROCESS_KEY, BUSINESS_KEY, "leaveForm", variables, null);
+        WorkflowCommandResult result = service.startProcess(PROCESS_KEY, BUSINESS_KEY, "leaveForm", "leave", variables, null);
 
         assertEquals("START", result.action());
         assertEquals(PID, result.processInstanceId());
@@ -167,12 +169,63 @@ class WorkflowServiceTest {
         assertEquals(6000, written.get("amount"));
         assertEquals("9701", written.get("deptApprover"));
 
-        WorkflowCommandResult replay = service.startProcess(PROCESS_KEY, BUSINESS_KEY, "leaveForm", variables, null);
+        WorkflowCommandResult replay = service.startProcess(PROCESS_KEY, BUSINESS_KEY, "leaveForm", "leave", variables, null);
         assertTrue(replay.idempotentReplay());
         assertEquals(PID, replay.processInstanceId());
         assertEquals("RUNNING", replay.status());
         assertFalse(replay.processEnded());
         verify(runtimeService, times(1)).startProcessInstanceById(eq(DEF_ID), eq(BUSINESS_KEY), any());
+
+        ArgumentCaptor<WorkflowTrackingService.StartBindingCommand> startCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.StartBindingCommand.class);
+        verify(trackingService, times(1)).recordStart(startCaptor.capture());
+        WorkflowTrackingService.StartBindingCommand tracking = startCaptor.getValue();
+        assertEquals(BUSINESS_KEY, tracking.businessKey());
+        assertEquals("leave", tracking.businessType());
+        assertEquals("leaveForm", tracking.formKey());
+        assertEquals(DEF_ID, tracking.processDefinitionId());
+        assertEquals(PROCESS_KEY, tracking.processDefinitionKey());
+        assertEquals(PID, tracking.processInstanceId());
+        assertEquals("RUNNING", tracking.processStatus());
+        assertEquals(STARTER_ID, tracking.initiatorId());
+        assertEquals("发起人", tracking.initiatorName());
+        assertEquals(9700L, tracking.initiatorDeptId());
+        assertEquals("9700", tracking.variables().get("initiatorUserId"));
+        assertEquals("leaveForm", tracking.variables().get("formKey"));
+        assertEquals(5, tracking.variables().get("days"));
+        assertEquals(6000, tracking.variables().get("amount"));
+        assertNull(tracking.finishedAt());
+    }
+
+    @Test
+    void startProcessThreeArgOverloadResolvesProcessKeyFromExistingBinding() {
+        when(userDirectory.findActiveUser(STARTER_ID)).thenReturn(Optional.of(
+                new WorkflowUserProfile(STARTER_ID, "starter", null, null, List.of())));
+        com.oa.workflow.entity.WorkflowBusinessBinding binding =
+                new com.oa.workflow.entity.WorkflowBusinessBinding();
+        binding.setProcessDefinitionKey("boundLeaveFlow");
+        when(trackingService.findLatestBindingByBusinessAndForm(BUSINESS_KEY, "leaveForm"))
+                .thenReturn(Optional.of(binding));
+        ProcessDefinitionQuery definitionQuery = mock(ProcessDefinitionQuery.class, Answers.RETURNS_SELF);
+        when(repositoryService.createProcessDefinitionQuery()).thenReturn(definitionQuery);
+        ProcessDefinition definition = definition(0);
+        when(definitionQuery.listPage(0, 1)).thenReturn(List.of(definition));
+        ProcessInstance instance = mock(ProcessInstance.class);
+        when(instance.getId()).thenReturn(PID);
+        when(runtimeService.startProcessInstanceById(eq(DEF_ID), eq(BUSINESS_KEY), any())).thenReturn(instance);
+        when(processQuery.count()).thenReturn(0L);
+        when(processQuery.singleResult()).thenReturn(null);
+        when(taskQuery.list()).thenReturn(List.of());
+
+        WorkflowCommandResult result = service.startProcess(BUSINESS_KEY, "leaveForm", Map.of("days", 1));
+
+        assertEquals("COMPLETED", result.status());
+        verify(definitionQuery).processDefinitionKey("boundLeaveFlow");
+        ArgumentCaptor<WorkflowTrackingService.StartBindingCommand> startCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.StartBindingCommand.class);
+        verify(trackingService).recordStart(startCaptor.capture());
+        assertEquals("leaveForm", startCaptor.getValue().businessType());
+        assertEquals("leaveForm", startCaptor.getValue().formKey());
     }
 
     @Test
@@ -294,6 +347,19 @@ class WorkflowServiceTest {
         assertTrue(replay.idempotentReplay());
         assertEquals("task-2", replay.activeTaskIds().getFirst());
         verify(taskService, times(1)).complete(TASK_ID);
+
+        ArgumentCaptor<WorkflowTrackingService.ApprovalActionCommand> actionCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.ApprovalActionCommand.class);
+        verify(trackingService, times(1)).recordAction(actionCaptor.capture());
+        assertEquals("APPROVE", actionCaptor.getValue().action());
+        assertEquals("APPROVED", actionCaptor.getValue().resultStatus());
+        assertEquals("同意", actionCaptor.getValue().commentText());
+        assertEquals(TASK_ID, actionCaptor.getValue().taskId());
+        assertEquals("部门审批", actionCaptor.getValue().taskName());
+        assertEquals(APPROVER_ID, actionCaptor.getValue().operatorId());
+        assertEquals(PROCESS_KEY, actionCaptor.getValue().processDefinitionKey());
+        assertEquals(BUSINESS_KEY, actionCaptor.getValue().businessKey());
+        verify(trackingService, never()).updateProcessStatus(anyString(), anyString(), any());
     }
 
     @Test
@@ -310,6 +376,13 @@ class WorkflowServiceTest {
         assertTrue(result.processEnded());
         assertTrue(result.activeTaskIds().isEmpty());
         verify(taskService).addComment(TASK_ID, PID, "approve", "同意");
+        ArgumentCaptor<WorkflowTrackingService.ApprovalActionCommand> actionCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.ApprovalActionCommand.class);
+        verify(trackingService).recordAction(actionCaptor.capture());
+        assertEquals("APPROVE", actionCaptor.getValue().action());
+        assertEquals("COMPLETED", actionCaptor.getValue().resultStatus());
+        assertEquals("同意", actionCaptor.getValue().commentText());
+        verify(trackingService).updateProcessStatus(eq(PID), eq("COMPLETED"), any());
     }
 
     @Test
@@ -382,6 +455,12 @@ class WorkflowServiceTest {
         assertFalse(result.processEnded());
         verify(taskService).resolveTask(TASK_ID);
         verify(taskService, never()).complete(anyString());
+        ArgumentCaptor<WorkflowTrackingService.ApprovalActionCommand> actionCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.ApprovalActionCommand.class);
+        verify(trackingService).recordAction(actionCaptor.capture());
+        assertEquals("APPROVE", actionCaptor.getValue().action());
+        assertEquals("DELEGATE_RESOLVED", actionCaptor.getValue().resultStatus());
+        assertEquals("已核实", actionCaptor.getValue().commentText());
     }
 
     @Test
@@ -484,9 +563,18 @@ class WorkflowServiceTest {
         verify(taskService).addComment(TASK_ID, PID, "reject", "不同意");
         verify(runtimeService).deleteProcessInstance(PID, "驳回: 不同意");
 
+        ArgumentCaptor<WorkflowTrackingService.ApprovalActionCommand> rejectCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.ApprovalActionCommand.class);
+        verify(trackingService).recordAction(rejectCaptor.capture());
+        assertEquals("REJECT", rejectCaptor.getValue().action());
+        assertEquals("REJECTED", rejectCaptor.getValue().resultStatus());
+        assertEquals("不同意", rejectCaptor.getValue().commentText());
+        verify(trackingService).updateProcessStatus(eq(PID), eq("REJECTED"), any());
+
         WorkflowCommandResult replay = service.reject(TASK_ID, null, "不同意");
         assertTrue(replay.idempotentReplay());
         verify(runtimeService, times(1)).deleteProcessInstance(PID, "驳回: 不同意");
+        verify(trackingService, times(1)).recordAction(any());
     }
 
     @Test
@@ -506,6 +594,14 @@ class WorkflowServiceTest {
         assertEquals("填错了", result.comment());
         verify(taskService).addComment(TASK_ID, PID, "withdraw", "填错了");
         verify(runtimeService).deleteProcessInstance(PID, "填错了");
+        ArgumentCaptor<WorkflowTrackingService.ApprovalActionCommand> withdrawCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.ApprovalActionCommand.class);
+        verify(trackingService).recordAction(withdrawCaptor.capture());
+        assertEquals("WITHDRAW", withdrawCaptor.getValue().action());
+        assertEquals("WITHDRAWN", withdrawCaptor.getValue().resultStatus());
+        assertEquals("填错了", withdrawCaptor.getValue().commentText());
+        assertEquals(TASK_ID, withdrawCaptor.getValue().taskId());
+        verify(trackingService).updateProcessStatus(eq(PID), eq("WITHDRAWN"), any());
 
         WorkflowCommandResult replay = service.withdraw(PID, "填错了", null);
         assertTrue(replay.idempotentReplay());
@@ -750,6 +846,14 @@ class WorkflowServiceTest {
         assertTrue(naturalNoop.newlyCcUserIds().isEmpty());
         assertEquals("再次提醒", naturalNoop.comment());
         verify(taskService, times(2)).addComment(any(), anyString(), anyString(), anyString());
+        ArgumentCaptor<WorkflowTrackingService.ApprovalActionCommand> ccCaptor =
+                ArgumentCaptor.forClass(WorkflowTrackingService.ApprovalActionCommand.class);
+        verify(trackingService, times(2)).recordAction(ccCaptor.capture());
+        assertEquals("CC", ccCaptor.getAllValues().get(0).action());
+        assertEquals(APPROVER2_ID, ccCaptor.getAllValues().get(0).targetUserId());
+        assertEquals("请知悉", ccCaptor.getAllValues().get(0).commentText());
+        assertEquals("CC", ccCaptor.getAllValues().get(1).action());
+        assertEquals(GM_ID, ccCaptor.getAllValues().get(1).targetUserId());
     }
 
     @Test
@@ -815,6 +919,7 @@ class WorkflowServiceTest {
     private Task task(String id, String pid, String definitionKey, String assignee) {
         Task task = mock(Task.class);
         when(task.getId()).thenReturn(id);
+        when(task.getName()).thenReturn("部门审批");
         when(task.getProcessInstanceId()).thenReturn(pid);
         when(task.getTaskDefinitionKey()).thenReturn(definitionKey);
         when(task.getProcessDefinitionId()).thenReturn(DEF_ID);

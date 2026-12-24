@@ -29,6 +29,21 @@ public final class WorkflowConstants {
 
     public static final String IDENTITY_LINK_ADD_SIGN = "addSign";
 
+    public static final String ACTION_START = "START";
+    public static final String ACTION_APPROVE = "APPROVE";
+    public static final String ACTION_REJECT = "REJECT";
+    public static final String ACTION_WITHDRAW = "WITHDRAW";
+    public static final String ACTION_TRANSFER = "TRANSFER";
+    public static final String ACTION_ADD_SIGN = "ADD_SIGN";
+    public static final String ACTION_DELEGATE = "DELEGATE";
+    public static final String ACTION_URGE = "URGE";
+    public static final String ACTION_CC = "CC";
+
+    public static final String STATUS_RUNNING = "RUNNING";
+    public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_WITHDRAWN = "WITHDRAWN";
+    public static final String STATUS_REJECTED = "REJECTED";
+
     private WorkflowConstants() {
     }
 }

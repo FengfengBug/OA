@@ -3,7 +3,6 @@ package com.oa.workflow.service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -16,10 +15,13 @@ import java.util.Set;
 import com.oa.common.api.PageResult;
 import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
+import com.oa.workflow.dto.BusinessBindingDetail;
 import com.oa.workflow.dto.CcProcessItem;
 import com.oa.workflow.dto.DoneTaskItem;
 import com.oa.workflow.dto.StartedProcessItem;
 import com.oa.workflow.dto.TodoTaskItem;
+import com.oa.workflow.entity.BizApprovalRecord;
+import com.oa.workflow.entity.WorkflowBusinessBinding;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
 
 import org.flowable.engine.HistoryService;
@@ -31,8 +33,6 @@ import org.flowable.task.api.DelegationState;
 import org.flowable.task.api.NativeTaskQuery;
 import org.flowable.task.api.Task;
 import org.flowable.task.api.TaskQuery;
-import org.flowable.task.api.history.HistoricTaskInstance;
-import org.flowable.task.api.history.HistoricTaskInstanceQuery;
 import org.springframework.stereotype.Service;
 
 /**
@@ -44,12 +44,15 @@ import org.springframework.stereotype.Service;
  *       {@code addSign} 或任务局部变量 {@code wfAddSignParticipants} 命中）且尚未在
  *       {@code wfAddSignApproved} 中同意的人；委派 {@code PENDING} 时仅被委派人可见。待办使用 Flowable
  *       {@link NativeTaskQuery} 对任务表与身份链接/变量表做集合查询，保证总数与分页准确，不引入全量内存过滤。</li>
- *   <li><b>已办</b>：基于 Flowable 历史评论中的 {@code approve}/{@code reject} 记录，作者为当前用户；
- *       因此加签中间参与人的同意、委派处理完成的退回都能计入已办。转办、加签、委派、催办、撤回不计入已办。
- *       在 Task4.5 审批记录落库前，该实现按当前用户的审批评论做内存过滤与分页。</li>
+ *   <li><b>已办</b>：读取业务侧审批记录 {@code biz_approval_record} 中 {@code action IN ('APPROVE','REJECT')}
+ *       且 {@code operator_id = 当前用户} 的记录，直接 SQL 过滤与分页（按操作时间倒序、记录 ID 倒序）；
+ *       加签中间参与人的同意、委派处理完成的退回均在落库时记为 APPROVE，因此都能计入已办。
+ *       转办、加签、委派、催办、撤回、抄送不计入已办。</li>
  *   <li><b>我发起的</b>：Flowable 历史流程实例 {@code startedBy} 当前用户，自动关联当前活动任务与结束状态。</li>
  *   <li><b>抄送我的</b>：读取类型为 {@code cc:<当前用户ID>} 的历史评论（每个流程仅保留最近一次抄送），
  *       流程结束、撤回或驳回后仍可查询。</li>
+ *   <li><b>业务绑定</b>：按 businessKey 查询 {@code wf_business_binding}（默认最新一次发起，可指定流程实例），
+ *       并附带 {@code wf_process_variable} 中的启动流程变量快照。</li>
  * </ul>
  */
 @Service
@@ -72,14 +75,17 @@ public class WorkflowQueryService {
     private final TaskService taskService;
     private final HistoryService historyService;
     private final WorkflowOperatorProvider operatorProvider;
+    private final WorkflowTrackingService trackingService;
 
     public WorkflowQueryService(
             TaskService taskService,
             HistoryService historyService,
-            WorkflowOperatorProvider operatorProvider) {
+            WorkflowOperatorProvider operatorProvider,
+            WorkflowTrackingService trackingService) {
         this.taskService = taskService;
         this.historyService = historyService;
         this.operatorProvider = operatorProvider;
+        this.trackingService = trackingService;
     }
 
     // ---------------------------------------------------------------------
@@ -260,117 +266,107 @@ public class WorkflowQueryService {
                 "业务标识长度不能超过 " + MAX_BUSINESS_KEY_LENGTH);
         String safeTaskName = optionalText(taskName, MAX_TASK_NAME_LENGTH,
                 "任务名称长度不能超过 " + MAX_TASK_NAME_LENGTH);
-        List<String> commentTypes = parseDoneActionTypes(action);
-
-        List<Comment> comments = new ArrayList<>();
-        for (String type : commentTypes) {
-            List<Comment> rows = taskService.getCommentsByType(type);
-            if (rows == null) {
-                continue;
-            }
-            for (Comment row : rows) {
-                if (row != null && operator.equals(row.getUserId()) && row.getProcessInstanceId() != null) {
-                    comments.add(row);
-                }
-            }
-        }
-        comments.sort(Comparator
-                .comparing(Comment::getTime, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(Comment::getId, Comparator.nullsLast(Comparator.reverseOrder())));
-
-        if (comments.isEmpty()) {
-            return PageResult.of(0L, safePage, safeSize, List.of());
+        List<String> actions = parseDoneActions(action);
+        PageResult<BizApprovalRecord> pageResult = trackingService.pageDoneRecords(
+                Long.parseLong(operator), (int) safePage, (int) safeSize,
+                safeKey, safeBusinessKey, safeTaskName, actions);
+        if (pageResult.total() <= 0 || pageResult.records().isEmpty()) {
+            return PageResult.of(pageResult.total(), safePage, safeSize, List.of());
         }
 
-        Set<String> taskIds = new LinkedHashSet<>();
-        for (Comment comment : comments) {
-            if (comment.getTaskId() != null) {
-                taskIds.add(comment.getTaskId());
-            }
-        }
-        Map<String, HistoricTaskInstance> tasks = loadHistoricTasks(taskIds);
         Set<String> pids = new LinkedHashSet<>();
-        for (Comment comment : comments) {
-            pids.add(comment.getProcessInstanceId());
-        }
-        for (HistoricTaskInstance task : tasks.values()) {
-            if (task != null && task.getProcessInstanceId() != null) {
-                pids.add(task.getProcessInstanceId());
+        for (BizApprovalRecord record : pageResult.records()) {
+            if (record.getProcessInstanceId() != null) {
+                pids.add(record.getProcessInstanceId());
             }
         }
         Map<String, HistoricProcessInstance> processes = loadHistoricProcesses(pids, true);
 
-        List<Comment> filtered = new ArrayList<>();
-        for (Comment comment : comments) {
-            HistoricProcessInstance process = processes.get(comment.getProcessInstanceId());
-            HistoricTaskInstance task = comment.getTaskId() == null ? null : tasks.get(comment.getTaskId());
-            if (safeKey != null && (process == null || !safeKey.equals(process.getProcessDefinitionKey()))) {
-                continue;
-            }
-            if (safeBusinessKey != null
-                    && (process == null || !containsIgnoreCase(process.getBusinessKey(), safeBusinessKey))) {
-                continue;
-            }
-            if (safeTaskName != null
-                    && (task == null || !containsIgnoreCase(task.getName(), safeTaskName))) {
-                continue;
-            }
-            filtered.add(comment);
-        }
-
-        long total = filtered.size();
-        long offset = (safePage - 1) * safeSize;
-        if (total <= 0 || offset >= total) {
-            return PageResult.of(total, safePage, safeSize, List.of());
-        }
-        int fromIndex = (int) Math.min(offset, Integer.MAX_VALUE);
-        int toIndex = (int) Math.min(offset + safeSize, total);
-        List<Comment> pageRows = filtered.subList(fromIndex, toIndex);
-
         Map<String, String> statusCache = new HashMap<>();
-        List<DoneTaskItem> items = new ArrayList<>(pageRows.size());
-        for (Comment comment : pageRows) {
-            HistoricProcessInstance process = processes.get(comment.getProcessInstanceId());
-            HistoricTaskInstance task = comment.getTaskId() == null ? null : tasks.get(comment.getTaskId());
+        List<DoneTaskItem> items = new ArrayList<>(pageResult.records().size());
+        for (BizApprovalRecord record : pageResult.records()) {
+            HistoricProcessInstance process = processes.get(record.getProcessInstanceId());
             Map<String, Object> processVars = process == null ? Map.of() : safeMap(process.getProcessVariables());
             boolean processFinished = process != null && process.getEndTime() != null;
+            String definitionId = process == null ? record.getProcessDefinitionId() : process.getProcessDefinitionId();
+            String definitionKey = process == null ? record.getProcessDefinitionKey() : process.getProcessDefinitionKey();
             items.add(new DoneTaskItem(
-                    comment.getId(),
-                    comment.getTaskId(),
-                    task == null ? null : task.getName(),
-                    task == null ? null : task.getTaskDefinitionKey(),
-                    comment.getProcessInstanceId(),
-                    process == null ? null : process.getProcessDefinitionId(),
-                    process == null ? null : process.getProcessDefinitionKey(),
-                    process == null ? null
-                            : firstNonBlank(process.getProcessDefinitionName(), process.getProcessDefinitionKey()),
-                    process == null ? null : process.getBusinessKey(),
+                    record.getCommentId(),
+                    record.getTaskId(),
+                    record.getTaskName(),
+                    record.getTaskDefinitionKey(),
+                    record.getProcessInstanceId(),
+                    definitionId,
+                    definitionKey,
+                    process == null ? definitionKey
+                            : firstNonBlank(process.getProcessDefinitionName(), definitionKey),
+                    process == null ? record.getBusinessKey() : process.getBusinessKey(),
                     asString(processVars.get(WorkflowConstants.VAR_FORM_KEY)),
                     process == null ? null
                             : firstNonBlank(process.getStartUserId(),
                                     asString(processVars.get(WorkflowConstants.VAR_INITIATOR_USER_ID))),
                     asString(processVars.get(WorkflowConstants.VAR_INITIATOR_NAME)),
-                    WorkflowConstants.COMMENT_REJECT.equals(comment.getType()) ? "REJECT" : "APPROVE",
-                    comment.getFullMessage(),
+                    record.getAction(),
+                    record.getCommentText(),
                     process == null ? null : resolveProcessStatus(process, statusCache),
                     processFinished,
-                    toInstant(comment.getTime())));
+                    trackingService.toInstantForQuery(record.getOccurredAt())));
         }
-        return PageResult.of(total, safePage, safeSize, items);
+        return PageResult.of(pageResult.total(), safePage, safeSize, items);
     }
 
-    private List<String> parseDoneActionTypes(String action) {
+    private List<String> parseDoneActions(String action) {
         String normalized = optionalText(action, MAX_ACTION_LENGTH,
                 "已办动作长度不能超过 " + MAX_ACTION_LENGTH);
         if (normalized == null) {
-            return List.of(WorkflowConstants.COMMENT_APPROVE, WorkflowConstants.COMMENT_REJECT);
+            return List.of(WorkflowConstants.ACTION_APPROVE, WorkflowConstants.ACTION_REJECT);
         }
         return switch (normalized.toUpperCase(Locale.ROOT)) {
-            case "APPROVE" -> List.of(WorkflowConstants.COMMENT_APPROVE);
-            case "REJECT" -> List.of(WorkflowConstants.COMMENT_REJECT);
+            case "APPROVE" -> List.of(WorkflowConstants.ACTION_APPROVE);
+            case "REJECT" -> List.of(WorkflowConstants.ACTION_REJECT);
             default -> throw new BusinessException(ResultCode.BAD_REQUEST,
                     "已办动作只能为 APPROVE 或 REJECT");
         };
+    }
+
+    // ---------------------------------------------------------------------
+    // 业务绑定
+    // ---------------------------------------------------------------------
+
+    /**
+     * 按业务标识查询流程绑定详情（默认最新一次发起，可通过 processInstanceId 指定历史流程实例），
+     * 附带启动时流程变量快照。
+     *
+     * @param businessKey       业务标识（必填）
+     * @param processInstanceId 流程实例 ID（可选，精确指定某次发起）
+     */
+    public BusinessBindingDetail getBusinessBinding(String businessKey, String processInstanceId) {
+        currentOperator();
+        String safeBusinessKey = requireText(businessKey, MAX_BUSINESS_KEY_LENGTH,
+                "业务标识 businessKey 不能为空", "业务标识长度不能超过 " + MAX_BUSINESS_KEY_LENGTH);
+        String safePid = optionalText(processInstanceId, WorkflowService.MAX_ID_LENGTH,
+                "流程实例 ID 长度不能超过 " + WorkflowService.MAX_ID_LENGTH);
+        WorkflowBusinessBinding binding = trackingService.findBinding(safeBusinessKey, safePid)
+                .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND,
+                        "业务绑定不存在: " + safeBusinessKey
+                                + (safePid == null ? "" : " / " + safePid)));
+        Map<String, Object> variables = trackingService.listVariables(binding.getProcessInstanceId());
+        return new BusinessBindingDetail(
+                binding.getId(),
+                binding.getBusinessKey(),
+                binding.getBusinessType(),
+                binding.getFormKey(),
+                binding.getProcessDefinitionId(),
+                binding.getProcessDefinitionKey(),
+                binding.getProcessInstanceId(),
+                binding.getProcessStatus(),
+                binding.getFinishedAt() != null,
+                binding.getInitiatorId() == null ? null : Long.toString(binding.getInitiatorId()),
+                binding.getInitiatorName(),
+                binding.getInitiatorDeptId() == null ? null : Long.toString(binding.getInitiatorDeptId()),
+                trackingService.toInstantForQuery(binding.getStartedAt()),
+                trackingService.toInstantForQuery(binding.getFinishedAt()),
+                variables);
     }
 
     // ---------------------------------------------------------------------
@@ -595,26 +591,6 @@ public class WorkflowQueryService {
         return result;
     }
 
-    private Map<String, HistoricTaskInstance> loadHistoricTasks(Collection<String> taskIds) {
-        Map<String, HistoricTaskInstance> result = new LinkedHashMap<>();
-        if (taskIds == null || taskIds.isEmpty()) {
-            return result;
-        }
-        for (List<String> chunk : partition(taskIds)) {
-            HistoricTaskInstanceQuery query = historyService.createHistoricTaskInstanceQuery().taskIds(chunk);
-            List<HistoricTaskInstance> rows = query.list();
-            if (rows == null) {
-                continue;
-            }
-            for (HistoricTaskInstance row : rows) {
-                if (row != null && row.getId() != null) {
-                    result.putIfAbsent(row.getId(), row);
-                }
-            }
-        }
-        return result;
-    }
-
     private Map<String, HistoricProcessInstance> loadHistoricProcesses(Collection<String> pids,
             boolean includeVariables) {
         Map<String, HistoricProcessInstance> result = new LinkedHashMap<>();
@@ -819,6 +795,17 @@ public class WorkflowQueryService {
             return first;
         }
         return second != null && !second.isBlank() ? second : null;
+    }
+
+    private String requireText(String value, int maxLength, String blankMessage, String tooLongMessage) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, blankMessage);
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > maxLength) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, tooLongMessage);
+        }
+        return trimmed;
     }
 
     private String optionalText(String value, int maxLength, String tooLongMessage) {

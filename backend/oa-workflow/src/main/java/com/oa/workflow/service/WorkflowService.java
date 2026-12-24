@@ -21,6 +21,7 @@ import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
 import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
+import com.oa.workflow.entity.WorkflowBusinessBinding;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
 import com.oa.workflow.spi.WorkflowUserDirectory;
@@ -78,6 +79,7 @@ public class WorkflowService {
     public static final int MAX_ID_LENGTH = 128;
     public static final int MAX_PROCESS_KEY_LENGTH = 64;
     public static final int MAX_BUSINESS_KEY_LENGTH = 128;
+    public static final int MAX_BUSINESS_TYPE_LENGTH = 64;
     public static final int MAX_FORM_KEY_LENGTH = 128;
     public static final int MAX_COMMENT_LENGTH = 1000;
     public static final int MAX_MESSAGE_LENGTH = 500;
@@ -115,6 +117,7 @@ public class WorkflowService {
     private final WorkflowOperatorProvider operatorProvider;
     private final WorkflowUserDirectory userDirectory;
     private final WorkflowCommandGuard commandGuard;
+    private final WorkflowTrackingService trackingService;
 
     public WorkflowService(
             RepositoryService repositoryService,
@@ -123,7 +126,8 @@ public class WorkflowService {
             HistoryService historyService,
             WorkflowOperatorProvider operatorProvider,
             WorkflowUserDirectory userDirectory,
-            WorkflowCommandGuard commandGuard) {
+            WorkflowCommandGuard commandGuard,
+            WorkflowTrackingService trackingService) {
         this.repositoryService = repositoryService;
         this.runtimeService = runtimeService;
         this.taskService = taskService;
@@ -131,6 +135,7 @@ public class WorkflowService {
         this.operatorProvider = operatorProvider;
         this.userDirectory = userDirectory;
         this.commandGuard = commandGuard;
+        this.trackingService = trackingService;
     }
 
     // ---------------------------------------------------------------------
@@ -140,18 +145,26 @@ public class WorkflowService {
     /**
      * 路线图约定的三参启动重载：{@code startProcess(businessKey, formKey, variables)}。
      *
-     * <p>Flowable 启动必须提供流程定义 key；在 Task4.5 业务绑定表落地前，本重载将 {@code formKey}
-     * 同时作为流程定义 key 与表单变量。推荐使用显式传入 {@code processDefinitionKey} 的重载或 HTTP 接口。</p>
+     * <p>Task4.5 业务绑定表落地后，流程定义 key 与表单 key 分离解析：优先复用该业务单据
+     * 最近一次同表单绑定记录的流程定义 key；首次发起且尚无绑定时（表单定义映射表在 Task5.1 落地前）
+     * 回退把 {@code formKey} 作为流程定义 key，业务类型回退为流程定义 key。推荐使用显式传入
+     * {@code processDefinitionKey} 的重载或 HTTP 接口。</p>
      */
     @Transactional(rollbackFor = Exception.class)
     public WorkflowCommandResult startProcess(String businessKey, String formKey, Map<String, Object> variables) {
+        String safeBusinessKey = requireText(businessKey, MAX_BUSINESS_KEY_LENGTH,
+                "业务标识 businessKey 不能为空", "业务标识 businessKey 长度不能超过 " + MAX_BUSINESS_KEY_LENGTH);
         String safeFormKey = requireText(formKey, MAX_FORM_KEY_LENGTH,
                 "formKey 不能为空", "formKey 长度不能超过 " + MAX_FORM_KEY_LENGTH);
-        return startProcessInternal(safeFormKey, businessKey, safeFormKey, variables, null);
+        String processKey = trackingService.findLatestBindingByBusinessAndForm(safeBusinessKey, safeFormKey)
+                .map(WorkflowBusinessBinding::getProcessDefinitionKey)
+                .filter(key -> key != null && !key.isBlank())
+                .orElse(safeFormKey);
+        return startProcessInternal(processKey, safeBusinessKey, safeFormKey, null, variables, null);
     }
 
     /**
-     * 启动流程实例（显式流程定义 key）。
+     * 启动流程实例（显式流程定义 key，业务类型默认回退 formKey 或流程定义 key）。
      *
      * @param processDefinitionKey 流程定义 key
      * @param businessKey          业务标识（必填，运行中唯一）
@@ -162,11 +175,27 @@ public class WorkflowService {
     @Transactional(rollbackFor = Exception.class)
     public WorkflowCommandResult startProcess(String processDefinitionKey, String businessKey, String formKey,
             Map<String, Object> variables, String requestId) {
-        return startProcessInternal(processDefinitionKey, businessKey, formKey, variables, requestId);
+        return startProcessInternal(processDefinitionKey, businessKey, formKey, null, variables, requestId);
+    }
+
+    /**
+     * 启动流程实例（显式流程定义 key 与业务类型）。
+     *
+     * @param processDefinitionKey 流程定义 key
+     * @param businessKey          业务标识（必填，运行中唯一）
+     * @param formKey              表单标识（可选，写入流程变量 formKey）
+     * @param businessType         业务类型（可选，写入业务绑定；为空时回退 formKey 或流程定义 key）
+     * @param variables            业务变量（金额、天数、角色标识等，禁止覆盖系统保留变量）
+     * @param requestId            调用方幂等键（可选，对应 HTTP 头 Idempotency-Key）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public WorkflowCommandResult startProcess(String processDefinitionKey, String businessKey, String formKey,
+            String businessType, Map<String, Object> variables, String requestId) {
+        return startProcessInternal(processDefinitionKey, businessKey, formKey, businessType, variables, requestId);
     }
 
     private WorkflowCommandResult startProcessInternal(String processDefinitionKey, String businessKey, String formKey,
-            Map<String, Object> variables, String requestId) {
+            String businessType, Map<String, Object> variables, String requestId) {
         long operatorId = requireOperatorId();
         String operator = Long.toString(operatorId);
         String safeProcessKey = requireText(processDefinitionKey, MAX_PROCESS_KEY_LENGTH,
@@ -175,6 +204,11 @@ public class WorkflowService {
                 "业务标识 businessKey 不能为空", "业务标识 businessKey 长度不能超过 " + MAX_BUSINESS_KEY_LENGTH);
         String safeFormKey = optionalText(formKey, MAX_FORM_KEY_LENGTH,
                 "表单标识 formKey 长度不能超过 " + MAX_FORM_KEY_LENGTH);
+        String safeBusinessType = optionalText(businessType, MAX_BUSINESS_TYPE_LENGTH,
+                "业务类型 businessType 长度不能超过 " + MAX_BUSINESS_TYPE_LENGTH);
+        String fallbackBusinessType = safeFormKey != null && safeFormKey.length() <= MAX_BUSINESS_TYPE_LENGTH
+                ? safeFormKey : safeProcessKey;
+        String effectiveBusinessType = safeBusinessType != null ? safeBusinessType : fallbackBusinessType;
         String safeRequestId = normalizeRequestId(requestId);
         Map<String, Object> callerVariables = validateVariables(variables);
         WorkflowUserProfile profile = userDirectory.findActiveUser(operatorId)
@@ -224,13 +258,21 @@ public class WorkflowService {
                     ProcessInstance instance = runtimeService.startProcessInstanceById(
                             definition.getId(), safeBusinessKey, vars);
                     String pid = instance.getId();
+                    Instant now = Instant.now();
                     boolean ended = !isProcessRunning(pid);
                     List<String> active = ended ? List.of() : activeTaskIds(pid);
+                    String status = ended ? WorkflowConstants.STATUS_COMPLETED : WorkflowConstants.STATUS_RUNNING;
                     WorkflowCommandResult result = new WorkflowCommandResult(
                             "START", pid, definition.getId(), definition.getKey(), safeBusinessKey,
                             null, null, null, operator, null, null,
-                            ended ? "COMPLETED" : "RUNNING", null, active, List.of(),
-                            ended, 0, false, Instant.now());
+                            status, null, active, List.of(),
+                            ended, 0, false, now);
+                    String initiatorName = displayName(profile);
+                    trackingService.recordStart(new WorkflowTrackingService.StartBindingCommand(
+                            safeBusinessKey, effectiveBusinessType, safeFormKey,
+                            definition.getId(), definition.getKey(), pid, status,
+                            operatorId, initiatorName, profile.deptId(), vars,
+                            now, ended ? now : null));
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -283,10 +325,11 @@ public class WorkflowService {
                     if (task.getAssignee() == null || !operator.equals(task.getAssignee())) {
                         throw new BusinessException(ResultCode.FORBIDDEN, "无权处理该任务");
                     }
-                    taskService.addComment(safeTaskId, task.getProcessInstanceId(),
+                    Instant now = Instant.now();
+                    Comment flowableComment = taskService.addComment(safeTaskId, task.getProcessInstanceId(),
                             WorkflowConstants.COMMENT_APPROVE, defaultComment(safeComment, "同意"));
                     taskService.complete(safeTaskId);
-                    return completeApprovedResult(task, operator, safeComment, idKey);
+                    return completeApprovedResult(task, operator, safeComment, commentId(flowableComment), idKey, now);
                 });
     }
 
@@ -297,8 +340,10 @@ public class WorkflowService {
         if (owner == null || owner.isBlank()) {
             throw new BusinessException(ResultCode.CONFLICT, "委派任务缺少原办理人，无法退回");
         }
-        taskService.addComment(taskId, pid, WorkflowConstants.COMMENT_APPROVE,
-                defaultComment(comment, "委派处理完成，退回原办理人确认"));
+        String effectiveComment = defaultComment(comment, "委派处理完成，退回原办理人确认");
+        Instant now = Instant.now();
+        Comment flowableComment = taskService.addComment(taskId, pid, WorkflowConstants.COMMENT_APPROVE,
+                effectiveComment);
         taskService.resolveTask(taskId);
         Task resolved = findActiveTask(taskId);
         if (resolved == null) {
@@ -310,7 +355,10 @@ public class WorkflowService {
                 "APPROVE", pid, meta.processDefinitionId(), meta.processDefinitionKey(), meta.businessKey(),
                 taskId, task.getTaskDefinitionKey(), null, operator, assignee, owner,
                 "DELEGATE_RESOLVED", comment, activeTaskIds(pid), List.of(),
-                false, 0, false, Instant.now());
+                false, 0, false, now);
+        recordAction(meta, pid, taskId, task.getName(), task.getTaskDefinitionKey(),
+                WorkflowConstants.ACTION_APPROVE, "DELEGATE_RESOLVED", operator, null, null,
+                commentId(flowableComment), effectiveComment, now);
         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
         return result;
     }
@@ -326,45 +374,60 @@ public class WorkflowService {
                 taskService.getVariableLocal(taskId, WorkflowConstants.VAR_ADD_SIGN_APPROVED));
         if (approved.contains(operator)) {
             List<String> pending = pendingUsers(participants, approved);
-            return buildSignPendingResult(task, operator, comment, pending, true);
+            return buildSignPendingResult(task, operator, comment, pending, true, Instant.now());
         }
 
-        taskService.addComment(taskId, pid, WorkflowConstants.COMMENT_APPROVE, defaultComment(comment, "同意"));
+        Instant now = Instant.now();
+        String effectiveComment = defaultComment(comment, "同意");
+        Comment flowableComment = taskService.addComment(taskId, pid, WorkflowConstants.COMMENT_APPROVE,
+                effectiveComment);
         List<String> updatedApproved = new ArrayList<>(approved);
         updatedApproved.add(operator);
         taskService.setVariableLocal(taskId, WorkflowConstants.VAR_ADD_SIGN_APPROVED, csv(updatedApproved));
         List<String> pending = pendingUsers(participants, updatedApproved);
         if (!pending.isEmpty()) {
-            WorkflowCommandResult result = buildSignPendingResult(task, operator, comment, pending, false);
+            WorkflowCommandResult result = buildSignPendingResult(task, operator, comment, pending, false, now);
+            ProcessMeta meta = loadProcessMeta(pid, task.getProcessDefinitionId());
+            recordAction(meta, pid, taskId, task.getName(), task.getTaskDefinitionKey(),
+                    WorkflowConstants.ACTION_APPROVE, "SIGN_PENDING", operator, null, null,
+                    commentId(flowableComment), effectiveComment, now);
             saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
             return result;
         }
 
         taskService.complete(taskId);
-        return completeApprovedResult(task, operator, comment, idKey);
+        return completeApprovedResult(task, operator, comment, commentId(flowableComment), idKey, now);
     }
 
     private WorkflowCommandResult buildSignPendingResult(Task task, String operator, String comment,
-            List<String> pending, boolean replayFlag) {
+            List<String> pending, boolean replayFlag, Instant now) {
         String pid = task.getProcessInstanceId();
         ProcessMeta meta = loadProcessMeta(pid, task.getProcessDefinitionId());
         return new WorkflowCommandResult(
                 "APPROVE", pid, meta.processDefinitionId(), meta.processDefinitionKey(), meta.businessKey(),
                 task.getId(), task.getTaskDefinitionKey(), null, operator, task.getAssignee(), task.getOwner(),
                 "SIGN_PENDING", comment, activeTaskIds(pid), pending,
-                false, 0, replayFlag, Instant.now());
+                false, 0, replayFlag, now);
     }
 
-    private WorkflowCommandResult completeApprovedResult(Task task, String operator, String comment, String idKey) {
+    private WorkflowCommandResult completeApprovedResult(Task task, String operator, String comment,
+            String commentId, String idKey, Instant now) {
         String pid = task.getProcessInstanceId();
         ProcessMeta meta = loadProcessMeta(pid, task.getProcessDefinitionId());
         boolean ended = !isProcessRunning(pid);
         List<String> active = ended ? List.of() : activeTaskIds(pid);
+        String status = ended ? WorkflowConstants.STATUS_COMPLETED : "APPROVED";
         WorkflowCommandResult result = new WorkflowCommandResult(
                 "APPROVE", pid, meta.processDefinitionId(), meta.processDefinitionKey(), meta.businessKey(),
                 task.getId(), task.getTaskDefinitionKey(), null, operator, operator, null,
-                ended ? "COMPLETED" : "APPROVED", comment, active, List.of(),
-                ended, 0, false, Instant.now());
+                status, comment, active, List.of(),
+                ended, 0, false, now);
+        recordAction(meta, pid, task.getId(), task.getName(), task.getTaskDefinitionKey(),
+                WorkflowConstants.ACTION_APPROVE, status, operator, null, null,
+                commentId, defaultComment(comment, "同意"), now);
+        if (ended) {
+            trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_COMPLETED, now);
+        }
         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
         return result;
     }
@@ -414,7 +477,9 @@ public class WorkflowService {
                     String pid = task.getProcessInstanceId();
                     ProcessMeta meta = loadProcessMeta(pid, task.getProcessDefinitionId());
                     String flowableComment = defaultComment(safeComment, "驳回");
-                    taskService.addComment(safeTaskId, pid, WorkflowConstants.COMMENT_REJECT, flowableComment);
+                    Instant now = Instant.now();
+                    Comment rejectComment = taskService.addComment(safeTaskId, pid,
+                            WorkflowConstants.COMMENT_REJECT, flowableComment);
 
                     if (safeTargetNode == null) {
                         runtimeService.deleteProcessInstance(pid, "驳回: " + flowableComment);
@@ -422,7 +487,11 @@ public class WorkflowService {
                                 "REJECT", pid, meta.processDefinitionId(), meta.processDefinitionKey(),
                                 meta.businessKey(), safeTaskId, task.getTaskDefinitionKey(), null,
                                 operator, operator, null, "REJECTED", safeComment,
-                                List.of(), List.of(), true, 0, false, Instant.now());
+                                List.of(), List.of(), true, 0, false, now);
+                        recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                                WorkflowConstants.ACTION_REJECT, "REJECTED", operator, null, null,
+                                commentId(rejectComment), flowableComment, now);
+                        trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_REJECTED, now);
                         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                         return result;
                     }
@@ -433,11 +502,18 @@ public class WorkflowService {
                     builder.changeState();
                     boolean ended = !isProcessRunning(pid);
                     List<String> active = ended ? List.of() : activeTaskIds(pid);
+                    String status = ended ? WorkflowConstants.STATUS_REJECTED : "REJECTED_TO_NODE";
                     WorkflowCommandResult result = new WorkflowCommandResult(
                             "REJECT", pid, meta.processDefinitionId(), meta.processDefinitionKey(),
                             meta.businessKey(), safeTaskId, task.getTaskDefinitionKey(), safeTargetNode,
-                            operator, operator, null, ended ? "REJECTED" : "REJECTED_TO_NODE",
-                            safeComment, active, List.of(), ended, 0, false, Instant.now());
+                            operator, operator, null, status,
+                            safeComment, active, List.of(), ended, 0, false, now);
+                    recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                            WorkflowConstants.ACTION_REJECT, status, operator, null, safeTargetNode,
+                            commentId(rejectComment), flowableComment, now);
+                    if (ended) {
+                        trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_REJECTED, now);
+                    }
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -502,14 +578,19 @@ public class WorkflowService {
                     }
                     Task firstTask = activeTasks.get(0);
                     String flowableReason = defaultComment(safeReason, "发起人撤回");
-                    taskService.addComment(firstTask.getId(), safePid,
+                    Instant now = Instant.now();
+                    Comment withdrawComment = taskService.addComment(firstTask.getId(), safePid,
                             WorkflowConstants.COMMENT_WITHDRAW, flowableReason);
                     runtimeService.deleteProcessInstance(safePid, flowableReason);
                     ProcessMeta meta = loadProcessMeta(safePid, firstTask.getProcessDefinitionId());
                     WorkflowCommandResult result = new WorkflowCommandResult(
                             "WITHDRAW", safePid, meta.processDefinitionId(), meta.processDefinitionKey(),
                             meta.businessKey(), null, null, null, operator, null, null,
-                            "WITHDRAWN", safeReason, List.of(), List.of(), true, 0, false, Instant.now());
+                            "WITHDRAWN", safeReason, List.of(), List.of(), true, 0, false, now);
+                    recordAction(meta, safePid, firstTask.getId(), firstTask.getName(),
+                            firstTask.getTaskDefinitionKey(), WorkflowConstants.ACTION_WITHDRAW, "WITHDRAWN",
+                            operator, null, null, commentId(withdrawComment), flowableReason, now);
+                    trackingService.updateProcessStatus(safePid, WorkflowConstants.STATUS_WITHDRAWN, now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -556,8 +637,10 @@ public class WorkflowService {
                     }
 
                     String pid = task.getProcessInstanceId();
-                    taskService.addComment(safeTaskId, pid, WorkflowConstants.COMMENT_TRANSFER,
-                            defaultComment(safeComment, "转办给用户 " + target));
+                    String flowableComment = defaultComment(safeComment, "转办给用户 " + target);
+                    Instant now = Instant.now();
+                    Comment transferComment = taskService.addComment(safeTaskId, pid,
+                            WorkflowConstants.COMMENT_TRANSFER, flowableComment);
                     taskService.setAssignee(safeTaskId, target);
                     Task updated = findActiveTask(safeTaskId);
                     if (updated == null || !target.equals(updated.getAssignee())) {
@@ -568,7 +651,10 @@ public class WorkflowService {
                             "TRANSFER", pid, meta.processDefinitionId(), meta.processDefinitionKey(),
                             meta.businessKey(), safeTaskId, task.getTaskDefinitionKey(), null,
                             operator, target, updated.getOwner(), "TRANSFERRED", safeComment,
-                            activeTaskIds(pid), List.of(), false, 0, false, Instant.now());
+                            activeTaskIds(pid), List.of(), false, 0, false, now);
+                    recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                            WorkflowConstants.ACTION_TRANSFER, "TRANSFERRED", operator, target, null,
+                            commentId(transferComment), flowableComment, now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -630,6 +716,7 @@ public class WorkflowService {
                     participants.addAll(newUsers);
 
                     String pid = task.getProcessInstanceId();
+                    Instant now = Instant.now();
                     taskService.setVariableLocal(safeTaskId, WorkflowConstants.VAR_ADD_SIGN_PARTICIPANTS,
                             csv(participants));
                     taskService.setVariableLocal(safeTaskId, WorkflowConstants.VAR_ADD_SIGN_APPROVED,
@@ -637,8 +724,9 @@ public class WorkflowService {
                     for (String user : newUsers) {
                         taskService.addUserIdentityLink(safeTaskId, user, WorkflowConstants.IDENTITY_LINK_ADD_SIGN);
                     }
-                    taskService.addComment(safeTaskId, pid, WorkflowConstants.COMMENT_ADD_SIGN,
-                            defaultComment(safeComment, "加签用户: " + String.join(",", newUsers)));
+                    String flowableComment = defaultComment(safeComment, "加签用户: " + String.join(",", newUsers));
+                    Comment addSignComment = taskService.addComment(safeTaskId, pid,
+                            WorkflowConstants.COMMENT_ADD_SIGN, flowableComment);
 
                     ProcessMeta meta = loadProcessMeta(pid, task.getProcessDefinitionId());
                     WorkflowCommandResult result = new WorkflowCommandResult(
@@ -646,7 +734,12 @@ public class WorkflowService {
                             meta.businessKey(), safeTaskId, task.getTaskDefinitionKey(), null,
                             operator, task.getAssignee(), task.getOwner(), "SIGN_PENDING", safeComment,
                             activeTaskIds(pid), pendingUsers(participants, approved),
-                            false, 0, false, Instant.now());
+                            false, 0, false, now);
+                    for (String user : newUsers) {
+                        recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                                WorkflowConstants.ACTION_ADD_SIGN, "SIGN_PENDING", operator, user, null,
+                                commentId(addSignComment), flowableComment, now);
+                    }
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -693,8 +786,10 @@ public class WorkflowService {
                     }
 
                     String pid = task.getProcessInstanceId();
-                    taskService.addComment(safeTaskId, pid, WorkflowConstants.COMMENT_DELEGATE,
-                            defaultComment(safeComment, "委派给用户 " + target));
+                    String flowableComment = defaultComment(safeComment, "委派给用户 " + target);
+                    Instant now = Instant.now();
+                    Comment delegateComment = taskService.addComment(safeTaskId, pid,
+                            WorkflowConstants.COMMENT_DELEGATE, flowableComment);
                     taskService.delegateTask(safeTaskId, target);
                     Task updated = findActiveTask(safeTaskId);
                     if (updated == null || !DelegationState.PENDING.equals(updated.getDelegationState())
@@ -707,7 +802,10 @@ public class WorkflowService {
                             "DELEGATE", pid, meta.processDefinitionId(), meta.processDefinitionKey(),
                             meta.businessKey(), safeTaskId, task.getTaskDefinitionKey(), null,
                             operator, target, updated.getOwner(), "DELEGATED", safeComment,
-                            activeTaskIds(pid), List.of(), false, 0, false, Instant.now());
+                            activeTaskIds(pid), List.of(), false, 0, false, now);
+                    recordAction(meta, pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                            WorkflowConstants.ACTION_DELEGATE, "DELEGATED", operator, target, null,
+                            commentId(delegateComment), flowableComment, now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -768,9 +866,11 @@ public class WorkflowService {
 
                     Object rawCount = taskService.getVariableLocal(safeTaskId, WorkflowConstants.VAR_URGE_COUNT);
                     int nextCount = rawCount instanceof Number number ? number.intValue() + 1 : 1;
+                    Instant now = Instant.now();
                     taskService.setVariableLocal(safeTaskId, WorkflowConstants.VAR_URGE_COUNT, nextCount);
-                    taskService.addComment(safeTaskId, pid, WorkflowConstants.COMMENT_URGE,
-                            defaultComment(safeMessage, "催办"));
+                    String flowableMessage = defaultComment(safeMessage, "催办");
+                    Comment urgeComment = taskService.addComment(safeTaskId, pid,
+                            WorkflowConstants.COMMENT_URGE, flowableMessage);
 
                     String definitionId = firstNonNull(
                             historic == null ? null : historic.getProcessDefinitionId(),
@@ -788,7 +888,11 @@ public class WorkflowService {
                             "URGE", pid, definitionId, definitionKey, businessKey,
                             safeTaskId, task.getTaskDefinitionKey(), null, operator, task.getAssignee(),
                             task.getOwner(), "URGED", safeMessage, activeTaskIds(pid), List.of(),
-                            false, nextCount, false, Instant.now());
+                            false, nextCount, false, now);
+                    recordAction(new ProcessMeta(definitionId, definitionKey, businessKey),
+                            pid, safeTaskId, task.getName(), task.getTaskDefinitionKey(),
+                            WorkflowConstants.ACTION_URGE, "URGED", operator, null, null,
+                            commentId(urgeComment), flowableMessage, now);
                     saveReplayAfterCommit(idKey, result, URGE_COOLDOWN);
                     return result;
                 });
@@ -858,14 +962,18 @@ public class WorkflowService {
                     }
 
                     String flowableMessage = defaultComment(safeComment, "抄送");
+                    Instant now = Instant.now();
                     for (String target : newly) {
-                        taskService.addComment(null, safePid,
+                        Comment ccComment = taskService.addComment(null, safePid,
                                 WorkflowConstants.COMMENT_CC_PREFIX + target, flowableMessage);
+                        recordAction(meta, safePid, null, null, null,
+                                WorkflowConstants.ACTION_CC, "CC", operator, target, null,
+                                commentId(ccComment), flowableMessage, now);
                     }
                     WorkflowCcResult result = new WorkflowCcResult(
                             "CC", safePid, meta.processDefinitionId(), meta.processDefinitionKey(),
                             meta.businessKey(), operator, ccUsers, newly, activeTaskIds(safePid),
-                            safeComment, Instant.now(), false);
+                            safeComment, now, false);
                     saveCcReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -958,6 +1066,27 @@ public class WorkflowService {
     // ---------------------------------------------------------------------
     // 公共校验与辅助
     // ---------------------------------------------------------------------
+
+    private void recordAction(ProcessMeta meta, String processInstanceId, String taskId, String taskName,
+            String taskDefinitionKey, String action, String resultStatus, String operator,
+            String targetUserId, String targetNode, String commentId, String commentText, Instant occurredAt) {
+        trackingService.recordAction(new WorkflowTrackingService.ApprovalActionCommand(
+                processInstanceId, meta.processDefinitionId(), meta.processDefinitionKey(), meta.businessKey(),
+                taskId, taskName, taskDefinitionKey, action, resultStatus,
+                Long.parseLong(operator), parseUserId(targetUserId), targetNode,
+                commentId, commentText, occurredAt));
+    }
+
+    private Long parseUserId(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return Long.valueOf(value);
+    }
+
+    private String commentId(Comment comment) {
+        return comment == null ? null : comment.getId();
+    }
 
     private long requireOperatorId() {
         Long operatorId = operatorProvider.currentUserId();

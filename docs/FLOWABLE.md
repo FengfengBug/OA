@@ -1,4 +1,4 @@
-# Flowable 8 工作流引擎集成、流程定义管理与运行期执行/查询（Task4.1–Task4.4）
+# Flowable 8 工作流引擎集成、流程定义管理与运行期执行/查询/追踪（Task4.1–Task4.5）
 
 - 完成日期：2026-12-24
 - 版本：Flowable **8.0.0**（`flowable-spring-boot-starter-process`）
@@ -155,7 +155,7 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 
 ## 8. 下一子任务
 
-**Task4.5**：按路线图继续工作流业务绑定/审批记录等后续能力（具体以路线图与用户批准为准）；本轮已完成 Task4.4 运行期查询与抄送，不提前执行 Task4.5–4.6，等待用户批准。
+**Task4.6**：按路线图继续实现节点状态与流转记录 API（具体以路线图与用户批准为准）；本轮已完成 Task4.5 业务绑定/流程变量/审批记录落库，不提前执行 Task4.6，等待用户批准。
 
 ## 9. 流程定义管理实现（Task4.2）
 
@@ -324,3 +324,48 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 - 待办口径仅适配 MySQL 且假设加签参与人/已同意变量为逗号分隔的字符串；加签共同签人门槛仍是服务层约束。
 - 5 个新权限的菜单/按钮种子数据留待 Task10.2；前端待办/已办/我发起/抄送列表页面不在本轮范围。
 - 本轮不提前开发 Task4.5–4.6，等待用户批准继续。
+
+---
+
+## 12. 业务绑定、流程变量快照与审批记录落库实现（Task4.5）
+
+### 12.1 模块划分与数据表
+
+- **Flyway V4**：`backend/oa-boot/src/main/resources/db/migration/V4__init_workflow_tracking.sql` 新增三张 OA 业务表（InnoDB + `utf8mb4_0900_ai_ci`，逻辑引用不建外键，避免业务单据删除或 Flowable 历史清理阻断追踪数据）：
+  - `wf_business_binding`：业务单据绑定。每次成功启动流程写一条，保存 `business_key`、`business_type`、`form_key`、流程定义 ID/key、`process_instance_id`（唯一）、`process_status`（`RUNNING/COMPLETED/WITHDRAWN/REJECTED`）、发起人 ID/姓名/部门快照、`started_at/finished_at`；同一 `business_key` 可因重新发起有多条绑定，默认取最新（`id` 最大），历史按 `process_instance_id` 精确查询。
+  - `wf_process_variable`：启动时全部流程变量快照（标准变量 + 调用方业务变量），`UNIQUE(process_instance_id, variable_key)`；`variable_type` 取 `STRING/BOOLEAN/NUMBER`，`value_text` 保存文本值（数值用十进制规范文本精确保存）。
+  - `biz_approval_record`：追加式业务侧审批记录，覆盖 `START/APPROVE/REJECT/WITHDRAW/TRANSFER/ADD_SIGN/DELEGATE/URGE/CC` 全部动作，保存流程/任务快照、`result_status`、`operator_id`、`target_user_id`、`target_node`、Flowable `comment_id`、有效 `comment_text`（含默认文案）、`occurred_at DATETIME(3)`；索引 `(process_instance_id, occurred_at, id)`、`(operator_id, action, occurred_at, id)` 支持详情时间线与我的已办 SQL 分页。
+- **领域服务（`oa-workflow`）**：`WorkflowTrackingService` 封装写入与查询：`recordStart`（绑定 + 变量快照 + `START` 记录）、`recordAction`（全部动作审批记录）、`updateProcessStatus`、`findLatestBindingByBusinessAndForm`、`findBinding`、`listVariables`、`pageDoneRecords`、`toInstantForQuery`；实体 `WorkflowBusinessBinding`、`WorkflowProcessVariable`、`BizApprovalRecord` 及对应 MyBatis-Plus Mapper；`oa-workflow/pom.xml` 新增 `mybatis-plus-spring-boot4-starter` 依赖（版本由父 pom 管理，`@MapperScan("com.oa.**.mapper")` 已覆盖新 Mapper）。
+- **命令接入（`WorkflowService`）**：构造器注入 `WorkflowTrackingService`；启动在保存幂等结果前写绑定/变量/`START`；同意（普通/加签/委派退回）、驳回（终止/回退节点）、撤回、转办、加签、委派、催办、抄送均在原有评论/状态变更后写审批记录；流程进入终态（`COMPLETED`/`REJECTED`/`WITHDRAWN`）时同步更新绑定状态与 `finished_at`。所有追踪写入与 Flowable 命令在同一 Spring 事务内；幂等重放、失败命令不写记录。
+- **查询接入**：`WorkflowQueryService.pageDoneTasks` 改为调用 `trackingService.pageDoneRecords`（`operator_id=当前用户 AND action IN ('APPROVE','REJECT')`，数据库分页，按 `occurred_at DESC, id DESC`），当前页再批量回查历史流程补全流程当前状态/名称/`formKey`/发起人，语义与 Task4.4 保持一致；新增 `getBusinessBinding(businessKey, processInstanceId)` 返回 `BusinessBindingDetail`。
+- **接口与 DTO（`oa-boot`）**：`StartProcessRequest` 新增可选 `businessType`（`@Size(max=64)`），`WorkflowExecutionController.start` 调六参 `startProcess(...)`；`WorkflowQueryController` 新增 `GET /api/v1/workflow/business-bindings/{businessKey}`（`@PreAuthorize("hasAuthority('workflow:binding:query')")`，可选 `processInstanceId`，只读不加 `@OperationLog`）；新增 `BusinessBindingDetail`；OpenAPI 升至 `v0.8.0`，`WorkflowDefinitionHttpIT`/`WorkflowExecutionHttpIT`/`WorkflowQueryHttpIT` 版本断言同步为 `v0.8.0`。
+
+### 12.2 关键语义与边界
+
+- **变量编码**：字符串原样（≤2000 字符）；布尔 `true/false`；数字中 `BigDecimal/Integer/Long/Short/Byte/BigInteger` 用 `new BigDecimal(toString)`，`Double/Float` 先校验有限值，零归一为 `"0"`，其余 `stripTrailingZeros().toPlainString()`（如 `6000.50` → `"6000.5"`）；`null` 或不支持类型直接拒绝启动（`400/40000`）。读取时 `BOOLEAN` 还原布尔，`NUMBER` 匹配整数正则且可 `Long.parseLong` 时还原 `Long`，否则 `BigDecimal`，解析失败回退原文；`STRING` 原样；`variables` 按变量名升序返回不可变 `LinkedHashMap`。
+- **businessType 回退**：显式 `businessType` → `formKey`（长度 ≤64）→ 流程定义 key；仅用于业务分类，不参与流程路由。
+- **三参重载 `startProcess(businessKey, formKey, variables)`**：优先从 `wf_business_binding` 查询同 `businessKey + formKey` 最新绑定的流程定义 key 启动；无历史绑定时回退把 `formKey` 当流程 key（兼容旧行为）。HTTP 启动仍显式传 `processDefinitionKey`。
+- **审批记录字段口径**：`comment_text` 保存有效文案（含默认“同意”/“驳回”/“抄送”/“发起人撤回”等），`comment_id` 保存 Flowable `addComment` 返回的评论 ID；`task_name` 截 255、`task_definition_key` 截 128；加签/抄送按目标用户逐人写一行（共用 `comment_id/comment_text`）；撤回记录首个活动任务的 `task_id/task_name/task_definition_key` 快照；驳回终止 `target_node=null`，驳回到节点写 `target_node`；`result_status` 见 `docs/API.md` §4.17 表。
+- **状态流转**：`START` 时若流程直接结束（无用户任务）绑定 `COMPLETED` 并写 `finished_at`；普通同意结束/加签全部同意结束写 `COMPLETED`；驳回终止写 `REJECTED`；撤回写 `WITHDRAWN`；流程仍运行不写 `finished_at`。`updateProcessStatus` 找不到绑定记录时静默跳过（兼容历史流程实例）。
+- **时间语义**：Java 侧使用 `Instant`，写入/查询按 `ZoneId.systemDefault()` 转 `LocalDateTime`（本机与 JDBC `serverTimezone=Asia/Shanghai` 一致，均为 +8）；`occurred_at` 保留毫秒。
+- **事务与幂等**：追踪写入位于 `WorkflowService` 原有锁内事务，命令失败整体回滚；幂等重放直接返回首次结果，不进入记录逻辑；`WorkflowQueryService.pageDoneTasks` 仅以 `biz_approval_record` 为索引源，`commentId`/`taskName`/`taskDefinitionKey`/`comment` 来自记录快照，流程状态来自历史流程。
+- **访问控制**：绑定详情仅由按钮权限 `workflow:binding:query` 控制，不限制仅发起人本人（业务追踪视角）；只读不写 `sys_oper_log`；`workflow:binding:query` 种子数据留待 Task10.2。
+
+### 12.3 测试与验证结果（2026-12-24）
+
+- 单元测试：新增 `WorkflowTrackingServiceTest` **6/6 PASS**（绑定/变量/START 写入；结束命令写 `finished_at/COMPLETED`；字段映射与长任务名截断；变量类型编解码；最新/历史绑定查询；非法变量值拒绝）；`WorkflowServiceTest` 26/26 PASS（构造注入 mock `WorkflowTrackingService`，覆盖启动绑定/变量写入、三参重载按绑定解析 key、同意普通/结束、委派退回、驳回终止、撤回、抄送各动作记录与状态更新，以及幂等重放仅记录一次）；全量 `.\mvnw.cmd -B test` / `clean package` → 7 模块 BUILD SUCCESS，**117/117 PASS**（`oa-common` 5；`oa-boot` 112）。
+- 真实环境集成测试：`WorkflowTrackingHttpIT` **4/4 PASS**（MySQL 8.4.13 + Redis 7.4.12 + 随机端口 Tomcat，9800 段临时 RBAC 19 个菜单节点含新权限 `workflow:binding:query`，BPMN `oaWfItTrackFlow`）：
+  1. 启动落库：显式 `businessType=leave`/`formKey=leaveForm`/多类型变量 → 绑定详情字段完整、变量 12 行（`days=3`、`amount=6000.5`、`urgent=true`、`reason=年假` 及 6 个标准变量）、`START` 记录字段正确；未传 `businessType/formKey` 回退流程 key、5 个标准变量；`businessType` 65 字符 `400/40001` 不落库；基础用户 403、未认证 401；
+  2. 全动作与状态流转：同意到完成（`APPROVE/APPROVED`→`APPROVE/COMPLETED`、绑定 `COMPLETED`、`finished_at` 非空、幂等重放不重复写）；驳回终止（默认“驳回”、绑定 `REJECTED`）；转办→加签→加签人同意 `SIGN_PENDING`→办理人同意 `APPROVED`→催办→抄送 3 行（重复抄送不新增、部分新增仅 1 行）→撤回（绑定 `WITHDRAWN`），逐行校验动作/结果/操作人/目标用户/任务名/文案/`comment_id` 顺序与值；委派→`DELEGATE_RESOLVED`→`APPROVED`→总经理驳回回退 `REJECTED_TO_NODE`（`target_node=deptApprove`、绑定仍 `RUNNING`）；越权失败不写记录；
+  3. 已办数据源：转办+抄送后办理人已办为 0（`biz_approval_record` 中其仅 `TRANSFER`/`CC`）；加签/被委派参与人同意计入；流程结束后已办流程状态更新为 `COMPLETED`；首页记录 `commentId` 在 `ACT_HI_COMMENT` 命中；已办总数与 SQL 统计一致；
+  4. 绑定历史/错误/权限/OpenAPI：同一 `businessKey` 撤回后再次发起 → 默认返回最新 `RUNNING`、指定旧 `processInstanceId` 返回 `WITHDRAWN` 且 `finished=true`、数据库 2 条绑定 16 条变量；不存在 `404/40400` `业务绑定不存在: <key>`、实例不匹配 `404/40400` `业务绑定不存在: <key> / <pid>`、超长 key/pid `400/40001`、基础用户 `403/40300`、未认证 `401/40100`、有权限其他用户可查、绑定查询不写 `sys_oper_log`；`/v3/api-docs` 为 `v0.8.0` 且包含 `/api/v1/workflow/business-bindings/{businessKey}`；测试后三张追踪表与 Flowable/ACT 表、9800 段 RBAC、日志、Redis 均 0 残留。
+- 全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）：**47/47 PASS**（`WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；Flyway 自动应用 V4，既有执行/查询 IT 清理与残留断言已加入三张追踪表。
+- 清理核验：验证结束后 `docker compose down` 停止 MySQL/Redis 容器，3307/6379 端口释放；三张新表与 ACT 表均无测试残留。
+
+### 12.4 已知边界与后续事项
+
+- `biz_approval_record` 为追加式记录，目前无独立清理/归档任务；测试与运维清理需按 `business_key` 或 `operator_id` 范围同时清理 `biz_approval_record`、`wf_process_variable`、`wf_business_binding`。
+- 流程变量快照仅保存启动时点值；流程运行中由 Flowable 更新的变量不回流本表（本任务定位为启动快照）。后续如需运行期变量审计，可扩展事件监听写入。
+- `wf_business_binding.process_status` 由 `WorkflowService` 命令路径更新；绕过 `WorkflowService` 直接在 Flowable 中结束实例不会同步状态（未来可增加 Flowable 全局事件监听补偿）。
+- 我的已办现在依赖 `biz_approval_record`，Task4.5 之前已存在的历史评论不会回填到本表；生产若需迁移旧数据需一次性回填脚本（本项目尚无历史生产数据）。
+- `workflow:binding:query` 权限种子与前端追踪页面不在本轮范围；本轮不提前开发 Task4.6 节点状态与流转记录 API，等待用户批准继续。
