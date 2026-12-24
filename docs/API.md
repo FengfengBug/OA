@@ -578,3 +578,9 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12，随机端口嵌入式 Tomcat）：`PermissionHttpIT` **10/10 PASS**、`DataPermissionMysqlIT` 回归 **12/12 PASS**，合计 **22/22 PASS**。覆盖健康检查公开/未认证 401、错误密码/未知账号/停用账号登录失败日志且不改 `last_login`、成功登录日志与 `last_login` 更新、`/auth/me` 权限与 `/auth/menus` 动态菜单（排除隐藏/停用）、无按钮权限 403 且不写操作日志、授权菜单查询写操作日志元数据、刷新成功/失败日志脱敏（成功补齐操作人，失败匿名为空）、登出日志脱敏并注销访问/刷新令牌、日志查询分页/过滤/参数校验（`status=2`、`size=101`→400 `40001`；`startDate>endDate`→400 `40000`）、同一访问令牌撤销/恢复权限立即 403/200。
 - 打包 jar 冒烟：Java 25 启动成功；`GET /api/v1/health` 200 `status=UP`；未认证 `GET /api/v1/baseline` 401 `code=40100`；`GET /v3/api-docs` 返回 `info.version=v0.4.0` 且包含 `/api/v1/system/login-logs` 与 `/api/v1/system/oper-logs`。
 - 清理：测试后 8 张表（RBAC 六表 + 两张日志表）行数均为 0，Redis `DBSIZE=0`；临时目录、后端进程与 Docker 容器已停止。
+### 7.5 Task4.1（Flowable 8.0.0 集成，无 HTTP 接口变更）
+
+- 本任务不新增/修改任何 HTTP 接口与响应契约；OpenAPI 仍为 `v0.4.0`，`GET /api/v1/baseline` 的 `migrationVersion` 仍为 `3`（Flyway 仍为 V1–V3，无 V4）。
+- 仅引入 `flowable-spring-boot-starter-process:8.0.0`，未引入 Flowable REST starter，不暴露 `/process-api/**`；所有流程接口将在 Task4.2 起通过 OA 自己的 `WorkflowController` 提供并纳入 Spring Security 与 `@PreAuthorize` 保护。
+- 应用启动后由 Flowable 自动创建 39 张 `ACT_*` 引擎表（非 Flyway 管理）；`FlowableDatabaseConfig` 自动绑定当前 MySQL catalog，修复同实例多库时 `ACT_GE_PROPERTY` 跨库误判导致首次建表失败的问题。
+- 单元测试 **65/65 PASS**（新增 `FlowableDatabaseConfigTest` 3 项）；真实环境集成测试 **24/24 PASS**（`FlowableIntegrationIT` 2 + `PermissionHttpIT` 10 + `DataPermissionMysqlIT` 12）；打包 jar 在已有库二次启动与全新空库首次启动均通过（全新库 0 WARN/ERROR，Flyway V1–V3 + 39 张 `ACT_*` 表自动就绪）。详见 `docs/FLOWABLE.md`。

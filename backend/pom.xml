@@ -33,6 +33,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <flowable.version>8.0.0</flowable.version>
         <knife4j.version>5.0.0</knife4j.version>
     </properties>
 

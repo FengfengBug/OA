@@ -1,7 +1,7 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）。
-> 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，表结构以迁移脚本为准，禁止手工改库不入脚本。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
 
@@ -212,13 +212,33 @@ erDiagram
 索引：`PRIMARY KEY (id)`、`idx_sys_oper_log_user_id`、`idx_sys_oper_log_oper_at`、`idx_sys_oper_log_type_status (oper_type, status)`、`idx_sys_oper_log_module`。
 约束：`chk_sys_oper_log_status`（`status IN (0,1)`）、`chk_sys_oper_log_type`（`oper_type` 只能为约定枚举值）。
 
+### 3.9 Flowable 引擎表（`ACT_*`，引擎自管）
+
+Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应用以 `flowable.database-schema-update=true` 启动时由引擎自动创建 39 张 `ACT_*` 表（InnoDB，Flowable 官方 MySQL DDL 默认 `utf8mb3_bin` 排序规则）：
+
+| 分类 | 数量 | 代表表 | 用途 |
+| --- | --- | --- | --- |
+| `ACT_GE_*` | 2 | `ACT_GE_PROPERTY`、`ACT_GE_BYTEARRAY` | 引擎属性/schema 元数据、部署资源与附件字节 |
+| `ACT_RE_*` + `ACT_PROCDEF_INFO` | 4 | `ACT_RE_DEPLOYMENT`、`ACT_RE_PROCDEF`、`ACT_RE_MODEL`、`ACT_PROCDEF_INFO` | 流程部署、流程定义、模型 |
+| `ACT_RU_*` | 13 | `ACT_RU_EXECUTION`、`ACT_RU_TASK`、`ACT_RU_VARIABLE`、`ACT_RU_IDENTITYLINK`、`ACT_RU_JOB`、`ACT_RU_TIMER_JOB`、`ACT_RU_EVENT_SUBSCR` 等 | 运行时执行实例、待办任务、变量、办理人关联、作业/定时器 |
+| `ACT_HI_*` | 10 | `ACT_HI_PROCINST`、`ACT_HI_TASKINST`、`ACT_HI_ACTINST`、`ACT_HI_VARINST`、`ACT_HI_IDENTITYLINK`、`ACT_HI_COMMENT` 等 | 历史流程/任务/节点/变量/审批意见 |
+| `ACT_ID_*` | 9 | `ACT_ID_USER`、`ACT_ID_GROUP`、`ACT_ID_MEMBERSHIP`、`ACT_ID_PROPERTY` 等 | Flowable 自带 IDM（OA 不使用，`ACT_ID_USER` 保持 0 行） |
+| `ACT_EVT_LOG` | 1 | `ACT_EVT_LOG` | 事件注册/外部事件日志 |
+
+- 引擎元数据：`ACT_GE_PROPERTY`（7 行，含 `common.schema.version`、`schema.version`、`schema.history`、`eventregistry.schema.version`、`next.dbid`）与 `ACT_ID_PROPERTY`（1 行 `schema.version`）为 Flowable 必需元数据，非业务数据；其他 `ACT_*` 表在清理后 0 行。
+- OA 用户/角色/部门仍以 `sys_user`、`sys_role`、`sys_dept` 为准；流程办理人/发起人使用 `sys_user.id` 字符串写入 Flowable，不依赖 `ACT_ID_*` 身份数据。
+- 不引入 Flowable REST starter，不暴露 `/process-api/**`；所有流程接口由 OA 自己的 `WorkflowController`/`WorkflowService` 提供（Task4.2 起）。
+- `FlowableDatabaseConfig` 启动时从 JDBC 连接自动绑定 `databaseCatalog` 到当前库，避免 MySQL Connector/J 26.10.0 在 catalog 为空时跨库匹配 `ACT_GE_PROPERTY` 导致新库误判升级失败；详见 `docs/FLOWABLE.md` §3。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
 - **Task3.3 动态菜单/按钮权限**：用户 → 启用角色 → `sys_role_menu` → `sys_menu`（`status = 1 AND deleted = 0`），按 `menu_type` 区分目录/菜单/按钮，按 `visible` 决定导航显示，按 `permission` 生成按钮权限集合。
 - **Task3.4 数据权限（已完成）**：`DataScopeService` 依据启用角色的 `data_scope` 实时解析最终范围，`OaDataPermissionHandler` 通过 MyBatis-Plus `DataPermissionInterceptor` 为标注 `@DataPermission` 的 Mapper 语句注入 `created_by = ?` / `dept_id IN (...)` / `1 = 0` 条件；`DEPT_AND_CHILD` 使用 `sys_dept.ancestors` 物化路径查询启用且未删除的部门子树。使用约定与验证见 `docs/DATA_PERMISSION.md`，无新增表结构与迁移脚本。
 - **Task3.5 登录日志与操作日志（已完成）**：`AuthService` 在登录成功/失败路径写入 `sys_login_log`；`@OperationLog` AOP 切面在标注的控制器方法（刷新令牌、退出登录、系统菜单查询）执行后写入 `sys_oper_log`，成功与异常均记录且请求参数递归脱敏；`GET /api/v1/system/login-logs`、`GET /api/v1/system/oper-logs` 提供分页查询并受 `system:log:list` 按钮权限保护。详见 `docs/AUDIT_LOG.md`。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`）及两张关联表授权记录。
+- **Task4.1 Flowable 引擎集成（已完成）**：`oa-workflow` 引入 `flowable-spring-boot-starter-process:8.0.0`，启用引擎自管 schema 与异步执行器，关闭 classpath 自动部署；新增 `FlowableDatabaseConfig` 自动绑定当前数据库 catalog；`FlowableIntegrationIT` 验证 BPMN 部署/启动/完成任务/历史查询与级联清理。Flowable 新增 39 张 `ACT_*` 表，Flyway 仍为 V1–V3（无 V4），详见 `docs/FLOWABLE.md`。
+- **Task4.2 流程定义管理**：基于 `RepositoryService` 实现流程定义部署（BPMN XML/资源）、版本列表、启用/挂起、列表查询；需要时通过 Flyway 新增 OA 流程扩展表（如部署元数据/分类），不复用/修改 `ACT_*` 表结构。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
@@ -227,3 +247,4 @@ erDiagram
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
 - 数据验证：`PermissionHttpIT` 真实 HTTP 测试实际写入登录成功/失败与操作成功/失败记录，字段均符合设计；测试清理后 RBAC 六表与两张日志表行数全部为 0。
+- 2026-12-24 Flowable 8.0.0 实测（Task4.1）：已有库 `oa` 保持 Flyway V1–V3（9 张 `sys_*` 表），新增 39 张 `ACT_*` 表；`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 共 8 行引擎元数据，`schema.version=common.schema.version=eventregistry.schema.version=8.0.0.0`；流程定义/运行实例/任务/历史/身份业务数据清理后均为 0 行。全新空库 `oa_task41_fresh` 实测 Flyway V1–V3 与 Flowable 39 张 `ACT_*` 表可在同一次启动中自动完成初始化且无 WARN/ERROR（临时库已删除）。

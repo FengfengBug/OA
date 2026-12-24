@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task3 认证与 RBAC
-- 当前子任务：Task3.5
+- 当前阶段：Task4 工作流引擎
+- 当前子任务：Task4.1
 - 状态：已完成待审批
-- 最近更新：2026-12-23 23:42
+- 最近更新：2026-12-24 11:44
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -22,8 +22,9 @@
   - [x] Task3.3 实现动态菜单/路由与按钮权限（实时 RBAC 查询、登录页/路由守卫/动态侧栏、v-permission、`/system/access` 验证页）
   - [x] Task3.4 实现数据权限拦截器（本人/本部门/本部门及下级/全公司；`@DataPermission` + MyBatis-Plus `DataPermissionInterceptor` + 真实 MySQL 集成验证）
   - [x] Task3.5 实现登录日志与操作日志 AOP；完成权限测试（Flyway V3 两表、登录日志链路、`@OperationLog` 切面与递归脱敏、日志分页查询 API、`PermissionHttpIT` 10/10 + `DataPermissionMysqlIT` 12/12）
+  - [x] Task4.1 集成 Flowable 8.0.0，初始化 39 张 `ACT_*` 表，验证与 Spring Boot 4.2.1 + Java 25 + MySQL 8.4.13 兼容（无需回退 4.1.4；`FlowableDatabaseConfig` 修复同实例多库 catalog 误判；`FlowableIntegrationIT` 2/2、全量单测 65/65、全量集成 24/24、全新空库实测通过）
 - 待执行子任务：
-  - [ ] Task4.1 集成 Flowable 8.0.0，初始化表，验证与 Spring Boot 4.2.1 兼容性；如有问题按规则回退 Spring Boot 4.1.4 并记录
+  - [ ] Task4.2 实现流程定义部署、版本、启用/挂起、列表查询
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -94,10 +95,17 @@
   - Task3.5：`PermissionHttpIT` 覆盖：健康检查公开/未认证 401；错误密码/未知账号/停用账号三类登录失败日志且不更新 `last_login`；登录成功写登录日志并更新 `last_login_at`；`/auth/me` 权限与 `/auth/menus` 动态菜单（排除隐藏/停用）；无按钮权限 403 且不写操作日志；授权查询系统菜单写操作日志元数据；刷新令牌成功/失败操作日志脱敏（成功从 `Result<AuthTokenResponse>` 补齐 `user_id/username`，失败匿名为空）；登出日志脱敏并注销访问/刷新令牌；日志查询接口过滤/分页/参数校验（`status=2`、`size=101` → 400 `code=40001`；`startDate>endDate` → 400 `code=40000`）；撤销 `system:menu:list`/`system:log:list` 后同一访问令牌立即 403、恢复后 200
   - Task3.5：打包 jar 冒烟（JDK 25 + MySQL/Redis）→ `GET /api/v1/health` 200 `status=UP`；未认证 `/api/v1/baseline` 401 `code=40100`；`/v3/api-docs` 200 `info.version=v0.4.0`，含 `/api/v1/system/login-logs` 与 `/api/v1/system/oper-logs`
   - Task3.5：验证后清理：MySQL 8 张表（RBAC 六表 + `sys_login_log` + `sys_oper_log`）行数均为 0，Redis `DBSIZE=0`；停止后端进程；`docker compose down` 后端口释放；临时目录 `.tmp-task35` 已删除；命名卷保留
+  - Task4.1：兼容性实测 → Flowable 8.0.0（编译基线 Spring Boot 4.0.2 / Spring Framework 7.0.3 / Spring Security 7.0.2 / Jackson 3.0.1）在 Spring Boot 4.2.1（Spring Framework 7.1.1 / Security 7.2.1 / Jackson 3.1.9）+ Java 25.0.5.1 + MySQL 8.4.13（Connector/J 26.10.0）下正常启动、建表、运行流程引擎；**无需回退 Spring Boot 4.1.4**；仅引入 `flowable-spring-boot-starter-process:8.0.0`（无 Flowable REST starter，不暴露 `/process-api`）
+  - Task4.1：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，单元测试 **65/65 PASS**（oa-common 5；oa-boot 60 = 原有 57 + `FlowableDatabaseConfigTest` 3：自动从 DataSource 读取 catalog、显式配置优先、SQL 异常 fail-fast）；生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task4.1：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试（`OA_RUN_MYSQL_IT=true`）→ **24/24 PASS**：`DataPermissionMysqlIT` 12/12 回归、`PermissionHttpIT` 10/10 回归、`FlowableIntegrationIT` 2/2 新增；无 Flyway V4，Flyway V1/V2/V3 保持成功
+  - Task4.1：`FlowableIntegrationIT` 覆盖：`ProcessEngine.VERSION=8.0.0.0`、`schema.version/common.schema.version=8.0.0.0`、`schema.history=create(8.0.0.0)`、`ACT_*` 表 39 张、核心表存在、引擎 `databaseCatalog == SELECT DATABASE()`、`ACT_ID_USER=0`；测试 BPMN 部署→定义查询（key/version=1/未挂起）→启动（businessKey、`days=2`、`reason=年假`）→待办任务名称/办理人正确→完成任务→运行实例清零→历史流程/任务/变量（含中文）正确→级联删除部署后历史清零
+  - Task4.1：全新空库实测（临时库 `oa_task41_fresh`，验证后已 DROP）→ Flyway 自动应用 V1→V3，Flowable 自动执行 common/engine/history/identity/eventregistry 建表脚本，创建 39 张 `ACT_*` 表与 9 张 `sys_*` 表，`schema.version/common.schema.version/eventregistry.schema.version=8.0.0.0`，启动日志 WARN/ERROR 为 0；`GET /api/v1/health` 200、未认证 `/api/v1/baseline` 401；首次建表约 13 秒
+  - Task4.1：关键修复 `FlowableDatabaseConfig`：MySQL Connector/J 26.10.0 下 `flowable.database-catalog` 为空会跨库匹配 `ACT_GE_PROPERTY`，导致同实例其他库已有 Flowable 表时新库误判升级失败；配置类自动将当前连接 `catalog` 绑定到 Process 与 EventRegistry 引擎（IDM 子引擎通过 `IdmEngineConfigurator` 继承），显式 `flowable.database-catalog` 优先
+  - Task4.1：验证后清理：`oa` 库 8 张业务/日志表合计 0 行；`ACT_RE_DEPLOYMENT/ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_RU_TASK/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_HI_ACTINST/ACT_HI_VARINST/ACT_ID_USER` 合计 0 行；仅 `ACT_GE_PROPERTY`（7 行）+ `ACT_ID_PROPERTY`（1 行）共 8 行引擎元数据为预期；Redis `DBSIZE=0`；停止后端进程与 `docker compose down` 后端口释放；`.tmp-task41` 已删除；命名卷保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
-  - Flowable 8.0.0（2026-02 发布）与 Spring Boot 4.2.1 的兼容性需在 Task4.1 实测；若冲突，经用户批准后按规则回退 Spring Boot 4.1.4
+  - Flowable 8.0.0 与 Spring Boot 4.2.1 + Java 25 + MySQL 8.4.13 已在 Task4.1 实测兼容（启动、建表、部署/启动/完成任务/历史查询/级联清理均通过），继续使用 Boot 4.2.1；后续升级 Spring Boot 或 Flowable 前必须重跑 `FlowableIntegrationIT` 与全新空库启动验证，Flowable 8 基于 Boot 4.0.2 编译，若未来出现 `NoSuchMethodError` 等二进制不兼容再评估升级 Flowable 或回退 Boot 4.1.4
   - 前端采用 2026-12 最新主版本（Vue Router 5.7.6 / Pinia 4.1.1 / Vite 8.4.5 / TypeScript 6.0.3），与旧教程 API 可能有差异，后续开发以官方文档 + 类型检查实测为准
   - 当前前端 App Shell 已为 Task2.4 的悬浮 Liquid Glass 外壳（`AppShell.vue` 仅布局，玻璃材质由 `GlassSurface` 统一提供）；业务占位页仍为实色表面卡片，后续页面禁止私写玻璃材质
   - Task2.1/2.4：主题默认跟随系统 `prefers-color-scheme`（仅启动时解析），手动切换已接入顶栏按钮与命令面板，调用 `applyTheme(theme, { persist: true })` 写入 `oa-theme` 并同步更新唯一的动态 `meta[name="theme-color"]`；未持久化时运行中不监听系统主题变化
@@ -156,7 +164,68 @@
   - Task3.5：审计日志为只追加表，当前无归档/清理接口与保留期策略；日志写入同步 + `REQUIRES_NEW` 独立事务，会增加一次短数据库连接，高并发下后续可改为有界队列异步写入
   - Task3.5：客户端 IP 仅取 `remoteAddr`，不信任 `X-Forwarded-For`；部署反代后需配置可信转发头策略；请求参数脱敏规则为字段名（忽略大小写/下划线/连字符）包含 password/passwd/pwd/secret/token/authorization/credential/privatekey；超过 4000 字符截断后可能不是合法 JSON
   - Task3.5：`system:log:list` 菜单/按钮种子数据随 Task10.2 初始化；日志查询不参与数据权限过滤，仅由按钮权限保护
-  - 下一步等待：用户批准继续 Task4.1
+  - Task4.1：`ACT_*`（39 张）由 Flowable 引擎 `flowable.database-schema-update=true` 自管，Flyway 只管理 `sys_*`（当前 V1–V3，共 9 张）；禁止手工改 Flowable 表结构或把 Flowable DDL 抄入 Flyway 脚本；多实例生产部署建议开启 `flowable.use-lock-for-database-schema-update=true`
+  - Task4.1：不要移除 `FlowableDatabaseConfig`；MySQL Connector/J 26.10.0 在 Flowable `database-catalog` 为空时会跨库查找 `ACT_GE_PROPERTY`，同实例其他库有 Flowable 表时导致新库误判为旧版 schema 并升级失败（实测报 `Table 'xxx.ACT_GE_PROPERTY' doesn't exist` 后尝试 6.1.2.0→8.0.0.0 升级）；配置类自动绑定当前 `connection.getCatalog()`，如显式设置 `flowable.database-catalog` 则优先使用显式值
+  - Task4.1：`flowable.check-process-definitions=false` 已关闭 `classpath*:/processes/` 自动部署；BPMN 流程定义统一在 Task4.2 通过 `RepositoryService` 部署管理，不要依赖资源目录自动扫描；`async-executor-activate=true` 会启动 Flowable 后台作业线程（已实测正常启动/随上下文关闭）；历史级别 `audit`
+  - Task4.1：仅引入 `flowable-spring-boot-starter-process`，未引入 Flowable REST starter，`/process-api/**` 不暴露；后续流程接口必须走 OA 的 Controller + Spring Security + `@PreAuthorize`。IDM 表（`ACT_ID_*`）不承载 OA 用户体系（`ACT_ID_USER=0`），用户/角色/部门仍以 `sys_*` 为准，办理人使用 `sys_user.id` 字符串，不要用 `IdentityService` 做登录/权限校验
+  - Task4.1：Flowable 官方 MySQL DDL 的 `ACT_*` 表为 InnoDB + `utf8mb3_bin`（与 `sys_*` 的 `utf8mb4_0900_ai_ci` 不同），中文变量实测正常，但流程名称/办理人/变量避免 4 字节 emoji；`ACT_GE_PROPERTY`（7 行）+ `ACT_ID_PROPERTY`（1 行）为引擎 schema 元数据常驻行，不属于测试残留；全新空库首次建表在本机 Docker MySQL 约 13 秒，后续启动仅快速校验
+  - Task4.1：Flowable 集成测试/手工验证后必须级联删除测试部署（`repositoryService.deleteDeployment(id, true)`）并确认运行/历史实例与任务清零；不要对 `ACT_*` 表执行 TRUNCATE（会破坏 `ACT_GE_PROPERTY` 元数据与 `next.dbid`）
+  - 下一步等待：用户批准继续 Task4.2
+
+---
+
+## Task4.1 执行记录（2026-12-24 11:44）
+
+### 新增/修改文件
+
+- `backend/pom.xml`（修改）：新增 `<flowable.version>8.0.0</flowable.version>`
+- `backend/oa-workflow/pom.xml`（修改）：新增 `org.flowable:flowable-spring-boot-starter-process:8.0.0`
+- `backend/oa-boot/src/main/resources/application.yml`（修改）：新增 `flowable` 配置块（`database-schema-update: true`、`async-executor-activate: true`、`check-process-definitions: false`、`history-level: audit`）
+- `backend/oa-workflow/src/main/java/com/oa/workflow/config/FlowableDatabaseConfig.java`（新建）：注册 Process/EventRegistry `EngineConfigurationConfigurer`，自动读取 JDBC 当前 `catalog` 修复多库 `ACT_GE_PROPERTY` 误判（显式配置优先、连接异常 fail-fast；IDM 子引擎继承 catalog）
+- `backend/oa-boot/src/test/java/com/oa/workflow/config/FlowableDatabaseConfigTest.java`（新建）：3 个单元测试（自动填充 catalog、显式值优先、SQL 异常 fail-fast）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/FlowableIntegrationIT.java`（新建）：2 个真实 MySQL 集成测试（引擎/39 表/schema 版本/catalog 绑定；BPMN 部署→启动→完成任务→历史/中文变量→级联清理）
+- `docs/FLOWABLE.md`（新建）：Flowable 8.0.0 集成设计、catalog 修复、表清单、兼容性矩阵、验证与风险
+- `docs/ER.md`、`docs/API.md`、`docs/PROGRESS.md`（修改）：新增 §3.9 Flowable 引擎表、补 Task4.1 验证说明与进度记录
+
+### 关键设计决策
+
+- **仅 process starter**：选择 `flowable-spring-boot-starter-process` 而非完整 `flowable-spring-boot-starter` 或 REST starter，只启用 BPMN 流程引擎及其默认 IDM/EventRegistry 子引擎，不暴露 Flowable 自带 REST API，避免绕过 OA 的 Spring Security 与按钮权限。
+- **引擎 schema 自管**：Flowable 官方 `flowable.mysql.create.*` 脚本由引擎在启动时自动执行/升级（39 张 `ACT_*` 表），Flyway 继续只管理 `sys_*`（V1–V3 共 9 张表），不新增 V4，避免两套 schema 版本管理互相覆盖。
+- **关闭自动部署**：`flowable.check-process-definitions=false`，流程定义统一在 Task4.2 通过 `RepositoryService` API 管理，防止 classpath 资源被意外自动部署。
+- **数据库 catalog 自动绑定（关键修复）**：全新空库首次测试暴露 Boot 4.2.1 管理的 MySQL Connector/J 26.10.0 与 Flowable `DatabaseMetaData.getTables(null, ...)` 跨库匹配问题：同实例 `oa` 库已有 `ACT_GE_PROPERTY` 时，空库 `oa_task41_fresh` 误判表已存在并尝试从 6.1.2.0 升级失败。`FlowableDatabaseConfig` 在未显式配置 `flowable.database-catalog` 时从当前 DataSource 连接读取 `connection.getCatalog()` 设置到 Process/EventRegistry 引擎配置，IDM 子引擎经 `IdmEngineConfigurator` 继承，彻底消除对数据库名的隐式依赖。
+- **兼容性结论**：Flowable 8.0.0（编译基线 Boot 4.0.2 / Spring 7.0.3 / Security 7.0.2 / Jackson 3.0.1）在 Boot 4.2.1（Spring 7.1.1 / Security 7.2.1 / Jackson 3.1.9）+ Java 25 + MySQL 8.4.13 下实测通过，继续 Boot 4.2.1，不回退 4.1.4。
+
+### 对外接口
+
+- Task4.1 无新增/修改 HTTP 接口，OpenAPI 仍为 `v0.4.0`，`/api/v1/baseline` 的 `migrationVersion` 仍为 `3`；不暴露 Flowable REST API（无 `/process-api`）。
+- 应用启动后数据库新增 39 张 Flowable `ACT_*` 引擎表（`schema.version=8.0.0.0`）。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+# 启动 MySQL/Redis 容器并加载 deploy/.env、随机 OA_JWT_SECRET 后：
+$env:OA_RUN_MYSQL_IT = 'true'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=DataPermissionMysqlIT,PermissionHttpIT,FlowableIntegrationIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 全新空库验证：创建临时库 oa_task41_fresh -> 以该库启动打包 jar -> 检查 Flyway/ACT_* 表/health -> 停止并 DROP 临时库
+# 清理临时目录、数据、进程与容器
+```
+
+### 验证结果摘要
+
+- 兼容性：Flowable 8.0.0 + Spring Boot 4.2.1 + Java 25 + MySQL 8.4.13 实测兼容，无需回退 Boot 4.1.4
+- 单元测试：**65/65 PASS**（`oa-common` 5；`oa-boot` 60 = 原有 57 + 新增 `FlowableDatabaseConfigTest` 3）；7 模块 `BUILD SUCCESS`
+- 真实环境集成测试：**24/24 PASS**（`FlowableIntegrationIT` 2/2 + `PermissionHttpIT` 10/10 回归 + `DataPermissionMysqlIT` 12/12 回归）
+- 已有库 `oa`：Flyway 仍为 V1–V3；Flowable 39 张 `ACT_*` 表、引擎元数据 8 行；测试清理后业务/运行/历史/身份业务数据均 0 行；二次启动 schema 校验正常
+- 全新空库实测：Flyway V1–V3 + Flowable 39 张 `ACT_*` 表自动初始化成功，0 WARN/ERROR，`health` 200、未认证 `baseline` 401
+- 清理：临时库 `oa_task41_fresh` 已 DROP；8 张业务/日志表与 Flowable 运行/历史/部署/身份数据 0 行；Redis 0 键；容器、进程、`.tmp-task41` 已清理
+
+### 已知风险/待确认
+
+- 已按规则完成 Task4.1 并停止，不提前执行 Task4.2；等待用户回复“批准继续 Task4.2”。
+- 其他风险（catalog 绑定勿删、`ACT_*` 由引擎管理、自动部署关闭、异步执行器、IDM 不使用、utf8mb3_bin、首次建表耗时、多实例 schema 更新锁）见 `docs/FLOWABLE.md` 第 7 节及本文件“已知风险”Task4.1 条目。
 
 ---
 
@@ -1285,4 +1354,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task4.1 集成 Flowable 8.0.0，初始化表，验证与 Spring Boot 4.2.1 兼容性；如有问题按规则回退 Spring Boot 4.1.4 并记录（等待用户回复“批准继续 Task4.1”后才可执行）。
+- 下一子任务：Task4.2 实现流程定义部署、版本、启用/挂起、列表查询（等待用户回复“批准继续 Task4.2”后才可执行）。

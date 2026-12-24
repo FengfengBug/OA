@@ -53,6 +53,13 @@ knife4j:
   setting:
     language: zh_cn
 
+# Flowable 8 工作流引擎（仅 process starter；ACT_* 表由引擎按 database-schema-update 自管，OA 业务表由 Flyway 管理）
+flowable:
+  database-schema-update: true
+  async-executor-activate: true
+  check-process-definitions: false
+  history-level: audit
+
 oa:
   security:
     jwt:
