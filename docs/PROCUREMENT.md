@@ -12,9 +12,9 @@
 - **用印单表**：`biz_seal_apply` 保存用印单号、归档编号、申请人/部门快照、印章类型（六类）、用印文件名称、份数、用印日期、合同金额（可空按 `0.00` 处理）、合同相对方、备注、状态、流程实例与幂等键。
 - **统一金额阈值分支**：采购按 `totalAmount`、用印按 `contractAmount` 与配置阈值 `oa.purchase.high-amount-threshold` / `oa.seal.high-amount-threshold`（默认 `50000.00`）比较，**严格大于**才判定为大额，流程进入总经理审批；恰好等于阈值不进入。
 - **财务多实例会签**：两个流程在部门负责人审批后都进入 `financeCountersign` 并行多实例用户任务，审批人集合来自启用角色 `FINANCE`（配置可改）下全部启用用户（剔除申请人、去重、按用户 ID 升序），至少 2 人、最多 20 人；`completionCondition` 显式为全部实例完成（全员同意）才流转到网关。
-- **归档编号**：单号 `PO-yyyyMMdd-<8位大写hex>` / `SL-yyyyMMdd-<8位大写hex>` 作为流程 `businessKey`；归档编号 `ARC-PO-yyyyMMdd-<8位大写hex>` / `ARC-SL-yyyyMMdd-<8位大写hex>`（即 `ARC-` + 单号）在提交时生成并预留，数据库唯一键保护；`archived_at` 留空，由后续审批归档回调写入。
+- **归档编号**：单号 `PO-yyyyMMdd-<8位大写hex>` / `SL-yyyyMMdd-<8位大写hex>` 作为流程 `businessKey`；归档编号 `ARC-PO-yyyyMMdd-<8位大写hex>` / `ARC-SL-yyyyMMdd-<8位大写hex>`（即 `ARC-` + 单号）在提交时生成并预留，数据库唯一键保护；`archived_at` 提交时留空，审批通过时由 Task5.5 回调写入当前时间，驳回/撤回保持 `NULL`。
 - **同事务启动流程**：采购为「主表 → 明细 → `WorkflowService.startProcess` → 回写流程实例 ID」，用印为「主表 → 启动流程 → 回写流程实例 ID」；任一步失败整体回滚，失败请求不占用幂等键。
-- **任务边界**：审批结果回调（把状态从 `RUNNING` 自动更新为 `APPROVED/REJECTED/WITHDRAWN` 并写 `archived_at`）属于 Task5.5，本任务未实现；本任务仅后端，未改前端。
+- **任务边界**：审批终态回调已由 Task5.5 实现：`PurchaseProcessCallbackHandler`/`SealProcessCallbackHandler` 同事务条件更新 `biz_purchase_apply.status`/`biz_seal_apply.status`（`COMPLETED → APPROVED`、`REJECTED → REJECTED`、`WITHDRAWN → WITHDRAWN`），仅审批通过写入 `archived_at`，详见 `docs/CALLBACK.md`；本任务未改前端。
 
 ## 2. 数据模型（Flyway V8）
 
@@ -36,7 +36,7 @@
 | `status` | VARCHAR(16) | `RUNNING` / `APPROVED` / `REJECTED` / `WITHDRAWN`，默认 `RUNNING` |
 | `process_definition_key` / `process_instance_id` | VARCHAR(64) / VARCHAR(128) | 流程 key（默认 `purchaseFlow`）与流程实例 ID |
 | `request_id` | VARCHAR(64) NULL | 提交幂等键；唯一键 `(created_by, request_id)` |
-| `archived_at` | DATETIME NULL | 归档时间（本任务为空，留待审批回调归档） |
+| `archived_at` | DATETIME NULL | 归档时间（提交为空；审批通过由 Task5.5 回调写入，驳回/撤回保持 `NULL`） |
 | `deleted` | TINYINT UNSIGNED | 逻辑删除位，默认 0 |
 | `created_by` / `updated_by` | BIGINT | 创建人（数据权限归属人列）/ 最后更新人 |
 | `created_at` / `updated_at` | DATETIME | 创建/更新时间 |
@@ -81,7 +81,7 @@
 | `status` | VARCHAR(16) | `RUNNING` / `APPROVED` / `REJECTED` / `WITHDRAWN`，默认 `RUNNING` |
 | `process_definition_key` / `process_instance_id` | VARCHAR(64) / VARCHAR(128) | 流程 key（默认 `sealFlow`）与流程实例 ID |
 | `request_id` | VARCHAR(64) NULL | 提交幂等键；唯一键 `(created_by, request_id)` |
-| `archived_at` | DATETIME NULL | 归档时间（本任务为空，留待审批回调归档） |
+| `archived_at` | DATETIME NULL | 归档时间（提交为空；审批通过由 Task5.5 回调写入，驳回/撤回保持 `NULL`） |
 | `deleted` | TINYINT UNSIGNED | 逻辑删除位，默认 0 |
 | `created_by` / `updated_by` | BIGINT | 创建人（数据权限归属人列）/ 最后更新人 |
 | `created_at` / `updated_at` | DATETIME | 创建/更新时间 |
@@ -148,7 +148,7 @@ Flowable 8 默认 `parallelMultiInstanceAsyncLeave=true`：非最后一位会签
 - 可选请求头 `Idempotency-Key`：`^[A-Za-z0-9._:-]{1,64}$`，非法 `400/40000 幂等键格式不合法：仅支持 1~64 位字母、数字、点、下划线、冒号或短横线`。
 - 先按 `(created_by, request_id)` 查询已成功申请，存在即返回 `PurchaseSubmitResult` / `SealSubmitResult`（`idempotentReplay=true`，首次详情），不重复写库/启动流程，也不比较请求体差异。
 - 失败请求不占用幂等键（事务回滚）；并发同键由唯一键兜底 `409/40900`。
-- 所有提交成功都在主表同一行写入 `apply_no` 与 `archive_no`（`ARC-` + 单号）；二者分别由唯一键 `uk_*_no`、`uk_*_archive_no` 保护。`archived_at` 当前为空，待 Task5.5 审批通过归档时写入。
+- 所有提交成功都在主表同一行写入 `apply_no` 与 `archive_no`（`ARC-` + 单号）；二者分别由唯一键 `uk_*_no`、`uk_*_archive_no` 保护。`archived_at` 提交时为空，审批终态回调（Task5.5）仅在 `APPROVED` 时写入当前时间，驳回/撤回保持 `NULL`；条件更新同时校验 `status='RUNNING'` 与 `process_instance_id`，重复事件幂等忽略。
 
 ## 6. 权限、数据权限与审计
 
@@ -201,7 +201,7 @@ Flowable 8 默认 `parallelMultiInstanceAsyncLeave=true`：非最后一位会签
 
 ## 9. 边界与后续衔接
 
-- **审批回调（Task5.5）**：`biz_purchase_apply.status`、`biz_seal_apply.status` 与 `archived_at` 的自动流转未实现；当前审批任务通过/驳回/撤回仅推进 Flowable，不会自动更新单据状态。Task5.5 落地时须保证回调与 `WorkflowService` 同事务/幂等，并在审批通过归档场景写入 `archived_at`（`archive_no` 已预留）。
+- **审批回调（Task5.5，已实现）**：`PurchaseProcessCallbackHandler`/`SealProcessCallbackHandler` 监听流程终态事件，按 `apply_no + process_instance_id + status='RUNNING'` 原子更新 `biz_purchase_apply.status`/`biz_seal_apply.status`（`COMPLETED → APPROVED`、`REJECTED → REJECTED`、`WITHDRAWN → WITHDRAWN`），`archived_at = CASE WHEN status='APPROVED' THEN now ELSE archived_at END`，归档编号沿用提交时预留值，驳回/撤回不写归档时间；审批须经 `WorkflowService` 接口执行以触发回调，回调与命令同事务、重复事件/已终态幂等忽略。`WorkflowBusinessCallbackHttpIT` 已验证部门审批+两名财务并行会签通过后 `APPROVED` 且 `archivedAt` 非空、驳回/撤回终态且 `archivedAt` 为空，详见 `docs/CALLBACK.md`。
 - **财务会签人数**：默认 `FINANCE` 角色启用用户至少 2 人（不含申请人）；`max-countersign-users` 超出时按用户 ID 升序截断前 N 人，人员不足返回 `400/40000` 且不落库。停用/删除用户后只统计启用用户。
 - **申请人即审批人**：部门负责人、总经理与申请人相同直接拒绝；财务角色中申请人本人会被自动剔除，剔除后不足最少人数同样拒绝。
 - **多实例并发**：已通过 `setParallelMultiInstanceAsyncLeave(false)` 消除非最后一位会签人同意时的异步乐观锁冲突；若未来引入大量并行实例或自定义异步任务，需要回归 `FlowableMultiInstanceConfigTest` 与 `PurchaseSealApplicationHttpIT` 的会签顺序场景。

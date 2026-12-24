@@ -364,12 +364,12 @@ class PurchaseSealApplicationHttpIT {
                 WHERE business_key = ? AND action = 'APPROVE' ORDER BY id ASC
                 """, Long.class, highNo))
                 .containsExactly(USER_MANAGER_ID, USER_FIN1_ID, USER_FIN2_ID, USER_GM_ID);
-        // 审批回调属于 Task5.5：流程完成后业务单状态与归档时间暂不自动变化
+        // Task5.5 审批终态回调：全部通过后采购单自动更新为 APPROVED 并写入归档时间
         assertThat(jdbc.queryForObject(
                 "SELECT status FROM biz_purchase_apply WHERE apply_no = ?", String.class, highNo))
-                .isEqualTo("RUNNING");
+                .isEqualTo("APPROVED");
         assertThat(jdbc.queryForObject(
-                "SELECT archived_at FROM biz_purchase_apply WHERE apply_no = ?", Object.class, highNo)).isNull();
+                "SELECT archived_at FROM biz_purchase_apply WHERE apply_no = ?", Object.class, highNo)).isNotNull();
 
         // 2) 恰好 50000.00：不进入总经理审批，财务会签全部同意后直接结束
         Map<String, Object> edgeBody = purchaseBody("恰好五万采购", List.of(purchaseItem(

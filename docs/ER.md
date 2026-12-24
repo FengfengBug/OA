@@ -315,7 +315,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 ### 3.14 `leave_balance` 年假余额表（Task5.2）
 
-按用户 + 自然年记录年假额度与使用情况。用户首次提交年假申请时按 `oa.leave.annual-default-days`（默认 5.0 天）惰性创建；提交年假原子增加 `frozen_days`，审批通过后由 Task5.5 回调将冻结转为 `used_days`，驳回/撤回释放冻结，销假时原子减少 `used_days`。`user_id`/`created_by`/`updated_by` 为逻辑引用 `sys_user.id`，不建外键。
+按用户 + 自然年记录年假额度与使用情况。用户首次提交年假申请时按 `oa.leave.annual-default-days`（默认 5.0 天）惰性创建；提交年假原子增加 `frozen_days`，审批通过时由 Task5.5 `LeaveProcessCallbackHandler` 在同事务内将冻结转为 `used_days`（条件 `frozen_days >= days`），驳回/撤回释放冻结，销假时原子减少 `used_days`；余额条件更新 0 行时抛 409 并回滚整笔审批。`user_id`/`created_by`/`updated_by` 为逻辑引用 `sys_user.id`，不建外键。
 
 | 字段 | 类型 | 约束/默认 | 说明 |
 | --- | --- | --- | --- |
@@ -377,7 +377,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 ### 3.17 `biz_expense_apply` 报销申请主表（Task5.3）
 
-一次报销申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`total_amount` 服务端按明细求和（不接收客户端总金额）；`created_by`、`dept_id` 为数据权限归属列（§4 数据权限拦截器依赖）；`request_id` 支持 `Idempotency-Key` 幂等。`status` 当前由提交初始化为 `RUNNING`，审批回调更新留待 Task5.5；`payment_status` 初始化为 `UNPAID`，打款动作写入 `paid_at`/`paid_by` 留待后续任务。
+一次报销申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`total_amount` 服务端按明细求和（不接收客户端总金额）；`created_by`、`dept_id` 为数据权限归属列（§4 数据权限拦截器依赖）；`request_id` 支持 `Idempotency-Key` 幂等。`status` 由提交初始化为 `RUNNING`，流程终态由 Task5.5 回调同事务条件更新为 `APPROVED`/`REJECTED`/`WITHDRAWN`（已非 `RUNNING` 时幂等忽略）；`payment_status` 初始化为 `UNPAID`，审批回调不改打款状态，打款动作写入 `paid_at`/`paid_by` 留待后续任务。
 
 | 字段 | 类型 | 约束/默认 | 说明 |
 | --- | --- | --- | --- |
@@ -437,7 +437,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 ### 3.20 `biz_purchase_apply` 采购申请主表（Task5.4）
 
-一次采购申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`archive_no` 为提交时预留的归档编号（`ARC-` + `apply_no`），与 `apply_no` 一起受唯一键保护；`archived_at` 当前为空，留待 Task5.5 审批回调归档时写入。`total_amount` 由服务端按明细「数量 × 单价」逐行计算并汇总（不接收客户端金额）；`created_by`、`dept_id` 为数据权限归属列；`request_id` 支持 `Idempotency-Key` 幂等。
+一次采购申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`archive_no` 为提交时预留的归档编号（`ARC-` + `apply_no`），与 `apply_no` 一起受唯一键保护；`archived_at` 提交时为空，流程终态由 Task5.5 回调同事务条件更新：审批通过（`COMPLETED → APPROVED`）写入当前时间，驳回/撤回保持 `NULL`，重复事件幂等忽略。`total_amount` 由服务端按明细「数量 × 单价」逐行计算并汇总（不接收客户端金额）；`created_by`、`dept_id` 为数据权限归属列；`request_id` 支持 `Idempotency-Key` 幂等。
 
 | 字段 | 类型 | 约束/默认 | 说明 |
 | --- | --- | --- | --- |
@@ -452,7 +452,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 | `process_definition_key` | VARCHAR(64) | NOT NULL | 流程定义 key（默认 `purchaseFlow`） |
 | `process_instance_id` | VARCHAR(128) | NULL | 流程实例 ID（流程启动成功后写入） |
 | `request_id` | VARCHAR(64) | NULL | 提交幂等键（同创建人唯一） |
-| `archived_at` | DATETIME | NULL | 归档时间（本任务为空，留待审批回调归档） |
+| `archived_at` | DATETIME | NULL | 归档时间（提交为空；审批通过由 Task5.5 回调写入，驳回/撤回保持 `NULL`） |
 | `deleted` | TINYINT UNSIGNED | NOT NULL DEFAULT 0 | 逻辑删除：0 未删除 / 1 已删除 |
 | `created_by` / `updated_by` | BIGINT UNSIGNED | NOT NULL / NULL | 创建人（数据权限归属人列）/ 最后更新人 |
 | `created_at` / `updated_at` | DATETIME | 默认当前时间 / ON UPDATE | 创建 / 更新时间 |
@@ -481,7 +481,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 ### 3.22 `biz_seal_apply` 用印申请表（Task5.4）
 
-一次用印申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`archive_no` 为提交时预留的归档编号（`ARC-` + `apply_no`），`archived_at` 当前为空，留待 Task5.5 审批回调归档时写入。`contract_amount` 可空按 `0.00` 处理，严格大于阈值（默认 `50000.00`）时流程追加总经理审批；`created_by`、`dept_id` 为数据权限归属列；`request_id` 支持 `Idempotency-Key` 幂等。
+一次用印申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`archive_no` 为提交时预留的归档编号（`ARC-` + `apply_no`），`archived_at` 提交时为空，流程终态由 Task5.5 回调同事务条件更新：审批通过写入当前时间，驳回/撤回保持 `NULL`。`contract_amount` 可空按 `0.00` 处理，严格大于阈值（默认 `50000.00`）时流程追加总经理审批；`created_by`、`dept_id` 为数据权限归属列；`request_id` 支持 `Idempotency-Key` 幂等。
 
 | 字段 | 类型 | 约束/默认 | 说明 |
 | --- | --- | --- | --- |
@@ -502,7 +502,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 | `process_definition_key` | VARCHAR(64) | NOT NULL | 流程定义 key（默认 `sealFlow`） |
 | `process_instance_id` | VARCHAR(128) | NULL | 流程实例 ID（流程启动成功后写入） |
 | `request_id` | VARCHAR(64) | NULL | 提交幂等键（同创建人唯一） |
-| `archived_at` | DATETIME | NULL | 归档时间（本任务为空，留待审批回调归档） |
+| `archived_at` | DATETIME | NULL | 归档时间（提交为空；审批通过由 Task5.5 回调写入，驳回/撤回保持 `NULL`） |
 | `deleted` | TINYINT UNSIGNED | NOT NULL DEFAULT 0 | 逻辑删除：0 未删除 / 1 已删除 |
 | `created_by` / `updated_by` | BIGINT UNSIGNED | NOT NULL / NULL | 创建人（数据权限归属人列）/ 最后更新人 |
 | `created_at` / `updated_at` | DATETIME | 默认当前时间 / ON UPDATE | 创建 / 更新时间 |
@@ -523,9 +523,9 @@ V8 重建 `chk_wf_process_variable_type`：允许值由 `STRING/BOOLEAN/NUMBER` 
 - **Task4.2 流程定义管理（已完成）**：基于 Flowable `RepositoryService` 实现流程定义部署（BPMN XML，服务端生成 `process-<uuid>.bpmn20.xml`）、版本列表、启用/挂起与分页查询；部署/定义/资源字节直接复用 `ACT_RE_DEPLOYMENT`、`ACT_RE_PROCDEF`、`ACT_GE_BYTEARRAY`，**未新增 OA 扩展表与 Flyway 迁移（仍为 V1–V3）**；非法 BPMN/XXE 返回 400 且回滚不残留，启用/挂起仅作用于定义版本不影响已有实例。接口与权限见 `docs/API.md` §4.10–4.14，实现细节见 `docs/FLOWABLE.md` §9。
 - **Task4.3 运行期执行（已完成）**：`WorkflowService` 统一启动/同意/驳回/撤回/转办/加签/委派/催办/抄送命令；Task4.5 起启动与全部命令同事务写入 §3.10–3.12 三张追踪表，流程终态同步更新绑定状态与 `finished_at`；“我的已办”查询切换为 `biz_approval_record` SQL 分页。
 - **Task5.1 动态表单定义（已完成）**：新增 §3.13 `wf_form_definition` 表与 `FormDefinitionService`/`FormSchemaValidator`/`FormDefinitionController` 5 个接口；同一 `form_key` 不可变多版本、`DRAFT → PUBLISHED → ARCHIVED` 状态流转与回滚发布；权限 `business:form:list/create/publish`，写操作记 `@OperationLog`，无数据权限与种子数据。前端动态表单渲染器按 `formKey` 读取 `GET /api/v1/forms/definitions/published/{formKey}` 的 `schema` 渲染。详见 `docs/DYNAMIC_FORM.md`。
-- **Task5.2 请假申请（已完成）**：新增 §3.14–§3.16 三张表与 `LeaveDateCalculator`/`LeaveApplicationService`/`LeaveApplicationController` 5 个接口；提交按工作日展开明细写入主子表，年假原子冻结余额并同事务启动 `leaveFlow` 流程（>3 天经部门负责人后流转总经理），`Idempotency-Key` 重放不重复冻结/启动；销假仅本人且 `APPROVED` 可办理，年假原子恢复 `used_days`；列表/详情经 `@DataPermission(table="biz_leave_apply")` 按 `created_by`/`dept_id` 过滤；权限 `business:leave:list/create/cancel`，写操作记 `@OperationLog`，无种子数据。审批回调监听器与余额冻结→已用结算留待 Task5.5；前端发起页留待 Task6.4。详见 `docs/LEAVE.md`。
-- **Task5.3 报销申请（已完成）**：新增 §3.17–§3.19 三张表与 `ExpenseAmountCalculator`/`ExpenseInvoiceService`/`ExpenseApplicationService`/`ExpenseApplicationController` 6 个操作（5 个路径）；提交按明细服务端汇总金额写入主子表，先上传发票元数据（MinIO 存对象）再在提交时原子绑定并同事务启动 `expenseFlow` 流程（>5000 经部门负责人后流转财务，否则部门审批后直接结束），`Idempotency-Key` 重放不重复写库/绑定/启动；列表/详情经 `@DataPermission(table="biz_expense_apply")` 按 `created_by`/`dept_id` 过滤，已绑定发票下载按所属报销申请数据权限校验；权限 `business:expense:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调监听器、`payment_status` 打款流转与前端报销页留待后续任务。详见 `docs/EXPENSE.md`。
-- **Task5.4 采购/用印申请（已完成）**：新增 §3.20–§3.22 三张表与 §3.23 `wf_process_variable` 类型扩展；`PurchaseApplicationService`/`SealApplicationService`/`PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（共 6 路径）；采购按明细「数量 × 单价」计算行金额并汇总写入主子表，用印写入单表；两者均预留归档编号 `archive_no`（`ARC-` + 单号），提交同事务启动 `purchaseFlow`/`sealFlow`（部门负责人 → 财务并行多实例会签全员同意 → `${highAmount}` 决定是否总经理审批，阈值默认 `50000.00` 严格大于），`Idempotency-Key` 重放不重复写库/启动；列表/详情经 `@DataPermission(table="biz_purchase_apply"/"biz_seal_apply")` 过滤；权限 `business:purchase:list/create`、`business:seal:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调监听器、状态自动更新与 `archived_at` 归档写入留待 Task5.5，前端页面留待后续任务。详见 `docs/PROCUREMENT.md`。
+- **Task5.2 请假申请（已完成）**：新增 §3.14–§3.16 三张表与 `LeaveDateCalculator`/`LeaveApplicationService`/`LeaveApplicationController` 5 个接口；提交按工作日展开明细写入主子表，年假原子冻结余额并同事务启动 `leaveFlow` 流程（>3 天经部门负责人后流转总经理），`Idempotency-Key` 重放不重复冻结/启动；销假仅本人且 `APPROVED` 可办理，年假原子恢复 `used_days`；列表/详情经 `@DataPermission(table="biz_leave_apply")` 按 `created_by`/`dept_id` 过滤；权限 `business:leave:list/create/cancel`，写操作记 `@OperationLog`，无种子数据。审批回调与年假余额冻结→已用结算/驳回撤回释放已由 Task5.5 实现（`docs/CALLBACK.md`）；前端发起页留待 Task6.4。详见 `docs/LEAVE.md`。
+- **Task5.3 报销申请（已完成）**：新增 §3.17–§3.19 三张表与 `ExpenseAmountCalculator`/`ExpenseInvoiceService`/`ExpenseApplicationService`/`ExpenseApplicationController` 6 个操作（5 个路径）；提交按明细服务端汇总金额写入主子表，先上传发票元数据（MinIO 存对象）再在提交时原子绑定并同事务启动 `expenseFlow` 流程（>5000 经部门负责人后流转财务，否则部门审批后直接结束），`Idempotency-Key` 重放不重复写库/绑定/启动；列表/详情经 `@DataPermission(table="biz_expense_apply")` 按 `created_by`/`dept_id` 过滤，已绑定发票下载按所属报销申请数据权限校验；权限 `business:expense:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调已由 Task5.5 实现（流程终态自动更新 `status`，`payment_status` 保持 `UNPAID`）；`payment_status` 打款流转与前端报销页留待后续任务。详见 `docs/EXPENSE.md`。
+- **Task5.4 采购/用印申请（已完成）**：新增 §3.20–§3.22 三张表与 §3.23 `wf_process_variable` 类型扩展；`PurchaseApplicationService`/`SealApplicationService`/`PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（共 6 路径）；采购按明细「数量 × 单价」计算行金额并汇总写入主子表，用印写入单表；两者均预留归档编号 `archive_no`（`ARC-` + 单号），提交同事务启动 `purchaseFlow`/`sealFlow`（部门负责人 → 财务并行多实例会签全员同意 → `${highAmount}` 决定是否总经理审批，阈值默认 `50000.00` 严格大于），`Idempotency-Key` 重放不重复写库/启动；列表/详情经 `@DataPermission(table="biz_purchase_apply"/"biz_seal_apply")` 过滤；权限 `business:purchase:list/create`、`business:seal:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调、状态自动更新与审批通过时 `archived_at` 归档写入已由 Task5.5 实现（驳回/撤回不归档），前端页面留待后续任务。详见 `docs/PROCUREMENT.md` 与 `docs/CALLBACK.md`。
 - **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`、`business:expense:list/create`、`business:purchase:list/create`、`business:seal:list/create`）及两张关联表授权记录。
 
 ## 5. 迁移与验证
@@ -542,3 +542,4 @@ V8 重建 `chk_wf_process_variable_type`：允许值由 `STRING/BOOLEAN/NUMBER` 
 - 2026-12-24 请假申请实测（Task5.2）：Flyway 增量应用 `V6__init_leave_application.sql`，新增 `leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 三张表（InnoDB + utf8mb4_0900_ai_ci、唯一键、明细外键 `ON DELETE CASCADE`、多组 CHECK 约束）；`LeaveApplicationHttpIT` 5/5 与全量 `*IT` 59/59 验证主子表写入、年假冻结/恢复、幂等重放、流程启动回滚与长假分支、数据权限与销假状态机，测试后三表、11000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis 无残留，容器已 `docker compose down`。
 - 2026-12-24 报销申请实测（Task5.3）：Flyway 增量应用 `V7__init_expense_application.sql`，新增 `biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 三张表（InnoDB + utf8mb4_0900_ai_ci、3 个唯一键、2 个 `ON DELETE CASCADE` 外键、9 个 CHECK 约束）；`ExpenseApplicationHttpIT` 6/6 与全量 `*IT`（11 个测试类）65/65 验证主子表写入与金额汇总、真实 MinIO 发票上传/下载/删除、发票原子绑定、幂等重放、流程启动回滚与大额财务分支、数据权限与分页详情；测试后三表、12000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis `oa:*` 无残留，MinIO `expense-invoices/` 对象 0 个（桶保留），容器已 `docker compose down`（3307/6379/9000/9001/8080/5173 均空闲，命名卷保留）。
 - 2026-12-24 采购/用印申请实测（Task5.4）：Flyway 增量应用 `V8__init_purchase_and_seal_application.sql`，新增 `biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 三张表（InnoDB + utf8mb4_0900_ai_ci、6 个唯一键共 8 个唯一键列、1 个 `ON DELETE CASCADE` 外键、11 个表级 CHECK 约束），并将 `chk_wf_process_variable_type` 扩展包含 `LIST`；`PurchaseSealApplicationHttpIT` 6/6 与全量 `*HttpIT`（10 个测试类）57/57 验证采购主子表与金额汇总、用印低/高额分支与空合同金额、财务两人并行会签全员同意、阈值边界（50000.01 进总经理、恰好 50000.00 跳过）、流程启动失败整体回滚与同键重试、数据权限与过滤分页；测试后三表、13000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis `oa:*` 无残留，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173 均空闲，命名卷保留）。
+- 2026-12-24 审批终态回调实测（Task5.5）：无新增表/列与 Flyway 迁移（仍 V1–V8），状态与归档时间沿用既有列由回调同事务更新；`WorkflowBusinessCallbackHttpIT` 5/5 与全量 `*IT`（13 类）76/76 验证请假终态状态与年假 `frozen_days ↔ used_days` 结算/释放/销假恢复、报销终态且 `payment_status` 保持 `UNPAID`、采购/用印终态与审批通过写 `archived_at`（驳回/撤回为空）、年假余额异常 409 整笔回滚且同幂等键重试成功；测试后业务表、14000 段临时 RBAC、追踪表、Flowable 运行/历史/部署表与日志表均为 0 行，Redis `oa:*` 0 个，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173 均空闲，命名卷保留）。

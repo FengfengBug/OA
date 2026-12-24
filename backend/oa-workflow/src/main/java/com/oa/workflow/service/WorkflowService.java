@@ -22,6 +22,7 @@ import com.oa.common.exception.BusinessException;
 import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
 import com.oa.workflow.entity.WorkflowBusinessBinding;
+import com.oa.workflow.event.WorkflowProcessEndedEvent;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
 import com.oa.workflow.spi.WorkflowUserDirectory;
@@ -47,6 +48,7 @@ import org.flowable.task.api.Task;
 import org.flowable.task.api.history.HistoricTaskInstance;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -120,6 +122,7 @@ public class WorkflowService {
     private final WorkflowUserDirectory userDirectory;
     private final WorkflowCommandGuard commandGuard;
     private final WorkflowTrackingService trackingService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public WorkflowService(
             RepositoryService repositoryService,
@@ -129,7 +132,8 @@ public class WorkflowService {
             WorkflowOperatorProvider operatorProvider,
             WorkflowUserDirectory userDirectory,
             WorkflowCommandGuard commandGuard,
-            WorkflowTrackingService trackingService) {
+            WorkflowTrackingService trackingService,
+            ApplicationEventPublisher eventPublisher) {
         this.repositoryService = repositoryService;
         this.runtimeService = runtimeService;
         this.taskService = taskService;
@@ -138,6 +142,7 @@ public class WorkflowService {
         this.userDirectory = userDirectory;
         this.commandGuard = commandGuard;
         this.trackingService = trackingService;
+        this.eventPublisher = eventPublisher;
     }
 
     // ---------------------------------------------------------------------
@@ -275,6 +280,11 @@ public class WorkflowService {
                             definition.getId(), definition.getKey(), pid, status,
                             operatorId, initiatorName, profile.deptId(), vars,
                             now, ended ? now : null));
+                    if (ended) {
+                        publishProcessEnded(new ProcessMeta(
+                                        definition.getId(), definition.getKey(), safeBusinessKey),
+                                pid, WorkflowConstants.STATUS_COMPLETED, "START", operatorId, now);
+                    }
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -429,6 +439,8 @@ public class WorkflowService {
                 commentId, defaultComment(comment, "同意"), now);
         if (ended) {
             trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_COMPLETED, now);
+            publishProcessEnded(meta, pid, WorkflowConstants.STATUS_COMPLETED, "APPROVE",
+                    parseOperatorId(operator), now);
         }
         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
         return result;
@@ -494,6 +506,8 @@ public class WorkflowService {
                                 WorkflowConstants.ACTION_REJECT, "REJECTED", operator, null, null,
                                 commentId(rejectComment), flowableComment, now);
                         trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_REJECTED, now);
+                        publishProcessEnded(meta, pid, WorkflowConstants.STATUS_REJECTED, "REJECT",
+                                parseOperatorId(operator), now);
                         saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                         return result;
                     }
@@ -515,6 +529,8 @@ public class WorkflowService {
                             commentId(rejectComment), flowableComment, now);
                     if (ended) {
                         trackingService.updateProcessStatus(pid, WorkflowConstants.STATUS_REJECTED, now);
+                        publishProcessEnded(meta, pid, WorkflowConstants.STATUS_REJECTED, "REJECT",
+                                parseOperatorId(operator), now);
                     }
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
@@ -593,6 +609,8 @@ public class WorkflowService {
                             firstTask.getTaskDefinitionKey(), WorkflowConstants.ACTION_WITHDRAW, "WITHDRAWN",
                             operator, null, null, commentId(withdrawComment), flowableReason, now);
                     trackingService.updateProcessStatus(safePid, WorkflowConstants.STATUS_WITHDRAWN, now);
+                    publishProcessEnded(meta, safePid, WorkflowConstants.STATUS_WITHDRAWN, "WITHDRAW",
+                            parseOperatorId(operator), now);
                     saveReplayAfterCommit(idKey, result, IDEMPOTENCY_TTL);
                     return result;
                 });
@@ -1249,6 +1267,47 @@ public class WorkflowService {
             }
         }
         return List.copyOf(ids);
+    }
+
+    /**
+     * 发布流程终态事件（Task5.5）：在当前事务内同步通知业务审批回调监听器。
+     *
+     * <p>事件携带业务绑定的 businessType/formKey，供业务模块按业务类型或表单标识分发；
+     * 找不到绑定（例如仅直接操作 Flowable 的旧数据）时仍发布事件，业务监听器按流程定义 key 匹配且
+     * 找不到对应业务单据时静默忽略。</p>
+     */
+    private void publishProcessEnded(ProcessMeta meta, String processInstanceId, String finalStatus,
+            String action, Long operatorId, Instant occurredAt) {
+        if (processInstanceId == null || meta == null || meta.businessKey() == null) {
+            return;
+        }
+        Optional<WorkflowBusinessBinding> bindingResult =
+                trackingService.findBinding(meta.businessKey(), processInstanceId);
+        WorkflowBusinessBinding binding = bindingResult == null ? null : bindingResult.orElse(null);
+        String formKey = binding == null ? null : binding.getFormKey();
+        String businessType = binding == null ? null : binding.getBusinessType();
+        eventPublisher.publishEvent(new WorkflowProcessEndedEvent(
+                processInstanceId,
+                meta.processDefinitionId(),
+                meta.processDefinitionKey(),
+                meta.businessKey(),
+                formKey,
+                businessType,
+                finalStatus,
+                action,
+                operatorId,
+                occurredAt));
+    }
+
+    private Long parseOperatorId(String operator) {
+        if (operator == null || operator.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(operator.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private ProcessMeta loadProcessMeta(String processInstanceId, String fallbackDefinitionId) {

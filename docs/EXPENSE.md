@@ -11,7 +11,8 @@
 - **金额只信明细汇总**：提交接口不接收客户端总金额；`ExpenseAmountCalculator` 对每条明细规范化到两位小数并求和，拒绝空值、≤0、超两位小数、单条 > 1,000,000.00、整单 > 9,999,999.99。
 - **发票两阶段绑定**：先调用上传接口拿到发票 ID（`applyId=null`，仅上传人可见/可删/可下载），再在提交报销时通过 `invoiceIds` 原子绑定；已绑定发票不可删除，下载权限跟随所属报销申请数据权限。
 - **同事务启动流程**：主表 → 明细 → 发票原子绑定 → `WorkflowService.startProcess` 启动 `expenseFlow` → 回写流程实例 ID；任一步失败整体回滚，发票元数据回到未绑定状态，MinIO 文件保留可重试。
-- **任务边界**：审批结果回调（把报销单从 `RUNNING` 自动更新为 `APPROVED/REJECTED/WITHDRAWN`）与财务打款动作不属于 Task5.3，留待 Task5.4/Task5.5；本任务未改前端。
+- **审批回调（Task5.5）**：`ExpenseProcessCallbackHandler` 在流程终态同事务条件更新 `biz_expense_apply.status`（`COMPLETED → APPROVED`、`REJECTED → REJECTED`、`WITHDRAWN → WITHDRAWN`），单据已非 `RUNNING` 或不存在时幂等忽略，详见 `docs/CALLBACK.md`。
+- **打款与前端**：财务打款动作（`payment_status` 流转、`paid_at`/`paid_by` 写入）仍不在范围，审批通过后 `payment_status` 保持 `UNPAID`；本任务未改前端。
 
 ## 2. 数据模型（Flyway V7）
 
@@ -98,7 +99,7 @@ start → deptApprove（部门负责人审批，assignee=${deptApprover}）
 
 提交时流程变量：`amount`（BigDecimal 汇总金额）、`needFinance`（Boolean，按配置阈值计算，避免 BPMN 写死 5000 与配置漂移）、`title`、`itemCount`、`deptApprover`（字符串用户 ID）；`needFinance=true` 时增加 `financeApprover`。调用 `WorkflowService.startProcess("expenseFlow", applyNo, "expenseForm", "expense", variables, Idempotency-Key)`，自动写入标准变量与 `wf_business_binding`/`wf_process_variable`/`START` 审批记录。
 
-> **注意**：当前 `financeApprove` 是**单人财务节点**（启用角色 `FINANCE` 下首个启用用户），不是多实例会签；真正的多级/多人会签与审批回调留待后续任务。审批通过/驳回/撤回后 `biz_expense_apply.status` 暂保持 `RUNNING`（Task5.5 回调监听器未实现）。
+> **注意**：当前 `financeApprove` 是**单人财务节点**（启用角色 `FINANCE` 下首个启用用户），不是多实例会签；真正的多级/多人会签留待后续任务。审批终态回调已由 Task5.5 实现：流程全部通过 → `APPROVED`，驳回终止 → `REJECTED`，撤回 → `WITHDRAWN`，打款状态保持 `UNPAID`；回调与工作流命令同事务，审批中（非终态）单据保持 `RUNNING`。
 
 ## 6. 提交幂等
 
@@ -154,7 +155,7 @@ start → deptApprove（部门负责人审批，assignee=${deptApprover}）
 
 ## 10. 边界与后续衔接
 
-- **审批回调（Task5.5）**：`biz_expense_apply.status` 与 `payment_status` 的后续流转未实现；当前审批任务通过/驳回/撤回仅推进 Flowable，不会自动改报销单状态。
+- **审批回调（Task5.5，已实现）**：`ExpenseProcessCallbackHandler` 监听流程终态事件，按 `apply_no + process_instance_id + status='RUNNING'` 原子更新 `biz_expense_apply.status`（`COMPLETED → APPROVED`、`REJECTED → REJECTED`、`WITHDRAWN → WITHDRAWN`），重复事件/已终态单据幂等忽略；`payment_status` 保持 `UNPAID`（打款动作仍属后续任务）。审批/驳回/撤回需经 `WorkflowService` 接口执行以触发回调；`WorkflowBusinessCallbackHttpIT` 已覆盖报销通过、驳回与回滚语义，详见 `docs/CALLBACK.md`。
 - **打款（后续任务）**：仅预留 `payment_status`（`UNPAID` 默认）、`paid_at`、`paid_by` 列，无打款接口/动作。
 - **财务会签**：当前为单人节点（角色 `FINANCE` 首个启用用户）；真实多实例会签/多级财务审批需要扩展 `WorkflowService` 变量能力与 BPMN。
 - **MinIO 可靠性**：应用启动不探测 MinIO；凭据缺失或服务不可用在实际上传/下载/删除时返回 `500/50000`。生产建议改用独立 MinIO 服务账号与最小权限桶策略，并补充对象孤儿巡检（当前仅在“元数据插入失败”时立即补偿删除；数据库提交阶段极端故障可能留下未引用对象）。

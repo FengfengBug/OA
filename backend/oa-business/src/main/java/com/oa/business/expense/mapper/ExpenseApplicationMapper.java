@@ -6,8 +6,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.oa.business.expense.entity.ExpenseApplication;
 import com.oa.common.datascope.DataPermission;
 
+import java.time.LocalDateTime;
+
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * 报销申请主表 Mapper（自定义 SQL 位于 {@code mapper/expense/ExpenseApplicationMapper.xml}）。
@@ -44,4 +47,25 @@ public interface ExpenseApplicationMapper extends BaseMapper<ExpenseApplication>
     ExpenseApplication selectByRequesterAndRequestId(
             @Param("requesterId") Long requesterId,
             @Param("requestId") String requestId);
+
+    /**
+     * 审批回调终态更新：仅当报销单仍为 RUNNING 且匹配流程实例时更新为终态
+     * （APPROVED/REJECTED/WITHDRAWN），返回 0 表示记录不存在或已处理（幂等忽略）。
+     */
+    @Update("""
+            UPDATE biz_expense_apply
+            SET status = #{status},
+                updated_by = #{operatorId},
+                updated_at = #{now}
+            WHERE apply_no = #{applyNo}
+              AND process_instance_id = #{processInstanceId}
+              AND status = 'RUNNING'
+              AND deleted = 0
+            """)
+    int finishRunning(
+            @Param("applyNo") String applyNo,
+            @Param("processInstanceId") String processInstanceId,
+            @Param("status") String status,
+            @Param("operatorId") Long operatorId,
+            @Param("now") LocalDateTime now);
 }

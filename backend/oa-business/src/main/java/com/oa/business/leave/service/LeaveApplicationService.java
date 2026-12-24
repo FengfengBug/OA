@@ -46,9 +46,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 请假申请服务（Task5.2）：主子表落库、工作日展开、年假余额冻结、流程启动与销假恢复。
  *
- * <p>余额状态机：提交年假申请时冻结（frozen += days）；审批通过后由 Task5.5 回调结算为已用
- * （frozen -= days, used += days）；审批驳回/撤回由 Task5.5 释放冻结；销假时从已用恢复
- * （used -= cancelledDays）。本任务不包含审批回调监听器。</p>
+ * <p>余额状态机：提交年假申请时冻结（frozen += days）；审批终态由 Task5.5 审批回调监听器自动结算
+ * （通过：frozen -= days, used += days；驳回/撤回：frozen -= days 释放冻结）；销假时从已用恢复
+ * （used -= cancelledDays）。回调在流程命令同一事务内执行，详见 {@code docs/CALLBACK.md}。</p>
  */
 @Service
 public class LeaveApplicationService {

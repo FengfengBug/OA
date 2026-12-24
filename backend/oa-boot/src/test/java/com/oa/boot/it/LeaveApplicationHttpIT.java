@@ -344,6 +344,9 @@ class LeaveApplicationHttpIT {
         HttpResponse<String> deptApproved = approveTask(manager, longDeptTask.getId(), "lv-approve-long-1");
         assertThat(deptApproved.statusCode()).isEqualTo(200);
         assertThat(data(deptApproved).path("processEnded").asBoolean()).isFalse();
+        // 非终态（仍有总经理审批任务）不触发回调，请假单保持 RUNNING
+        assertThat(jdbc.queryForObject("SELECT status FROM biz_leave_apply WHERE id = ?", String.class,
+                longApp.path("id").asLong())).isEqualTo("RUNNING");
         Task gmTask = taskService.createTaskQuery().processInstanceId(longPid).singleResult();
         assertThat(gmTask).isNotNull();
         assertThat(gmTask.getTaskDefinitionKey()).isEqualTo("gmApprove");
@@ -353,9 +356,9 @@ class LeaveApplicationHttpIT {
         assertThat(gmApproved.statusCode()).isEqualTo(200);
         assertThat(data(gmApproved).path("processEnded").asBoolean()).isTrue();
         assertThat(runtimeService.createProcessInstanceQuery().processInstanceId(longPid).count()).isZero();
-        // 审批回调监听器属于 Task5.5，本任务验证流程分支即可
+        // Task5.5 审批终态回调：全部通过后业务单据自动更新为 APPROVED
         assertThat(jdbc.queryForObject("SELECT status FROM biz_leave_apply WHERE id = ?", String.class,
-                longApp.path("id").asLong())).isEqualTo("RUNNING");
+                longApp.path("id").asLong())).isEqualTo("APPROVED");
     }
 
     @Test

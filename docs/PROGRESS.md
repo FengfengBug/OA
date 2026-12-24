@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task5 动态表单与业务单据
-- 当前子任务：Task5.4
+- 当前子任务：Task5.5
 - 状态：已完成待审批
-- 最近更新：2026-12-24 17:40
+- 最近更新：2026-12-24 18:25
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -32,8 +32,9 @@
   - [x] Task5.2 实现请假申请：Flyway V6 三表（`leave_balance` 年假余额、`biz_leave_apply` 主表、`biz_leave_apply_detail` 明细表）+ `LeaveDateCalculator` 工作日/时段/销假计算 + `LeaveApplicationService`（主子表落库、年假原子冻结/恢复、幂等重放、流程启动、销假）+ `LeaveApplicationController` 5 个接口与 `business:leave:list/create/cancel` 权限、数据权限、操作日志 + `leaveFlow` BPMN 模板（≤3 天部门负责人审批，>3 天增加总经理审批）；OpenAPI v0.11.0；单测 168/168（新增 21 项）、全量集成 59/59（新增 `LeaveApplicationHttpIT` 5 项）
   - [x] Task5.3 实现报销申请：Flyway V7 三表（`biz_expense_apply` 主表、`biz_expense_item` 明细子表、`biz_expense_invoice` 发票元数据）+ `ExpenseAmountCalculator` 金额规范化/汇总 + `ExpenseInvoiceService`（MinIO 上传/下载/删除、扩展名+魔数+大小+数量校验）+ `ExpenseApplicationService`（主子表落库、发票原子绑定、审批人解析、幂等重放、流程启动）+ `ExpenseApplicationController` 6 个操作（5 路径）与 `business:expense:list/create` 权限、数据权限、操作日志 + `expenseFlow` BPMN 模板（部门负责人审批，>5000 增加财务会签）；`MinioProperties`/`MinioExpenseInvoiceStorage`（`io.minio:minio:9.0.4` + `okhttp-jvm:5.5.1`）；OpenAPI v0.12.0；单测 190/190（新增 27 项）、全量集成 65/65（新增 `ExpenseApplicationHttpIT` 6 项，真实 MinIO）
   - [x] Task5.4 实现采购/用印申请：Flyway V8（`wf_process_variable` 类型 CHECK 扩展 `LIST`；`biz_purchase_apply` 采购主表、`biz_purchase_item` 采购明细、`biz_seal_apply` 用印表）+ `PurchaseApplicationService`/`SealApplicationService`（采购数量×单价行金额与汇总、用印六类印章与日期/份数校验、归档编号预留、审批人解析、幂等重放、流程启动）+ `PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（6 路径）与 `business:purchase:list/create`、`business:seal:list/create` 权限、数据权限、操作日志 + `purchaseFlow`/`sealFlow` BPMN（部门负责人 → 财务并行多实例会签全员同意 → 金额严格大于 50000 追加总经理）+ `WorkflowService` 支持 `List<String>` 流程变量 + `FlowableMultiInstanceConfig` 关闭并行多实例异步离开修复会签并发乐观锁；OpenAPI v0.13.0；单测 219/219（新增 31 项）、全量集成 71/71（新增 `PurchaseSealApplicationHttpIT` 6 项）
+  - [x] Task5.5 实现审批回调监听器：`WorkflowProcessEndedEvent` 终态事件 + `WorkflowService` 终态同步发布（启动即结束/审批全部通过/驳回终止/撤回，非终态不发布）+ `WorkflowBusinessCallbackListener`（`@EventListener` + `@Transactional(MANDATORY)` 同事务分发）+ 四个业务处理器与条件更新 SQL（请假状态与年假余额结算/释放、报销状态且打款保持 `UNPAID`、采购/用印状态与审批通过归档时间 `archived_at`）；监听器异常整笔审批回滚且失败不占用幂等键，同幂等键可重试；无新增接口/Flyway 迁移（OpenAPI 保持 v0.13.0）；单测 239/239（新增 20 项回调单测并扩展 `WorkflowServiceTest` 至 26 项）、真实 `WorkflowBusinessCallbackHttpIT` 5/5、全量 HTTP IT 62/62、全量集成 76/76
 - 待执行子任务：
-  - [ ] Task5.5 实现审批回调监听器，自动更新业务状态与余额（等待用户回复“批准继续 Task5.5”）
+  - [ ] Task6.1 待办卡片流 + 批量列表模式切换（等待用户回复“批准继续 Task6.1”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -149,6 +150,10 @@
   - Task5.4：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 集成测试 `PurchaseSealApplicationHttpIT` **6/6 PASS**（随机端口嵌入式 Tomcat，13000 段临时 RBAC 含 `business:purchase:list/create`、`business:seal:list/create`、部门负责人、`FINANCE` 角色两名财务与 `GM` 角色，部署前缀 `OA-PS-IT-`）：采购两明细汇总/行金额/归档编号 `ARC-PO-`、LIST 变量快照、幂等重放、校验与操作日志；采购 50000.01 经部门审批后两名财务依次会签（全部同意才推进）→ 总经理 → 结束，恰好 50000.00 财务会签后直接结束，财务人数不足 400 不落库；用印低额/高额/空合同金额分支、归档编号 `ARC-SL-`、幂等、六类印章/日期/份数/金额校验；流程未部署 404 时采购主表/明细与用印主表整体回滚、部署后同键重试成功；`SELF/DEPT/DEPT_AND_CHILD/ALL` 列表/详情隔离、状态/类型/关键字过滤、403/401/404、只读零日志；OpenAPI `v0.13.0` 6 路径与 Flyway V8 三表/6 唯一键/8 唯一键列/1 CASCADE 外键/11 CHECK/`LIST` 约束断言
   - Task5.4：全量集成测试（`*IT`，12 个测试类）→ **71/71 PASS**（`PurchaseSealApplicationHttpIT` 6 + `ExpenseApplicationHttpIT` 6 + `LeaveApplicationHttpIT` 5 + `FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；`*HttpIT` 10 类 57/57；既有 8 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.13.0`；`WorkflowExecutionHttpIT` 旧列表变量拒绝断言同步改为 Map 不支持类型；Flyway 自动应用 V8
   - Task5.4：验证后清理：MySQL 核对 `biz_purchase_apply`/`biz_purchase_item`/`biz_seal_apply`、三张工作流追踪表、Flowable 运行/历史表（`PO-%`/`SL-%`）、13000 段临时 RBAC、`OA-PS-IT-` 部署、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听；命名卷保留（V8 迁移记录与空表保留）
+  - Task5.5：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，全量单元测试 **239/239 PASS**（原 219 项全部回归；新增 `WorkflowBusinessCallbackListenerTest` 4 + `LeaveProcessCallbackHandlerTest` 7 + `ExpenseProcessCallbackHandlerTest` 3 + `PurchaseProcessCallbackHandlerTest` 3 + `SealProcessCallbackHandlerTest` 3 = 20 项；`WorkflowServiceTest` 更新至 26 项，补充终态事件发布/驳回终止/撤回/非终态不发布/启动即结束断言）
+  - Task5.5：真实 MySQL 8.4.13 + Redis 7.4.12 + Flowable 8 集成测试 `WorkflowBusinessCallbackHttpIT` **5/5 PASS**（随机端口嵌入式 Tomcat，14000 段临时 RBAC 含 `business:leave/expense/purchase/seal:list/create`、`business:leave:cancel`、`workflow:task:approve/reject`、`workflow:instance:withdraw`，部署前缀 `OA-CB-IT-`）：年假提交冻结 2 天 → 部门审批通过 → 单据 `APPROVED` 且冻结结算为已用 2 天、可用 3 天 → 销假 1 天恢复已用 1 天/可用 4 天 → 病假审批通过仅改状态不动余额；年假驳回终止/撤回释放冻结并回退可用 5 天、绑定状态 `REJECTED`/`WITHDRAWN`；报销审批通过 `APPROVED` 且 `paymentStatus=UNPAID`、采购部门+两名财务并行会签通过 `APPROVED` 且 `archivedAt` 非空、用印部门+两名财务并行会签通过 `APPROVED` 且 `archivedAt` 非空；报销驳回 `REJECTED`、采购撤回 `WITHDRAWN` 且 `archivedAt` 为空、用印驳回 `REJECTED` 且 `archivedAt` 为空；人为清零冻结天数制造余额异常 → 审批 HTTP `409/40900` `年假余额状态异常，无法结算审批通过的冻结天数`，任务/流程实例/单据 `RUNNING`/绑定 `RUNNING`/余额整体回滚 → 恢复余额后使用同一 `Idempotency-Key` 重试成功且 `idempotentReplay=false`、结算完成
+  - Task5.5：全量集成回归（`*IT`，13 个测试类）→ **76/76 PASS**（新增 `WorkflowBusinessCallbackHttpIT` 5；`*HttpIT` 11 类 **62/62**；含 `DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2）；既有 `LeaveApplicationHttpIT` 长假最终状态断言改为 `APPROVED` 并新增中间部门审批后仍 `RUNNING`，`PurchaseSealApplicationHttpIT` 大额采购最终状态改为 `APPROVED` 且 `archivedAt` 非空；Flyway 仍为 V1–V8（无新增迁移），OpenAPI 保持 `v0.13.0`
+  - Task5.5：验证后清理：MySQL 核对 `sys_user` 14000 段、`biz_leave_apply`/`leave_balance`/`biz_expense_apply`/`biz_purchase_apply`/`biz_seal_apply`、`wf_business_binding`/`wf_process_variable`/`biz_approval_record`、`ACT_RU_TASK`/`ACT_HI_PROCINST`/`ACT_RE_DEPLOYMENT`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听；命名卷 `oa_mysql_data`/`oa_redis_data`/`oa_minio_data` 保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -286,6 +291,82 @@
   - Task5.4：OpenAPI 升至 `v0.13.0`，全部 8 个含 OpenAPI 断言的 HTTP IT 已同步；`WorkflowExecutionHttpIT` 的旧列表变量拒绝断言同步更新为新错误文案（Map 类型被拒绝）；后续新增接口继续递增版本并同步全部 IT 断言
   - Task5.4：本任务仅后端，未改前端；`purchaseFlow`/`sealFlow` 默认不自动部署，需经流程定义管理接口部署；采购/用印前端列表与详情页面留待后续前端任务
   - Task5.4 等待：用户批准继续 Task5.5（不得提前开发 Task5.5 及后续子任务）
+  - Task5.5：回调采用 Spring 领域事件 + 同步 `@EventListener`，只在经 `WorkflowService`（启动/同意/驳回/撤回）进入终态时发布；绕过 `WorkflowService` 直接调用 `TaskService.complete/deleteProcessInstance` 不会触发事件，业务单据不会自动更新，运维/后续任务必须统一走服务或 HTTP 接口
+  - Task5.5：`WorkflowBusinessCallbackListener` 强制 `Propagation.MANDATORY`，要求发布事件时必处于事务内；若后续新增事件发布路径不得移除事务或改为 `REQUIRES_NEW`，否则无法保证 Flowable 任务、绑定、业务状态与年假余额同提交/回滚
+  - Task5.5：监听器同步执行且异常会回滚整笔审批，处理器内部耗时逻辑须保持短小；扩展新业务处理器时需沿用 `status='RUNNING' AND process_instance_id=?` 条件更新与明确 `BusinessException`，避免先查后改并发覆盖
+  - Task5.5：事件匹配为 `businessType`/`formKey`/`processDefinitionKey` 任一忽略大小写命中，且首个 `supports` 处理器即返回；若配置多个业务共用相同 formKey/流程 key，需确保匹配优先级或调整配置避免误分发
+  - Task5.5：年假余额异常（冻结天数不足/被外部改动）时审批返回 `409/40900` 并整体回滚，不产生"状态已通过但余额未结算"；生产若需人工调账必须先暂停相关审批或修复余额后重试；非年假类型只改状态不触余额
+  - Task5.5：无新增 HTTP 接口、实体列或 Flyway 迁移，OpenAPI 保持 `v0.13.0`；只补充行为与文档；`archived_at` 仅审批通过写入，驳回/撤回保持空且不回收已预留的 `archive_no`
+  - Task5.5 等待：用户批准继续 Task6.1（不得提前开发待办卡片流与批量列表模式切换）
+
+---
+
+## Task5.5 执行记录（2026-12-24 18:25）
+
+### 新增/修改文件
+
+- `backend/oa-workflow/src/main/java/com/oa/workflow/event/WorkflowProcessEndedEvent.java`（新建）：流程终态领域事件 record（`processInstanceId/processDefinitionId/processDefinitionKey/businessKey/formKey/businessType/finalStatus/action/operatorId/occurredAt`）
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowService.java`（修改）：构造注入 `ApplicationEventPublisher`，新增 `publishProcessEnded` 与 `parseOperatorId`；在 `startProcessInternal`（仅流程启动即结束）、`completeApprovedResult`（仅流程结束）、`rejectInternal`（驳回终止/退回后结束）、`withdrawInternal` 同事务发布终态事件，非终态不发布
+- `backend/oa-business/src/main/java/com/oa/business/callback/BusinessProcessCallbackHandler.java`、`ProcessCallbackSupport.java`、`AbstractBusinessProcessCallbackHandler.java`、`WorkflowBusinessCallbackListener.java`（新建）：处理器 SPI、终态映射/匹配/时间与操作人归一化工具、抽象基类、`@EventListener` + `@Transactional(propagation = MANDATORY, rollbackFor = Exception.class)` 同步分发监听器
+- `backend/oa-business/src/main/java/com/oa/business/callback/LeaveProcessCallbackHandler.java`、`ExpenseProcessCallbackHandler.java`、`PurchaseProcessCallbackHandler.java`、`SealProcessCallbackHandler.java`（新建）：请假（状态 + 年假余额结算/释放）、报销（状态，打款保持 `UNPAID`）、采购/用印（状态 + 审批通过写 `archived_at`）处理器
+- `backend/oa-business/src/main/java/com/oa/business/leave/mapper/LeaveApplicationMapper.java`（修改）：新增 `selectByApplyNoAndProcessInstanceId` 与条件更新 `finishRunning(id, processInstanceId, status, operatorId, now)`
+- `backend/oa-business/src/main/java/com/oa/business/leave/mapper/LeaveBalanceMapper.java`（修改）：新增条件原子 SQL `settleFrozenDays`（`used_days += days, frozen_days -= days`）与 `releaseFrozenDays`（`frozen_days -= days`），均要求 `frozen_days >= days` 且 `deleted = 0`
+- `backend/oa-business/src/main/java/com/oa/business/expense/mapper/ExpenseApplicationMapper.java`（修改）：新增条件更新 `finishRunning(applyNo, processInstanceId, status, operatorId, now)`（`status='RUNNING' AND deleted=0`）
+- `backend/oa-business/src/main/java/com/oa/business/procurement/purchase/mapper/PurchaseApplicationMapper.java`、`seal/mapper/SealApplicationMapper.java`（修改）：新增条件更新 `finishRunning`，`archived_at = CASE WHEN #{status}='APPROVED' THEN #{now} ELSE archived_at END`
+- `backend/oa-business/src/main/java/com/oa/business/leave/service/LeaveApplicationService.java`（修改）：类 Javadoc 补充 Task5.5 回调在同事务结算/释放年假冻结说明，指向 `docs/CALLBACK.md`
+- `backend/oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java`（修改）：构造注入 `ApplicationEventPublisher` mock，新增终态事件捕获/驳回终止/撤回/非终态不发布/启动即结束发布断言（26 项）
+- `backend/oa-boot/src/test/java/com/oa/business/callback/WorkflowBusinessCallbackListenerTest.java`（新建，4 项）、`LeaveProcessCallbackHandlerTest.java`（7 项）、`ExpenseProcessCallbackHandlerTest.java`（3 项）、`PurchaseProcessCallbackHandlerTest.java`（3 项）、`SealProcessCallbackHandlerTest.java`（3 项）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowBusinessCallbackHttpIT.java`（新建，5 项）：真实 MySQL/Redis/Flowable/HTTP 回调集成测试（14000 段临时 RBAC、部署前缀 `OA-CB-IT-`、全量零残留断言）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/LeaveApplicationHttpIT.java`、`PurchaseSealApplicationHttpIT.java`（修改）：同步 Task5.5 行为——长假最终 `APPROVED`（中间部门审批仍 `RUNNING`）、大额采购最终 `APPROVED` 且 `archivedAt` 非空
+- 文档：新建 `docs/CALLBACK.md`；更新 `docs/API.md`（§4.20–§4.23 范围与归档/回调说明、新增 §4.24 审批终态回调汇总）、`docs/ER.md`（状态自动流转与 `archived_at` 说明、Task5.5 实测）、`docs/LEAVE.md`、`docs/EXPENSE.md`、`docs/PROCUREMENT.md`、`docs/FLOWABLE.md`（新增 §15 终态事件与业务回调）、`docs/PROGRESS.md`
+
+### 关键设计决策
+
+- **事件驱动而非业务侵入**：`oa-workflow` 只定义并发布 `WorkflowProcessEndedEvent`，不依赖 `oa-business`；`oa-business` 监听事件并通过处理器 SPI 分发，保持模块单向依赖（boot → business → workflow）；`WorkflowService` 通过 `ApplicationEventPublisher` 解耦发布。
+- **只在终态发布**：审批通过但仍有后续任务、驳回至中间节点等非终态不发布事件，业务单据保持 `RUNNING`；终态映射 `COMPLETED → APPROVED`、`REJECTED → REJECTED`、`WITHDRAWN → WITHDRAWN`。
+- **强制同事务（MANDATORY）**：监听器以 `@Transactional(propagation = MANDATORY, rollbackFor = Exception.class)` 加入 `WorkflowService` 命令事务，处理器异常会回滚 Flowable 任务/历史、流程绑定、审批记录、业务状态与年假余额整笔操作；失败不写 `saveReplayAfterCommit` 幂等结果，修正后同一 `Idempotency-Key` 可重试。
+- **按配置多键匹配**：`AbstractBusinessProcessCallbackHandler` 要求 `businessKey`/`processInstanceId` 非空且 `finalStatus` 支持，并按 `businessType`/`formKey`/`processDefinitionKey` 任一忽略大小写匹配；无处理器匹配（如通用工作流测试）静默忽略。
+- **条件更新幂等**：五张业务 Mapper 新增 `finishRunning` 条件 SQL，只更新 `status='RUNNING' AND deleted=0` 的记录（报销/采购/用印同时匹配 `apply_no + process_instance_id`），更新 0 行自然忽略，重复事件/重放不产生二次副作用。
+- **请假年假余额联动**：`LeaveProcessCallbackHandler` 先条件更新 `biz_leave_apply.status`，成功且 `leaveType=ANNUAL` 时按申请开始日期年度结算（通过 `settleFrozenDays`）或释放（驳回/撤回 `releaseFrozenDays`）；余额条件更新 0 行抛 `BusinessException(ResultCode.CONFLICT, ...)`（`409/40900`）回滚整笔审批；非年假只改状态。
+- **报销/采购/用印**：报销审批终态更新 `status`，`payment_status` 保持 `UNPAID`（打款仍留后续任务）；采购/用印审批通过写 `archived_at = now`，驳回/撤回不写；`archive_no` 沿用提交时预留值，不重新生成。
+- **范围控制**：无新增 HTTP 接口、无请求/响应 schema 变化、无新增 Flyway 迁移；OpenAPI 保持 `v0.13.0`；只后端实现，未改前端，未提前开发 Task6.1。
+
+### 对外接口
+
+- 无新增路径/DTO/权限标识；行为变化挂在既有工作流命令接口：
+  - `POST /api/v1/workflow/tasks/{taskId}/approve`（流程全部通过后回调）
+  - `POST /api/v1/workflow/tasks/{taskId}/reject`（不传 `targetNode` 驳回终止后回调；退回节点等非终态不回调）
+  - `POST /api/v1/workflow/instances/{processInstanceId}/withdraw`（撤回后回调）
+  - `POST /api/v1/workflow/instances`（仅流程启动即结束时回调）
+- 回调结果：请假 → `APPROVED`（年假冻结转已用）/`REJECTED` 或 `WITHDRAWN`（释放冻结）；报销 → `APPROVED`/`REJECTED`/`WITHDRAWN`（`paymentStatus` 保持 `UNPAID`）；采购/用印 → `APPROVED`（写 `archivedAt`）/`REJECTED` 或 `WITHDRAWN`（`archivedAt` 为空）。
+- 错误：余额条件更新失败 → `409/40900` `年假余额状态异常，无法结算审批通过的冻结天数` / `年假余额状态异常，无法释放驳回或撤回的冻结天数`，整笔回滚；OpenAPI `v0.13.0`（未变）；Flyway 仍 V1–V8（未新增）。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B test
+# 启动 MySQL/Redis/MinIO（deploy/.env 提供 MYSQL_*、REDIS_*、MINIO_*，OA_RUN_MYSQL_IT=true）后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=WorkflowBusinessCallbackHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 清理：docker compose --env-file .env down
+```
+
+### 验证结果摘要
+
+- 后端单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，**239/239 PASS**（原 219 项全回归 + 新增 20 项回调单测；`WorkflowServiceTest` 26 项含终态事件断言）
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + Flowable 8 + 随机端口 HTTP）：`WorkflowBusinessCallbackHttpIT` **5/5 PASS**；`*HttpIT`（11 个测试类）**62/62 PASS**；全量 `*IT`（13 个测试类）**76/76 PASS**（含 `DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2）；`LeaveApplicationHttpIT`/`PurchaseSealApplicationHttpIT` 既有断言同步至 Task5.5 行为
+- 清理：`sys_user` 14000 段、`biz_leave_apply`/`leave_balance`/`biz_expense_apply`/`biz_purchase_apply`/`biz_seal_apply`、`wf_business_binding`/`wf_process_variable`/`biz_approval_record`、`ACT_RU_TASK`/`ACT_HI_PROCINST`/`ACT_RE_DEPLOYMENT`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis `oa:*` 0 个；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均空闲，命名卷保留
+
+### 已知风险/待确认
+
+- 回调仅经 `WorkflowService` 发布，绕过服务直接操作 Flowable 不会同步业务状态
+- 监听器强制要求已存在事务（`MANDATORY`），后续扩展发布路径不得破坏事务边界；同步执行且异常回滚整笔审批
+- 处理器按 `businessType`/`formKey`/`processDefinitionKey` 任一匹配且首个命中即返回，多业务共用 key 时需注意配置优先级
+- 年假余额异常返回 409 并回滚，不产生半成功状态；人工调账需修复余额后重试
+- 报销打款动作仍为后续任务；采购/用印归档仅写 `archived_at`，无独立归档文件流程
+- 仅后端与文档变更，无新增 HTTP/Flyway 迁移；前端页面留待后续任务
 
 ---
 
@@ -2064,7 +2145,8 @@ OA/
 - `docs/BASELINE_VERIFICATION.md`：Task1.5 新增基线接入验证报告（Flyway / MyBatis-Plus / Knife4j / 统一返回 / 全局异常）。
 - Task5.3：新建 `docs/EXPENSE.md`；`docs/API.md` 更新至 `v0.12.0`（新增 §4.21 报销申请与发票、§7.13 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.17–§3.19 三张报销表与 V7 验证；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 - Task5.4：新建 `docs/PROCUREMENT.md`；`docs/API.md` 更新至 `v0.13.0`（新增 §4.22 采购申请、§4.23 用印申请、§7.14 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.20–§3.23 三张采购/用印表与 LIST 约束扩展、V8 验证；`docs/FLOWABLE.md` 新增 §14（LIST 变量与并行多实例同步离开修复）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
+- Task5.5：新建 `docs/CALLBACK.md`（终态事件契约、监听器 MANDATORY 事务边界、四个处理器矩阵、幂等/失败语义、扩展指南与测试口径）；`docs/API.md` 更新 §4.20–§4.23 回调/归档说明并新增 §4.24 审批终态回调汇总（OpenAPI 保持 `v0.13.0`）；`docs/ER.md` 更新状态自动流转、`archived_at` 与 Task5.5 实测；`docs/LEAVE.md`/`docs/EXPENSE.md`/`docs/PROCUREMENT.md` 更新年假余额状态机、报销状态与采购/用印归档；`docs/FLOWABLE.md` 新增 §15 流程终态事件与业务回调；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 
 ## 下一步
 
-- 下一子任务：Task5.5 实现审批回调监听器，自动更新业务状态与余额（等待用户回复“批准继续 Task5.5”后才可执行；不得提前开发）。
+- 下一子任务：Task6.1 待办卡片流 + 批量列表模式切换（等待用户回复“批准继续 Task6.1”后才可执行；不得提前开发）。

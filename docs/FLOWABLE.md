@@ -428,3 +428,24 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 - **修复**：新增 `oa-workflow/.../config/FlowableMultiInstanceConfig.java`，注册 `EngineConfigurationConfigurer<SpringProcessEngineConfiguration>`（bean 名 `parallelMultiInstanceSyncLeaveConfigurer`），调用 `setParallelMultiInstanceAsyncLeave(false)`，使每个并行实例在审批事务内同步落库，会签推进不再依赖异步作业。
 - **验证**：`FlowableMultiInstanceConfigTest` 2 项（Flowable 8 默认值为 `true`，应用 configurer 后为 `false` 且 bean 生效）；`PurchaseSealApplicationHttpIT` 连续两人会签 6/6 通过；全量 `*IT` 回归通过。
 - **边界**：该配置对所有并行多实例生效（当前仅采购/用印财务会签使用）；若未来使用并行多实例并依赖异步离开提升吞吐，需要单独评估并回归会签顺序用例。
+
+## 15. 流程终态事件与业务回调（Task5.5）
+
+### 15.1 领域事件 `WorkflowProcessEndedEvent`
+
+- 位置：`oa-workflow/src/main/java/com/oa/workflow/event/WorkflowProcessEndedEvent.java`；字段 `processInstanceId`、`processDefinitionId`、`processDefinitionKey`、`businessKey`、`formKey`、`businessType`、`finalStatus`（`COMPLETED`/`REJECTED`/`WITHDRAWN`）、`action`（`START`/`APPROVE`/`REJECT`/`WITHDRAW`）、`operatorId`、`occurredAt`。
+- `WorkflowService` 构造注入 `ApplicationEventPublisher`；在 `startProcessInternal`（仅流程启动即结束）、`completeApprovedResult`（仅流程结束）、`rejectInternal`（驳回终止或退回后结束）、`withdrawInternal` 调用 `publishProcessEnded(...)`。非终态（同意后仍有后续任务、驳回至中间节点重新产生待办）不发布事件。
+- 事件中的 `businessType`/`formKey` 优先读取 `WorkflowTrackingService.findBinding(businessKey, pid)` 的绑定快照；无绑定时仍发布事件且对应字段可为 `null`。`operatorId` 由字符串用户 ID 解析为 `Long`，无法解析/缺失时为 `null`。
+
+### 15.2 监听器与事务边界
+
+- `oa-business/.../callback/WorkflowBusinessCallbackListener` 使用 `@EventListener` + `@Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)`，同步接收事件并分发到首个 `supports(event)` 为真的 `BusinessProcessCallbackHandler`；无匹配处理器/空事件时静默忽略。
+- 监听器必须加入 `WorkflowService` 命令已开启的 Spring 事务：Flowable 任务完成/删除运行实例、历史评论、`wf_business_binding` 状态更新、`biz_approval_record` 写入、业务单据状态与年假余额更新在同一物理事务内提交或回滚。处理器抛出异常（如年假余额条件更新 0 行抛 `BusinessException(CONFLICT, ...)`）会让审批接口返回 `409/40900` 并整笔回滚；失败不写入 Redis 幂等结果，修正后可用同一 `Idempotency-Key` 重试。
+- 处理器匹配与状态映射：`AbstractBusinessProcessCallbackHandler` 校验 `businessKey`/`processInstanceId` 非空、`finalStatus` 可映射，并按 `businessType`/`formKey`/`processDefinitionKey` 任一忽略大小写匹配；`ProcessCallbackSupport` 将 `COMPLETED → APPROVED`、`REJECTED → REJECTED`、`WITHDRAWN → WITHDRAWN`。
+- 业务处理器：`LeaveProcessCallbackHandler`（状态 + 年假余额结算/释放）、`ExpenseProcessCallbackHandler`（状态，`payment_status` 保持 `UNPAID`）、`PurchaseProcessCallbackHandler`/`SealProcessCallbackHandler`（状态 + 审批通过写 `archived_at`，驳回/撤回不归档）；均采用 `status='RUNNING' AND process_instance_id=?` 原子条件更新，更新 0 行幂等忽略。
+
+### 15.3 验证记录（2026-12-24）
+
+- 单元测试：`WorkflowBusinessCallbackListenerTest` 4 + `LeaveProcessCallbackHandlerTest` 7 + `ExpenseProcessCallbackHandlerTest` 3 + `PurchaseProcessCallbackHandlerTest` 3 + `SealProcessCallbackHandlerTest` 3 = 新增 20 项；`WorkflowServiceTest` 26 项补充终态事件捕获、驳回终止、撤回、非终态不发布与启动即结束事件断言；全量 `.\mvnw.cmd -B test` **239/239 PASS**。
+- 真实环境集成测试：`WorkflowBusinessCallbackHttpIT` **5/5 PASS**（MySQL 8.4.13 + Redis 7.4.12 + Flowable 8 + HTTP）：年假审批通过结算 + 销假恢复 + 病假只改状态；年假驳回/撤回释放冻结；报销通过/驳回、采购部门+财务两人会签通过/撤回、用印部门+财务两人会签通过/驳回的状态与 `archivedAt`；余额异常 409 整笔回滚后同幂等键重试成功。
+- 既有 IT 回归：`LeaveApplicationHttpIT` 长假最终状态断言与 `PurchaseSealApplicationHttpIT` 大额采购最终状态/归档时间断言已同步为 Task5.5 新行为（最终 `APPROVED`、`archived_at` 非空；非终态中间审批仍 `RUNNING`）；详细回调机制见 `docs/CALLBACK.md`。

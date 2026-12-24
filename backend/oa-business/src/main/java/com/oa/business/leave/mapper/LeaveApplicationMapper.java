@@ -77,4 +77,40 @@ public interface LeaveApplicationMapper extends BaseMapper<LeaveApplication> {
             @Param("cancelledDays") BigDecimal cancelledDays,
             @Param("cancelReason") String cancelReason,
             @Param("now") LocalDateTime now);
+
+    /**
+     * 按业务单号与流程实例查询请假申请（审批回调使用，不加数据权限过滤）。
+     */
+    @Select("""
+            SELECT *
+            FROM biz_leave_apply
+            WHERE apply_no = #{applyNo}
+              AND process_instance_id = #{processInstanceId}
+              AND deleted = 0
+            LIMIT 1
+            """)
+    LeaveApplication selectByApplyNoAndProcessInstanceId(
+            @Param("applyNo") String applyNo,
+            @Param("processInstanceId") String processInstanceId);
+
+    /**
+     * 审批回调终态更新：仅当申请仍为 RUNNING 且匹配流程实例时更新为终态（审批通过/驳回/撤回），
+     * 返回 0 表示记录不存在或已处理（幂等忽略）。
+     */
+    @Update("""
+            UPDATE biz_leave_apply
+            SET status = #{status},
+                updated_by = #{operatorId},
+                updated_at = #{now}
+            WHERE id = #{id}
+              AND process_instance_id = #{processInstanceId}
+              AND status = 'RUNNING'
+              AND deleted = 0
+            """)
+    int finishRunning(
+            @Param("id") Long id,
+            @Param("processInstanceId") String processInstanceId,
+            @Param("status") String status,
+            @Param("operatorId") Long operatorId,
+            @Param("now") LocalDateTime now);
 }

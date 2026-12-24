@@ -82,4 +82,46 @@ public interface LeaveBalanceMapper extends BaseMapper<LeaveBalance> {
             @Param("year") int year,
             @Param("days") BigDecimal days,
             @Param("operatorId") Long operatorId);
+
+    /**
+     * 审批通过结算年假：冻结天数转已使用天数（frozen_days -= days, used_days += days）。
+     * 仅当冻结天数足够时原子更新。
+     *
+     * @return 受影响行数；0 表示余额状态异常或记录不存在
+     */
+    @Update("""
+            UPDATE leave_balance
+            SET used_days = used_days + #{days},
+                frozen_days = frozen_days - #{days},
+                updated_by = #{operatorId},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = #{userId}
+              AND balance_year = #{year}
+              AND frozen_days >= #{days}
+            """)
+    int settleFrozenDays(
+            @Param("userId") Long userId,
+            @Param("year") int year,
+            @Param("days") BigDecimal days,
+            @Param("operatorId") Long operatorId);
+
+    /**
+     * 审批驳回/撤回释放年假冻结：frozen_days -= days。仅当冻结天数足够时原子更新。
+     *
+     * @return 受影响行数；0 表示余额状态异常或记录不存在
+     */
+    @Update("""
+            UPDATE leave_balance
+            SET frozen_days = frozen_days - #{days},
+                updated_by = #{operatorId},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = #{userId}
+              AND balance_year = #{year}
+              AND frozen_days >= #{days}
+            """)
+    int releaseFrozenDays(
+            @Param("userId") Long userId,
+            @Param("year") int year,
+            @Param("days") BigDecimal days,
+            @Param("operatorId") Long operatorId);
 }

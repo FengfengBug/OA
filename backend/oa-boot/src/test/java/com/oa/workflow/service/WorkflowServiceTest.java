@@ -29,6 +29,8 @@ import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
 import com.oa.workflow.dto.WorkflowCcResult;
 import com.oa.workflow.dto.WorkflowCommandResult;
+import com.oa.workflow.entity.WorkflowBusinessBinding;
+import com.oa.workflow.event.WorkflowProcessEndedEvent;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import com.oa.workflow.spi.WorkflowOperatorProvider;
 import com.oa.workflow.spi.WorkflowUserDirectory;
@@ -59,6 +61,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * 统一 WorkflowService 单元测试：启动/同意/驳回/撤回/转办/加签/委派/催办，
@@ -84,6 +87,7 @@ class WorkflowServiceTest {
     private WorkflowOperatorProvider operatorProvider;
     private WorkflowUserDirectory userDirectory;
     private WorkflowTrackingService trackingService;
+    private ApplicationEventPublisher eventPublisher;
     private InMemoryCommandGuard guard;
     private WorkflowService service;
 
@@ -101,9 +105,10 @@ class WorkflowServiceTest {
         operatorProvider = mock(WorkflowOperatorProvider.class);
         userDirectory = mock(WorkflowUserDirectory.class);
         trackingService = mock(WorkflowTrackingService.class);
+        eventPublisher = mock(ApplicationEventPublisher.class);
         guard = new InMemoryCommandGuard();
         service = new WorkflowService(repositoryService, runtimeService, taskService, historyService,
-                operatorProvider, userDirectory, guard, trackingService);
+                operatorProvider, userDirectory, guard, trackingService, eventPublisher);
 
         when(operatorProvider.currentUserId()).thenReturn(STARTER_ID);
         when(taskService.createTaskQuery()).thenAnswer(invocation -> taskQuery);
@@ -252,6 +257,11 @@ class WorkflowServiceTest {
         assertTrue(result.processEnded());
         assertTrue(result.activeTaskIds().isEmpty());
         verify(repositoryService.createProcessDefinitionQuery()).processDefinitionKey(PROCESS_KEY);
+        WorkflowProcessEndedEvent event = capturePublishedEvent();
+        assertEquals("COMPLETED", event.finalStatus());
+        assertEquals("START", event.action());
+        assertEquals(STARTER_ID, event.operatorId());
+        assertEquals(PROCESS_KEY, event.processDefinitionKey());
     }
 
     @Test
@@ -394,6 +404,7 @@ class WorkflowServiceTest {
         assertEquals(PROCESS_KEY, actionCaptor.getValue().processDefinitionKey());
         assertEquals(BUSINESS_KEY, actionCaptor.getValue().businessKey());
         verify(trackingService, never()).updateProcessStatus(anyString(), anyString(), any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -402,6 +413,7 @@ class WorkflowServiceTest {
         Task current = task(TASK_ID, PID, "lastStep", "9701");
         stubTaskQuery(current, current, List.of());
         stubHistoricProcess(PID, "9700");
+        stubBinding("leave", "leaveForm");
         when(processQuery.singleResult()).thenReturn(null);
 
         WorkflowCommandResult result = service.approve(TASK_ID, null);
@@ -417,6 +429,18 @@ class WorkflowServiceTest {
         assertEquals("COMPLETED", actionCaptor.getValue().resultStatus());
         assertEquals("同意", actionCaptor.getValue().commentText());
         verify(trackingService).updateProcessStatus(eq(PID), eq("COMPLETED"), any());
+
+        WorkflowProcessEndedEvent event = capturePublishedEvent();
+        assertEquals(PID, event.processInstanceId());
+        assertEquals(DEF_ID, event.processDefinitionId());
+        assertEquals(PROCESS_KEY, event.processDefinitionKey());
+        assertEquals(BUSINESS_KEY, event.businessKey());
+        assertEquals("leaveForm", event.formKey());
+        assertEquals("leave", event.businessType());
+        assertEquals("COMPLETED", event.finalStatus());
+        assertEquals("APPROVE", event.action());
+        assertEquals(APPROVER_ID, event.operatorId());
+        assertTrue(event.occurredAt() != null);
     }
 
     @Test
@@ -559,6 +583,7 @@ class WorkflowServiceTest {
         WorkflowCommandResult replay = service.reject(TASK_ID, "deptApprove", "请补充材料");
         assertTrue(replay.idempotentReplay());
         verify(builder, times(1)).changeState();
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -588,6 +613,7 @@ class WorkflowServiceTest {
         Task current = task(TASK_ID, PID, "gmApprove", "9701");
         stubTaskQuery(current, current, List.of(current));
         stubHistoricProcess(PID, "9700");
+        stubBinding("leave", "leaveForm");
 
         WorkflowCommandResult result = service.reject(TASK_ID, null, "不同意");
 
@@ -604,6 +630,11 @@ class WorkflowServiceTest {
         assertEquals("REJECTED", rejectCaptor.getValue().resultStatus());
         assertEquals("不同意", rejectCaptor.getValue().commentText());
         verify(trackingService).updateProcessStatus(eq(PID), eq("REJECTED"), any());
+        WorkflowProcessEndedEvent rejectEvent = capturePublishedEvent();
+        assertEquals("REJECTED", rejectEvent.finalStatus());
+        assertEquals("REJECT", rejectEvent.action());
+        assertEquals(APPROVER_ID, rejectEvent.operatorId());
+        assertEquals("leaveFlow", rejectEvent.processDefinitionKey());
 
         WorkflowCommandResult replay = service.reject(TASK_ID, null, "不同意");
         assertTrue(replay.idempotentReplay());
@@ -617,6 +648,7 @@ class WorkflowServiceTest {
         ProcessInstance instance = runtimeInstance("9700");
         when(processQuery.singleResult()).thenReturn(instance);
         stubHistoricProcess(PID, "9700");
+        stubBinding("leave", "leaveForm");
         when(taskQuery.list()).thenReturn(List.of(active));
 
         WorkflowCommandResult result = service.withdraw(PID, "填错了", null);
@@ -636,6 +668,11 @@ class WorkflowServiceTest {
         assertEquals("填错了", withdrawCaptor.getValue().commentText());
         assertEquals(TASK_ID, withdrawCaptor.getValue().taskId());
         verify(trackingService).updateProcessStatus(eq(PID), eq("WITHDRAWN"), any());
+        WorkflowProcessEndedEvent withdrawEvent = capturePublishedEvent();
+        assertEquals("WITHDRAWN", withdrawEvent.finalStatus());
+        assertEquals("WITHDRAW", withdrawEvent.action());
+        assertEquals(STARTER_ID, withdrawEvent.operatorId());
+        assertEquals(BUSINESS_KEY, withdrawEvent.businessKey());
 
         WorkflowCommandResult replay = service.withdraw(PID, "填错了", null);
         assertTrue(replay.idempotentReplay());
@@ -988,6 +1025,23 @@ class WorkflowServiceTest {
     private void stubRunningProcess() {
         ProcessInstance instance = runtimeInstance("9700");
         when(processQuery.singleResult()).thenReturn(instance);
+    }
+
+    private void stubBinding(String businessType, String formKey) {
+        WorkflowBusinessBinding binding = new WorkflowBusinessBinding();
+        binding.setBusinessKey(BUSINESS_KEY);
+        binding.setBusinessType(businessType);
+        binding.setFormKey(formKey);
+        binding.setProcessInstanceId(PID);
+        when(trackingService.findBinding(BUSINESS_KEY, PID)).thenReturn(Optional.of(binding));
+    }
+
+    private WorkflowProcessEndedEvent capturePublishedEvent() {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        Object published = captor.getValue();
+        assertTrue(published instanceof WorkflowProcessEndedEvent);
+        return (WorkflowProcessEndedEvent) published;
     }
 
     /**

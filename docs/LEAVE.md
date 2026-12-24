@@ -1,8 +1,8 @@
 # 请假申请业务（Task5.2）
 
 - 更新日期：2026-12-24
-- 状态：Task5.2 已完成待审批
-- 范围：请假申请主子表与逐工作日明细、年假余额冻结/恢复、销假、请假流程启动、分页/详情/余额查询与 HTTP API。不包含 Task5.5 的审批结果回调监听器（自动将请假单从 `RUNNING` 更新为 `APPROVED/REJECTED/WITHDRAWN` 并结算余额），也不包含 Task6.4 的前端发起申请页面。
+- 状态：Task5.2 已完成；Task5.5 已接入审批终态回调（自动更新状态与结算/释放年假余额）
+- 范围：请假申请主子表与逐工作日明细、年假余额冻结/恢复、销假、请假流程启动、分页/详情/余额查询与 HTTP API；Task5.5 通过 `WorkflowBusinessCallbackListener` + `LeaveProcessCallbackHandler` 在流程终态自动将请假单从 `RUNNING` 更新为 `APPROVED/REJECTED/WITHDRAWN` 并结算/释放年假余额（详见 `docs/CALLBACK.md`）。不包含 Task6.4 的前端发起申请页面。
 - 相关文档：接口字段与错误码见 `docs/API.md` §4.20；表结构见 `docs/ER.md` §3.14–§3.16；流程引擎能力见 `docs/FLOWABLE.md`。
 
 ## 1. 总体设计
@@ -64,8 +64,8 @@
 | --- | --- | --- |
 | 提交年假申请 | `frozen_days += total_days`（原子条件 `total_days - used_days - frozen_days >= days`） | `LeaveApplicationService.submit` |
 | 提交非年假申请 | 不读写 `leave_balance` | `LeaveApplicationService.submit` |
-| 审批通过 | 由 Task5.5 回调完成 `frozen_days -= days`、`used_days += days` | 本任务未实现 |
-| 驳回/撤回 | 由 Task5.5 回调释放 `frozen_days -= days` | 本任务未实现 |
+| 审批通过 | `LeaveProcessCallbackHandler` 同事务将请假单置 `APPROVED`；年假类型结算 `frozen_days -= days`、`used_days += days`（条件 `frozen_days >= days`） | `LeaveProcessCallbackHandler` / `LeaveBalanceMapper.settleFrozenDays` |
+| 驳回/撤回 | `LeaveProcessCallbackHandler` 同事务将请假单置 `REJECTED`/`WITHDRAWN`；年假类型释放 `frozen_days -= days`（条件 `frozen_days >= days`） | `LeaveProcessCallbackHandler` / `LeaveBalanceMapper.releaseFrozenDays` |
 | 销假 | 年假申请 `used_days -= cancelled_days`（原子条件 `used_days >= cancelled_days`） | `LeaveApplicationService.cancel` |
 
 - 冻结采用单条原子 `UPDATE ... WHERE total_days - used_days - frozen_days >= #{days}`，并发提交不会超额冻结；影响行数为 0 时重新读取余额并返回 `400/40000 年假余额不足：当前可用 X 天，本次申请 Y 天`。
@@ -73,6 +73,7 @@
 - `GET /api/v1/leave/balances/me` 在余额记录不存在时按默认额度返回 `totalDays/availableDays=默认额度、usedDays/frozenDays=0、initialized=false`，**不落库**；首次提交年假时才会创建余额行。
 - 年度归属按 `startDate.getYear()`；由于不允许跨自然年，`startDate` 与 `endDate` 年份必然一致。
 - 余额恢复采用原子 `UPDATE ... WHERE used_days >= #{days}`；影响行数为 0 返回 `409/40900 年假余额状态异常，无法恢复销假天数` 并回滚。
+- Task5.5 审批终态回调与销假互补：审批通过/驳回/撤回时年假余额条件更新影响 0 行分别返回 `409/40900 年假余额状态异常，无法结算审批通过的冻结天数` / `年假余额状态异常，无法释放驳回或撤回的冻结天数`，并回滚整笔审批命令（含 Flowable 任务、流程绑定与请假单状态）；详细事务边界见 `docs/CALLBACK.md`。非年假类型（病假/事假等）审批回调只更新单据状态，不读写 `leave_balance`。
 
 ## 5. 流程启动与 BPMN 模板
 
@@ -184,11 +185,11 @@ start(提交请假申请)
 
 ## 11. 边界与后续衔接
 
-- **Task5.5（未实现）**：审批回调监听器负责在流程终态自动更新请假单状态与余额：同意 → `APPROVED`、`frozen_days → used_days`；驳回 → `REJECTED`、释放冻结；撤回 → `WITHDRAWN`、释放冻结。当前通过 `WorkflowService` 审批只会推进 Flowable 流程，不会改变 `biz_leave_apply.status` 或余额；`LeaveApplicationHttpIT` 中通过 SQL 模拟 `APPROVED + frozen→used` 后验证销假逻辑。
+- **Task5.5（已实现）**：审批回调监听器负责在流程终态自动更新请假单状态与余额：同意 → `APPROVED`、`frozen_days → used_days`；驳回 → `REJECTED`、释放冻结；撤回 → `WITHDRAWN`、释放冻结。审批/驳回/撤回应通过 `WorkflowService`（`/api/v1/workflow/tasks/{taskId}/approve|reject`、`/api/v1/workflow/instances/{processInstanceId}/withdraw`）执行，回调与工作流命令同事务提交/回滚；`WorkflowBusinessCallbackHttpIT` 已覆盖通过结算、驳回/撤回释放、非年假只改状态及余额异常回滚重试，详见 `docs/CALLBACK.md`。
 - **Task6.4（未实现）**：发起请假申请的前端页面、动态表单与列表/详情交互不在本任务范围；本任务未改动前端。
 - **Task10.2（未实现）**：`business:leave:list/create/cancel` 的菜单/按钮种子与演示数据留待后续初始化。
 - 法定节假日/调休日历未接入，当前仅按周一至周五计算工作日。
-- 无请假单修改、撤回、删除接口；流程撤回由 Task4.3 工作流接口负责，其与请假单状态的联动属于 Task5.5。
+- 无请假单修改、删除接口；流程撤回由 Task4.3 工作流接口负责，其与请假单状态的联动已由 Task5.5 回调实现（撤回后单据 `WITHDRAWN` 并释放年假冻结）。
 - 无跨年额度结转/调整接口；额度初始化后如需手工调整需后续管理端或运维脚本（当前无接口）。
 
 ## 12. 测试与验证

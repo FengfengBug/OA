@@ -792,7 +792,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.16 工作流运行期查询与抄送（Task4.4）
 
-由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后为 `v0.11.0`；Task5.3 新增报销申请与发票接口后为 `v0.12.0`；Task5.4 新增采购与用印申请接口后当前版本 `v0.13.0`（见 §4.17、§4.18、§4.19、§4.20、§4.21、§4.22、§4.23）。
+由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后为 `v0.11.0`；Task5.3 新增报销申请与发票接口后为 `v0.12.0`；Task5.4 新增采购与用印申请接口后当前版本 `v0.13.0`（见 §4.17、§4.18、§4.19、§4.20、§4.21、§4.22、§4.23）；Task5.5 审批终态回调不新增接口，OpenAPI 保持 `v0.13.0`（见 §4.24）。
 
 **接口总览**
 
@@ -1226,7 +1226,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 权限：分页/详情/我的年假余额需要 `business:leave:list`（只读不写日志）；提交请假申请需要 `business:leave:create`；办理销假需要 `business:leave:cancel`。
 - 审计：提交写操作日志 `module=请假管理`、`operation=提交请假申请`、`type=CREATE`；销假写 `operation=办理销假`、`type=UPDATE`；失败请求同样记录 `status=0` 与 `error_msg`，读接口不写 `sys_oper_log`。
 - 数据权限：列表与详情经 `@DataPermission(table = "biz_leave_apply")` 按当前用户数据范围过滤（`SELF` 按 `created_by`、`DEPT` 按 `dept_id`、`DEPT_AND_CHILD` 按部门子树、`ALL` 全公司）；详情/销假不可见时统一按 `404/40400 请假申请不存在: <id>` 处理，不泄露单据存在性。余额查询只查当前登录用户。
-- 范围：无种子数据（`business:leave:list/create/cancel` 的菜单/按钮留待 Task10.2）；本任务不包含审批结果回调监听器（Task5.5）与前端页面（Task6.4）。
+- 范围：无种子数据（`business:leave:list/create/cancel` 的菜单/按钮留待 Task10.2）；审批终态回调已由 Task5.5 通过 `WorkflowBusinessCallbackListener` + `LeaveProcessCallbackHandler` 实现（流程全部通过/驳回终止/撤回时自动更新申请状态并结算/释放年假余额，详见 `docs/CALLBACK.md`），但不包含前端页面（Task6.4）。
 
 #### 4.20.1 提交请假申请
 
@@ -1334,7 +1334,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 状态更新使用原子 `UPDATE ... WHERE status='APPROVED'` 置为 `CLOSED`，写 `actual_end_*`、`cancelled_days`、`cancel_reason`、`cancelled_at`、`cancelled_by`；原始明细表不变，保留原申请记录。
 - 年假申请同事务原子恢复 `leave_balance.used_days -= cancelledDays`；非年假不读写余额。
 - 非本人返回 `403/40300 仅申请人本人可办理销假`；`CLOSED` → `409/40900 请假申请已销假，不能重复办理`；`RUNNING` → `409/40900 请假申请尚未审批通过，不能办理销假`；`REJECTED`/`WITHDRAWN` → `409/40900 当前状态的请假申请不能办理销假`；无可销假天数或边界越界返回 `400/40000`。
-- 审批通过后自动把 `RUNNING` 更新为 `APPROVED` 并结算余额的监听器属于 Task5.5，本任务未实现。
+- 审批终态回调（Task5.5）：经 `WorkflowService` 同意并全部通过后，`LeaveProcessCallbackHandler` 同事务把单据 `RUNNING → APPROVED`，年假类型将 `frozen_days` 转入 `used_days`；驳回终止/撤回分别置 `REJECTED`/`WITHDRAWN` 并释放冻结天数；非年假只改状态。余额条件更新 0 行时审批返回 `409/40900 年假余额状态异常，无法结算审批通过的冻结天数` / `年假余额状态异常，无法释放驳回或撤回的冻结天数`，整笔审批回滚。详见 `docs/CALLBACK.md`。
 
 #### 4.20.5 查询我的年假余额
 
@@ -1381,7 +1381,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 权限：列表/详情/发票下载需要 `business:expense:list`（只读不写日志）；上传发票/删除发票/提交报销需要 `business:expense:create`。
 - 审计（`module=报销管理`）：上传发票 `operation=上传发票`、`type=CREATE`；删除发票 `operation=删除发票`、`type=DELETE`；提交报销申请 `operation=提交报销申请`、`type=CREATE`；失败请求记录 `status=0` 与 `error_msg`，读接口不写审计。
 - 数据权限：列表/详情经 `@DataPermission(table = "biz_expense_apply")` 按当前用户数据范围过滤；详情不可见或不存在统一 `404/40400 报销申请不存在: <id>`。发票访问：未绑定仅上传人可见/可删/可下载；已绑定发票下载按所属报销申请的数据权限校验，受限统一 `404/40400 发票不存在: <id>`。
-- 范围：无种子数据（`business:expense:*` 菜单/按钮留待 Task10.2）；本任务不包含审批结果回调监听器（Task5.5）、打款动作（`payment_status` 仅初始化为 `UNPAID`，预留 `paid_at/paid_by`）与前端页面。
+- 范围：无种子数据（`business:expense:*` 菜单/按钮留待 Task10.2）；审批终态回调已由 Task5.5 实现（`ExpenseProcessCallbackHandler` 自动更新 `status` 为 `APPROVED`/`REJECTED`/`WITHDRAWN`，`payment_status` 保持 `UNPAID`，详见 `docs/CALLBACK.md`）；不包含打款动作（`payment_status` 仅初始化为 `UNPAID`，预留 `paid_at/paid_by`）与前端页面。
 
 #### 4.21.1 提交报销申请
 
@@ -1519,7 +1519,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 权限：列表/详情需要 `business:purchase:list`（只读不写日志）；提交需要 `business:purchase:create`。
 - 审计（`module=采购管理`）：提交采购申请 `operation=提交采购申请`、`type=CREATE`；失败请求记录 `status=0` 与 `error_msg`，读接口不写审计。
 - 数据权限：列表/详情经 `@DataPermission(table = "biz_purchase_apply")` 按当前用户数据范围过滤；详情不可见或不存在统一 `404/40400 采购申请不存在: <id>`。
-- 范围：无种子数据（`business:purchase:*` 菜单/按钮留待 Task10.2）；本任务不包含审批结果回调监听器（Task5.5）与前端页面。
+- 范围：无种子数据（`business:purchase:*` 菜单/按钮留待 Task10.2）；审批终态回调已由 Task5.5 实现（`PurchaseProcessCallbackHandler` 自动更新 `status`，审批通过时写入 `archivedAt`，驳回/撤回保持 `archivedAt=null`，详见 `docs/CALLBACK.md`）；不包含前端页面。
 
 #### 4.22.1 提交采购申请
 
@@ -1553,7 +1553,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 **提交行为**
 
-- 生成采购单号 `applyNo`（`PO-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，同时生成归档编号 `archiveNo`（`ARC-PO-YYYYMMDD-<8位大写十六进制>`，即 `ARC-` + 单号）并预留，均受唯一键保护；`archivedAt` 本任务为空，留待审批回调归档写入。
+- 生成采购单号 `applyNo`（`PO-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，同时生成归档编号 `archiveNo`（`ARC-PO-YYYYMMDD-<8位大写十六进制>`，即 `ARC-` + 单号）并预留，均受唯一键保护；`archivedAt` 提交时为空，审批通过时由 Task5.5 回调写入当前时间（驳回/撤回保持为空）。
 - 明细逐条计算行金额 `quantity × unitPrice`（`setScale(2, UNNECESSARY)`），行金额必须 `>0` 且 `≤1000000.00`；整单 `totalAmount` 为各行之和，上限 `9999999.99`；主表写入申请人/部门快照、`created_by`、`dept_id`，`status=RUNNING`。
 - 审批人解析：申请人须为启用用户且所属部门可用；部门负责人取 `sys_dept.leader_user_id`（启用且非申请人本人）；财务会签集合取启用角色 `FINANCE` 下全部启用用户、剔除申请人、去重并按用户 ID 升序取前 `max-countersign-users`（默认 20）人，不足 `min-countersign-users`（默认 2）人报错；`totalAmount > oa.purchase.high-amount-threshold`（默认 `50000.00`）时再解析启用角色 `GM` 下 ID 最小的启用用户（非申请人本人）。缺失或冲突返回 `400/40000`。
 - 同一事务先插入主表（并发同幂等键唯一键冲突 `409/40900 采购申请正在提交或幂等键冲突，请稍后重试`）→ 插入明细 → 调用 `WorkflowService.startProcess(purchaseFlow, applyNo, purchaseForm, purchase, variables, Idempotency-Key)` 启动流程 → 回写流程实例 ID；任一步失败整体回滚。流程变量含 `amount`、`highAmount`、`title`、`itemCount`、`deptApprover`、`financeApprovers`（字符串列表，`wf_process_variable` 以 `LIST` 类型保存）、`financeApproverCount`，`highAmount=true` 时增加 `gmApprover`。
@@ -1598,7 +1598,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `totalAmount` | number | 明细汇总金额 |
 | `status` | string | 审批状态 |
 | `processDefinitionKey` / `processInstanceId` | string | 流程定义 key（默认 `purchaseFlow`）/ 流程实例 ID（可为 `null`） |
-| `archivedAt` | ISO-8601 | 归档时间（本任务为 `null`） |
+| `archivedAt` | ISO-8601 | 归档时间（提交为 `null`；审批通过时由 Task5.5 回调写入，驳回/撤回保持 `null`） |
 | `createdBy` / `updatedBy` | number | 创建人 / 最后更新人（`updatedBy` 可为 `null`） |
 | `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
 | `items` | array | 采购明细 `PurchaseItemView`：`id`、`itemName`、`specification`、`unit`、`quantity`、`unitPrice`、`amount`、`remark`，按 `sort_order` 升序 |
@@ -1625,7 +1625,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 权限：列表/详情需要 `business:seal:list`（只读不写日志）；提交需要 `business:seal:create`。
 - 审计（`module=用印管理`）：提交用印申请 `operation=提交用印申请`、`type=CREATE`；失败请求记录 `status=0` 与 `error_msg`，读接口不写审计。
 - 数据权限：列表/详情经 `@DataPermission(table = "biz_seal_apply")` 按当前用户数据范围过滤；详情不可见或不存在统一 `404/40400 用印申请不存在: <id>`。
-- 范围：无种子数据（`business:seal:*` 菜单/按钮留待 Task10.2）；本任务不包含审批结果回调/归档时间写入（Task5.5）与前端页面。
+- 范围：无种子数据（`business:seal:*` 菜单/按钮留待 Task10.2）；审批终态回调已由 Task5.5 实现（`SealProcessCallbackHandler` 自动更新 `status`，审批通过时写入 `archivedAt`，驳回/撤回保持 `archivedAt=null`，详见 `docs/CALLBACK.md`）；不包含前端页面。
 
 #### 4.23.1 提交用印申请
 
@@ -1653,7 +1653,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 **提交行为**
 
-- 生成用印单号 `applyNo`（`SL-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，同时生成归档编号 `archiveNo`（`ARC-SL-YYYYMMDD-<8位大写十六进制>`，即 `ARC-` + 单号）并预留，均受唯一键保护；`archivedAt` 本任务为空，留待审批回调归档写入。
+- 生成用印单号 `applyNo`（`SL-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，同时生成归档编号 `archiveNo`（`ARC-SL-YYYYMMDD-<8位大写十六进制>`，即 `ARC-` + 单号）并预留，均受唯一键保护；`archivedAt` 提交时为空，审批通过时由 Task5.5 回调写入当前时间（驳回/撤回保持为空）。
 - 金额阈值：`highAmount = contractAmount > oa.seal.high-amount-threshold`（默认 `50000.00`，严格大于；空合同金额按 `0.00` 为低额）；主表写入申请人/部门快照、`created_by`、`dept_id`，`status=RUNNING`。
 - 审批人解析：部门负责人取 `sys_dept.leader_user_id`（启用且非申请人本人）；财务会签集合取启用角色 `FINANCE` 下全部启用用户剔除申请人后按用户 ID 升序取前 `max-countersign-users`（默认 20）人，不足 `min-countersign-users`（默认 2）人报错；大额时再解析启用角色 `GM` 下 ID 最小的启用用户（非申请人本人）。缺失或冲突返回 `400/40000`。
 - 同一事务插入主表（并发同幂等键唯一键冲突 `409/40900 用印申请正在提交或幂等键冲突，请稍后重试`）→ 调用 `WorkflowService.startProcess(sealFlow, applyNo, sealForm, seal, variables, Idempotency-Key)` 启动流程 → 回写流程实例 ID；任一步失败整体回滚。流程变量含 `amount`、`highAmount`、`title`、`sealType`、`documentName`、`copies`、`deptApprover`、`financeApprovers`（字符串列表，`wf_process_variable` 以 `LIST` 类型保存）、`financeApproverCount`，`highAmount=true` 时增加 `gmApprover`。
@@ -1705,7 +1705,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `counterparty` / `remark` | string | 合同相对方 / 备注（均可为 `null`） |
 | `status` | string | 审批状态 |
 | `processDefinitionKey` / `processInstanceId` | string | 流程定义 key（默认 `sealFlow`）/ 流程实例 ID（可为 `null`） |
-| `archivedAt` | ISO-8601 | 归档时间（本任务为 `null`） |
+| `archivedAt` | ISO-8601 | 归档时间（提交为 `null`；审批通过时由 Task5.5 回调写入，驳回/撤回保持 `null`） |
 | `createdBy` / `updatedBy` | number | 创建人 / 最后更新人（`updatedBy` 可为 `null`） |
 | `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
 
@@ -1725,6 +1725,21 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | 无按钮权限 | 403 | 40300 | `无权访问该资源` |
 | 用印申请不存在或不在数据权限范围 | 404 | 40400 | `用印申请不存在: <id>` |
 | 重复提交幂等键冲突 / 流程未产生审批任务 | 409 | 40900 | `用印申请正在提交或幂等键冲突，请稍后重试` / `用印流程未产生审批任务，请检查流程定义配置` |
+
+### 4.24 审批终态回调（Task5.5，无新增接口）
+
+Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`；回调由 `WorkflowService` 在流程进入终态时同步发布领域事件 `WorkflowProcessEndedEvent`，`WorkflowBusinessCallbackListener` 以 `@Transactional(propagation = MANDATORY)` 同事务分发到四个业务处理器：
+
+| 流程终态 | 触发接口 | 请假 `biz_leave_apply` | 报销 `biz_expense_apply` | 采购 `biz_purchase_apply` | 用印 `biz_seal_apply` |
+|---|---|---|---|---|---|
+| `COMPLETED`（全部通过） | `POST /api/v1/workflow/tasks/{taskId}/approve` 后实例结束 | `APPROVED`；年假 `frozen_days → used_days` | `APPROVED`（`paymentStatus` 保持 `UNPAID`） | `APPROVED` 且写入 `archivedAt` | `APPROVED` 且写入 `archivedAt` |
+| `REJECTED`（驳回终止） | `POST /api/v1/workflow/tasks/{taskId}/reject` 不传 `targetNode` | `REJECTED`；年假释放 `frozen_days` | `REJECTED` | `REJECTED`，`archivedAt` 为空 | `REJECTED`，`archivedAt` 为空 |
+| `WITHDRAWN`（发起人撤回） | `POST /api/v1/workflow/instances/{processInstanceId}/withdraw` | `WITHDRAWN`；年假释放 `frozen_days` | `WITHDRAWN` | `WITHDRAWN`，`archivedAt` 为空 | `WITHDRAWN`，`archivedAt` 为空 |
+
+- 审批通过/驳回后仍有后续任务、驳回至中间节点等**非终态**不发布事件，业务单据保持 `RUNNING`。
+- 回调与工作流命令同事务：任一处理器抛出 `BusinessException`（例如年假余额异常 `409/40900 年假余额状态异常，无法结算审批通过的冻结天数` 或 `…无法释放驳回或撤回的冻结天数`）会回滚 Flowable 任务完成/历史、流程绑定、审批记录与业务状态/余额整笔更新；失败请求不占用 `Idempotency-Key`，修正后可用同一键重试。
+- 处理器按 `businessType`/`formKey`/`processDefinitionKey` 任一匹配（忽略大小写），无匹配处理器或单据不存在/已非 `RUNNING` 时静默幂等忽略。
+- 事件字段、处理器矩阵、幂等策略与测试口径详见 `docs/CALLBACK.md`。
 
 ## 5. 鉴权与密码实现说明
 
@@ -1950,3 +1965,10 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + MinIO `pgsty/minio:RELEASE.2026-08-04T00-00-00Z`，随机端口嵌入式 Tomcat）：全量 `*IT`（11 个测试类）**65/65 PASS**：`ExpenseApplicationHttpIT` **6/6** 新增，既有 10 类 59/59 回归（`LeaveApplicationHttpIT` 5、`FormDefinitionHttpIT` 4、`WorkflowDiagramHttpIT` 3、`WorkflowTrackingHttpIT` 4、`WorkflowQueryHttpIT` 5、`WorkflowExecutionHttpIT` 7、`WorkflowDefinitionHttpIT` 7、`DataPermissionMysqlIT` 12、`PermissionHttpIT` 10、`FlowableIntegrationIT` 2）；既有 7 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.12.0`；Flyway 自动应用 V7。
 - `ExpenseApplicationHttpIT` 覆盖：真实 MinIO 桶 `oa-it-test` 上传/下载/删除对象（PDF/PNG/JPEG 魔数识别、忽略客户端类型、空文件/非法扩展名/魔数不匹配/超 10MB 拒绝、跨用户 404、无权限 403、未认证 401、响应头与字节一致、删除后 `NoSuchKey`、上传/删除操作日志）；小额两明细汇总 2000.50（忽略客户端伪造 `totalAmount`）绑定两发票、流程绑定 `expenseFlow/expenseForm/expense/RUNNING`、变量快照 `needFinance=false`、部门待办、同键幂等重放、已绑定复用 409、他人发票 400、非法日期/类别/三位小数/空明细 400、提交日志；5000.01 解析 `FINANCE` 角色审批人 `needFinance=true` 经部门审批流转 `financeApprove`，恰好 5000.00 部门审批直接结束，停用财务用户后大额提交 400 不落库；流程未部署提交 404 整体回滚且发票仍可复用，部署后同键重试成功；`SELF/DEPT/DEPT_AND_CHILD/ALL` 数据权限列表/详情/已绑定发票下载隔离、状态/打款状态/标题/单号/姓名过滤、分页校验、已绑定不可删 409、未绑定仅上传人、只读零日志；OpenAPI `v0.12.0` 5 路径 6 操作与 Flyway V7 表/唯一键/CASCADE 外键/CHECK 结构契约。
 - 清理：测试后 `biz_expense_apply`/`biz_expense_item`/`biz_expense_invoice`、12000 段临时 RBAC、三张工作流追踪表、Flowable 运行/历史表（`EX-%`）、`OA-EX-IT-` 部署、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:*` 键 0 个；MinIO `expense-invoices/` 对象 0 个（保留桶）；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听，命名卷保留（V7 迁移记录与空表保留）。详见 `docs/EXPENSE.md`、`docs/ER.md` §3.17–§3.19。
+
+### 7.15 Task5.5（审批终态回调，无新增接口）
+
+- Flyway 仍为 **V1–V8**（无新增迁移）；OpenAPI 保持 `v0.13.0`（无新增路径/schema）；无新增权限标识与种子数据。
+- 单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，全量 **239/239 PASS**（新增 `WorkflowBusinessCallbackListenerTest` 4、`LeaveProcessCallbackHandlerTest` 7、`ExpenseProcessCallbackHandlerTest` 3、`PurchaseProcessCallbackHandlerTest` 3、`SealProcessCallbackHandlerTest` 3 = 20 项；`WorkflowServiceTest` 26 项补充终态事件断言）。
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + Flowable 8 + 随机端口 HTTP）：`WorkflowBusinessCallbackHttpIT` **5/5 PASS**，覆盖 §4.24 全部终态映射与年假余额异常回滚重试；全量 `*IT`（13 类）**76/76 PASS**，`*HttpIT`（11 类）**62/62 PASS**；既有 `LeaveApplicationHttpIT` 与 `PurchaseSealApplicationHttpIT` 的最终状态/归档时间断言已同步为 Task5.5 行为。
+- 清理：测试后 14000 段临时 RBAC、四业务表、年假余额表、三张工作流追踪表、Flowable 运行/历史/部署表、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:*` 0 个；容器 `docker compose down`，3307/6379/9000/9001/8080/5173 空闲，命名卷保留。详见 `docs/CALLBACK.md`。
