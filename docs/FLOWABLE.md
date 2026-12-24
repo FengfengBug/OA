@@ -1,4 +1,4 @@
-# Flowable 8 工作流引擎集成与流程定义管理（Task4.1–Task4.2）
+# Flowable 8 工作流引擎集成、流程定义管理与运行期执行（Task4.1–Task4.3）
 
 - 完成日期：2026-12-24
 - 版本：Flowable **8.0.0**（`flowable-spring-boot-starter-process`）
@@ -155,7 +155,7 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 
 ## 8. 下一子任务
 
-**Task4.3**：实现统一 `WorkflowService`（启动、同意、驳回、撤回、转办、加签、催办、委派），在 Task4.2 流程定义管理基础上封装运行期流程操作。本轮不提前执行。
+**Task4.4**：按路线图继续工作流运行期查询能力（待办/已办/我发起/抄送等查询与分页，具体以路线图与用户批准为准）；本轮已完成 Task4.3 `WorkflowService`，不提前执行 Task4.4，等待用户批准。
 
 ## 9. 流程定义管理实现（Task4.2）
 
@@ -203,3 +203,73 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 - Flowable 在解析非法 BPMN 时会先在 `ParsedDeploymentBuilder`/`CommandContext` 输出 ERROR 级原始堆栈再抛异常，接口已统一返回 400，但服务端日志会出现 Flowable 原始错误堆栈；生产环境如需降噪可对相应 logger 配置日志级别过滤，不要吞掉异常映射。
 - 启停接口只管理流程定义版本；Task4.3 的统一 `WorkflowService` 需要处理挂起定义的启动拒绝、失败原因映射与运行实例权限/数据权限。
 - 权限种子与前端页面未在 Task4.2 实现（按路线图分别属于 Task10.2 及后续前端任务）。
+
+## 10. 工作流运行期统一服务实现（Task4.3）
+
+### 10.1 模块划分与端口
+
+- **领域服务（`oa-workflow`，不依赖 Web/Security/Redis）**：
+  - `com.oa.workflow.service.WorkflowService`：启动、同意、驳回、撤回、转办、加签、委派、催办 8 类命令；`@Transactional(rollbackFor = Exception.class)`，统一参数校验、锁/幂等编排、Flowable 异常映射与统一响应 `WorkflowCommandResult`。
+  - `WorkflowConstants`：评论类型（`approve`/`reject`/`withdraw`/`transfer`/`add_sign`/`delegate`/`urge`）、身份链接类型 `addSign`、标准变量名（`initiatorUserId`/`initiatorName`/`initiatorDeptId`/`initiatorRoles`/`businessKey`/`formKey`/`wfAddSignParticipants`/`wfAddSignApproved`/`wfUrgeCount`）。
+  - SPI 端口：`WorkflowOperatorProvider`（当前操作人）、`WorkflowUserDirectory`/`WorkflowUserProfile`（启用用户与角色/部门画像）、`WorkflowCommandGuard`（互斥锁与幂等结果）。
+- **适配与接口（`oa-boot`）**：
+  - `SecurityContextWorkflowOperatorProvider`：从 `SecurityContextHolder` 的 JWT `sub` 解析正整数 `Long` 用户 ID，缺失/非法返回 `401/40100`。
+  - `SystemWorkflowUserDirectory`：`SysUserMapper.selectById` 校验 `status=1 && deleted=0`，`SysRoleMapper.selectRoleCodesByUserId` 获取启用角色，仅返回 `WorkflowUserProfile(id, username, realName, deptId, roleCodes)`，不含密码。
+  - `RedisWorkflowCommandGuard`：`oa:wf:lock:<lockKey>`（`SET NX` + 随机 token + TTL；Lua 比较 token 删除）与 `oa:wf:idem:<idempotencyKey>`（Redis Hash 保存首次响应字段并设置 TTL）。
+  - `WorkflowExecutionController` + 8 个请求 DTO：暴露 8 个接口、Bean Validation、`@PreAuthorize` 按钮权限、`@OperationLog`、可选 `Idempotency-Key` 请求头；OpenAPI `v0.6.0`。无新增 Flyway 迁移，仍为 V1–V3，无种子数据。
+
+### 10.2 锁、幂等与并发控制
+
+- 锁粒度：启动 `start:<businessKey>`、任务命令 `task:<taskId>`、撤回 `instance:<processInstanceId>`；TTL 15 秒。无法获取锁返回 `409/40900` `操作正在处理中，请稍后重试`。处于 Spring 事务同步时，解锁注册在 `afterCompletion`（事务提交后才释放）；无事务直接释放。
+- 幂等键：
+  - 有 `Idempotency-Key`：`idem:<动作范围>:<操作人>:req:<key>`；
+  - 无请求头：`idem:<动作范围>:<操作人>:nat:<自然键>`（同意 `approve`、撤回 `withdraw`、催办 `urge`、启动 `start`、驳回 `targetNode` 或 `-`、转办/委派目标用户、加签排序后的用户列表）。
+  - 普通命令 TTL 10 分钟，催办冷却/幂等 TTL 60 秒；幂等结果在事务 `afterCommit` 写入（写入失败仅 warn，不影响已提交业务）。
+- 命中幂等记录直接返回首次响应并置 `idempotentReplay=true`，不重复推进/写评论。启动重放仅当旧实例仍运行时返回旧结果；旧实例已结束则允许同 `businessKey` 重新发起，新请求 `idempotentReplay=false`。同 `businessKey` 存在其他运行中实例返回 `409/40900`。
+- 所有 Flowable 调用在线程级 `Authentication.setAuthenticatedUserId(operatorId)` 下执行，`finally` 恢复原值；历史 `startUserId`、评论 `userId` 归属 OA 用户 ID 字符串（集成测试已实测）。
+- Flowable 异常映射：cause 链含 `SQLException` 原样抛出（500）；`FlowableOptimisticLockingException`（含 cause 链）→ `409` `流程状态已被其他操作变更，请刷新后重试`；message 含 `suspended`（忽略大小写）→ `409` `流程或任务处于挂起状态，无法执行当前操作`；其他 `FlowableException` 按命令兜底（启动 400，其余任务命令 409）。
+- 已知边界：加签共同签人门槛是服务层约束，只有经 `WorkflowService` 审批才生效；Redis 锁/幂等存储不可用时命令 fail-closed（500/50000），不降级裸跑。
+
+### 10.3 八类动作语义
+
+| 动作 | 核心语义 | 关键结果 |
+|---|---|---|
+| 启动 `startProcess` | 校验流程定义 key/businessKey/formKey/变量；检查同 `businessKey` 无运行实例；取最新定义版本（不存在 404、挂起 409）；写标准变量 + 业务变量后 `startProcessInstanceById(defId, businessKey, vars)` | `START` / `RUNNING` 或启动即结束 `COMPLETED`；三参重载 `startProcess(businessKey, formKey, vars)` 在 Task4.5 绑定表落地前将 `formKey` 同时作为流程定义 key 与变量 |
+| 同意 `approve` | 普通任务仅 `assignee` 可完成；委派 `PENDING` 仅被委派人 `resolveTask` 退回原 owner；加签任务参与人逐人记录 `wfAddSignApproved`，全部同意才 `complete` | `APPROVED` / `COMPLETED` / `SIGN_PENDING` / `DELEGATE_RESOLVED` |
+| 驳回 `reject` | 校验目标节点必须为当前定义中的 `UserTask` 且不能是当前节点；先写 `reject` 评论；无目标节点 `deleteProcessInstance`，有目标节点 `moveActivityIdTo(current, target).changeState()` | `REJECTED` / `REJECTED_TO_NODE` + `targetNode` |
+| 撤回 `withdraw` | 仅流程发起人（`startUserId` → 历史 `startUserId` → 运行变量 `initiatorUserId`）；写 `withdraw` 评论后删除运行实例，保留历史与评论 | `WITHDRAWN` |
+| 转办 `transfer` | 仅当前 `assignee`，目标用户必须启用且不是自己；委派中/待处理加签禁止；写 `transfer` 评论后 `setAssignee` 并复查生效 | `TRANSFERRED` |
+| 加签 `addSign` | 仅当前 `assignee`，1~20 个启用用户（去重、非自己、不在当前办理/加签列表），委派中禁止，可追加；写任务局部变量 `wfAddSignParticipants`/`wfAddSignApproved`、身份链接 `addSign`、`add_sign` 评论 | `SIGN_PENDING` + `pendingUserIds` |
+| 委派 `delegate` | 仅当前 `assignee`，目标启用且不是自己；委派中/待处理加签禁止；写 `delegate` 评论后 `delegateTask`，复查 `PENDING`/`assignee=target`/`owner=operator` | `DELEGATED`，`ownerId=原办理人` |
+| 催办 `urge` | 发起人、当前办理人或加签参与人可催办；任务局部变量 `wfUrgeCount` 累加，写 `urge` 评论；同操作人 60 秒内幂等重放；本任务不做站内信/WebSocket 推送 | `URGED` + `urgeCount` |
+
+### 10.4 加签与委派设计说明
+
+- **委派**：采用 Flowable 原生 `delegateTask`/`resolveTask`。委派后被委派人成为 `assignee`、原办理人为 `owner`、`DelegationState.PENDING`；被委派人同意只退回原办理人确认（不完成任务），原办理人再同意才推进；被委派人也可直接驳回；委派期间不能转办、加签、再次委派。
+- **加签**：BPMN 任务即使配置固定/表达式 `assignee`，经本服务审批时仍需检查任务局部变量 `wfAddSignParticipants`；参与人逐条写 `approve` 评论并更新 `wfAddSignApproved`，全部同意后由最后一个审批人调用 `taskService.complete`。`addSign` 身份链接与参与人变量一并持久化，Task4.4 查询待办/已办时须纳入 `addSign` 身份链接与参与人变量，否则加签人的待办不可见。
+- **评论与历史**：8 类操作均写入 Flowable 评论（类型区分动作，`userId` 为 OA 用户 ID）；撤回/驳回终止保留 `ACT_HI_*` 与评论（集成测试已验证）。催办暂以评论 + 局部计数承载，后续通知任务可基于 `urge` 评论扩展推送。
+
+### 10.5 接口、权限与审计
+
+- 8 个接口及请求/响应/错误码见 `docs/API.md` §4.15；权限标识：`workflow:instance:start/withdraw`、`workflow:task:approve/reject/transfer/add-sign/delegate/urge`（种子留待 Task10.2）；无权限 403 不写操作日志；全部写接口记 `sys_oper_log`（模块 `流程执行`）。
+- OpenAPI 升至 `v0.6.0`；既有认证、RBAC、日志、数据权限、流程定义接口契约不变。
+
+### 10.6 测试与验证结果（2026-12-24）
+
+- 单元测试：`WorkflowServiceTest` **23/23 PASS**；全量单元测试 **108/108 PASS**（`oa-common` 5；`oa-boot` 103）。
+- 真实环境集成测试：`WorkflowExecutionHttpIT` **7/7 PASS**（真实 MySQL 8.4.13 + Redis 7.4.12 + 随机端口嵌入式 Tomcat，9700 段临时 RBAC 夹具、BPMN 流程 `oaWfItExecFlow` 两节点 `deptApprove -> gmApprove`）：
+  1. 启动/同意/完成/幂等/重启：标准变量与业务变量写入、`startUserId` 与评论 `userId` 归属、同幂等键重放、同 `businessKey` 冲突、终审完成历史记录、无幂等键自然重放、旧实例结束后原幂等键重新发起；
+  2. 驳回：非法目标（当前节点、非用户任务、不存在节点）400、无目标终止（历史删除原因、评论、自然重放、已结束撤回 409）、有目标退回前序用户任务且新任务可重新同意推进；
+  3. 撤回：非发起人 403、不存在 404、成功写评论并保留历史、自然重放、正常完成后的实例撤回 409；
+  4. 转办与委派：目标缺失/停用/自己 400、非办理人 403、转办生效与重放、委派 `PENDING`/owner/assignee、委派期间原办理人与被委派人限制、被委派人同意 `DELEGATE_RESOLVED` 退回原办理人确认后推进；
+  5. 加签：非办理人 403、空列表/自己/停用用户/重复参与人校验、参与人变量与 `addSign` 身份链接、待处理加签阻止转办/委派、共同同意逐条评论与最后一人推进、已同意重复提交不重复评论、追加加签、参与人直接驳回；
+  6. 催办：非允许人 403、发起人/办理人/加签参与人催办、局部计数累加、默认评论、60 秒自然幂等重放与 Redis TTL（1~60 秒）；
+  7. 权限/校验/审计/OpenAPI：无按钮权限 8 接口全部 403 且不写操作日志、未认证 401、字段/业务校验 400、不存在流程定义/任务 404、挂起定义启动 409、启动/同意/撤回操作日志字段与操作日志记录、`/v3/api-docs` 为 `v0.6.0` 且包含全部 8 个路径。
+- 回归与全量集成测试：**38/38 PASS**（`WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；`WorkflowDefinitionHttpIT` 的 OpenAPI 版本断言同步更新为 `v0.6.0`。
+- 清理核验：`ACT_RE_PROCDEF`、`ACT_RU_EXECUTION`、`ACT_RU_TASK`、`ACT_RU_IDENTITYLINK`、`ACT_HI_PROCINST`、`ACT_HI_TASKINST`、`ACT_HI_COMMENT`、`ACT_GE_BYTEARRAY` 均为 0 行；9700 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留。
+
+### 10.7 已知边界与后续事项
+
+- Task4.4 待办/已办/我发起/抄送查询与分页尚未实现；待办查询必须纳入当前 `assignee`、`addSign` 身份链接及加签参与人变量，并考虑委派 `PENDING` 时被委派人与原办理人的可见性。
+- 催办暂无消息推送；驳回目标节点仅校验定义中的 `UserTask`，不校验流程可达性或业务权限；流程变量仅支持标量（字符串/布尔/有限数字），不支持数组/对象/日期类型；三参启动重载在 Task4.5 业务绑定表落地后应改为按流程定义 key + 表单 key 分离解析。
+- 流程定义/运行期权限按钮种子数据仍留待 Task10.2；本轮不提前开发 Task4.4–4.6，等待用户批准继续。

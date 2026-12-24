@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task4 工作流引擎
-- 当前子任务：Task4.2
+- 当前子任务：Task4.3
 - 状态：已完成待审批
-- 最近更新：2026-12-24 12:40
+- 最近更新：2026-12-24 13:17
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -24,8 +24,9 @@
   - [x] Task3.5 实现登录日志与操作日志 AOP；完成权限测试（Flyway V3 两表、登录日志链路、`@OperationLog` 切面与递归脱敏、日志分页查询 API、`PermissionHttpIT` 10/10 + `DataPermissionMysqlIT` 12/12）
   - [x] Task4.1 集成 Flowable 8.0.0，初始化 39 张 `ACT_*` 表，验证与 Spring Boot 4.2.1 + Java 25 + MySQL 8.4.13 兼容（无需回退 4.1.4；`FlowableDatabaseConfig` 修复同实例多库 catalog 误判；`FlowableIntegrationIT` 2/2、全量单测 65/65、全量集成 24/24、全新空库实测通过）
   - [x] Task4.2 实现流程定义管理：BPMN XML 部署（服务端资源名/事务回滚/安全 XML）、版本列表、启用/挂起（按定义版本、幂等、不影响已有实例）、分页列表（key/name/status 过滤与排序），新增 `WorkflowDefinitionController` 5 个接口与 3 个按钮权限（`workflow:definition:list/deploy/update`）、操作日志；无新增 Flyway 迁移；单测 85/85、全量集成 31/31
+  - [x] Task4.3 实现统一 `WorkflowService`（启动、同意、驳回、撤回、转办、加签、催办、委派）：`oa-workflow` 领域服务 + SPI 端口 + `oa-boot` 适配（JWT 操作人、启用用户目录、Redis 锁/幂等）+ `WorkflowExecutionController` 8 个接口与 8 个按钮权限、操作日志；OpenAPI v0.6.0；无新增 Flyway 迁移；单测 108/108、全量集成 38/38
 - 待执行子任务：
-  - [ ] Task4.3 实现统一 `WorkflowService`（启动、同意、驳回、撤回、转办、加签、催办、委派）
+  - [ ] Task4.4 按路线图实现工作流运行期查询（待办/已办/我发起/抄送等查询与分页，具体以路线图与用户批准为准）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -107,6 +108,10 @@
   - Task4.2：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试（`OA_RUN_MYSQL_IT=true`，随机端口嵌入式 Tomcat）→ **31/31 PASS**：`WorkflowDefinitionHttpIT` 7/7 + `DataPermissionMysqlIT` 12/12 回归 + `PermissionHttpIT` 10/10 回归 + `FlowableIntegrationIT` 2/2 回归；无新增 Flyway 迁移（仍为 V1–V3）
   - Task4.2：`WorkflowDefinitionHttpIT` 覆盖：BPMN v1/v2 版本递增与字段映射；列表 key 精确/name 模糊/status（ACTIVE、SUSPENDED、小写）过滤、key 升序+version 降序、第二页分页；版本列表倒序；挂起后已有实例可完成任务而新启动被 Flowable 拒绝、重复挂起/启用幂等、启用后恢复启动；畸形 XML/DOCTYPE XXE/无流程定义均 `400/40000` 且无部署/定义/字节资源残留；空名称/空 XML、size=101、page=0、超长 key 均 `400/40001`；未知 key/definitionId `404/40400`；非法 status `400/40000`；未认证 `401/40100`；无权限用户 5 个接口全部 `403/40300` 且不写操作日志；管理员 `/auth/me` 含 3 个权限标识；部署/挂起/启用操作日志且部署请求体不入 `request_params`、失败部署记录 `status=0/error_msg`；OpenAPI `v0.5.0` 含 5 个路径
   - Task4.2：验证后清理：`ACT_RE_DEPLOYMENT/ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_GE_BYTEARRAY` 均为 0 行；`sys_oper_log`/`sys_login_log` 0 行；9600 段临时 RBAC 数据 0 行；Redis `oa:auth:*` 键清理；停止 `mysql`/`redis` 容器后 3307/6379/8080 均未监听；命名卷保留
+  - Task4.3：单元测试 `WorkflowServiceTest` **23/23 PASS**（修复测试辅助方法在 `thenReturn` 参数内创建 mock 导致的 `UnfinishedStubbingException` 后全绿）；全量 `.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，单元测试 **108/108 PASS**（`oa-common` 5；`oa-boot` 103 = 原 80 + `WorkflowServiceTest` 23）
+  - Task4.3：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `WorkflowExecutionHttpIT` **7/7 PASS**（随机端口嵌入式 Tomcat，9700 段临时 RBAC、BPMN `oaWfItExecFlow` 两节点流程）：覆盖启动变量/幂等/重启、同意推进与终审、驳回终止与退回节点、撤回权限与重放、转办/委派（含 `resolveTask` 退回原办理人）、加签共同同意/追加/参与人驳回、催办冷却/TTL/计数、8 接口权限/校验/操作日志/OpenAPI `v0.6.0` 8 路径
+  - Task4.3：全量集成测试（`OA_RUN_MYSQL_IT=true`，`WorkflowDefinitionHttpIT,DataPermissionMysqlIT,PermissionHttpIT,FlowableIntegrationIT,WorkflowExecutionHttpIT`）→ **38/38 PASS**（7 + 12 + 10 + 2 + 7）；`WorkflowDefinitionHttpIT` OpenAPI 版本断言同步更新为 `v0.6.0`；Flyway 仍为 V1–V3，无新增迁移
+  - Task4.3：验证后清理：`ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_RU_TASK/ACT_RU_IDENTITYLINK/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_HI_COMMENT/ACT_GE_BYTEARRAY` 均为 0 行；9700 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留；停止 `mysql`/`redis` 容器并核对端口释放
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -182,7 +187,87 @@
   - Task4.2：启停仅调用 `suspend/activateProcessDefinitionById(id, false, null)`，只作用于单个定义版本，不影响已有实例；同状态幂等，并发竞争后重查结果，未达目标状态返回 `409/40900`。Task4.3 `WorkflowService` 启动流程时必须捕获“定义已挂起”的 Flowable 异常并转换为明确业务错误
   - Task4.2：列表固定按流程 key 升序、版本号倒序（Flowable `ProcessDefinitionQuery` 不支持按部署时间排序）；部署名称/时间通过 `DeploymentQuery.deploymentIds` 批量查询避免 N+1；XML 请求体上限 512KB，无 zip/multipart/流程定义删除/BPMN 设计器接口
   - Task4.2：非法 BPMN 会先由 Flowable 内部 `ParsedDeploymentBuilder`/`CommandContext` 打印 ERROR 原始堆栈再抛异常，接口已统一 400；如生产关注日志噪声可按 logger 配置过滤，但不要吞异常映射
-  - 下一步等待：用户批准继续 Task4.3
+  - Task4.3：`WorkflowService` 位于 `oa-workflow` 且不依赖 Web/Security/Redis，通过 `WorkflowOperatorProvider`/`WorkflowUserDirectory`/`WorkflowCommandGuard` 三个 SPI 端口由 `oa-boot` 适配；不要为了省事把 `SecurityContextHolder` 或 `StringRedisTemplate` 直接引入 `oa-workflow`
+  - Task4.3：Redis key 前缀统一 `oa:wf:`（锁 `oa:wf:lock:<lockKey>`、幂等 Hash `oa:wf:idem:<idempotencyKey>`）；锁 TTL 15 秒、普通幂等 10 分钟、催办 60 秒；Redis 不可用时命令 fail-closed 返回 `500/50000`，不降级裸跑。测试/运维清理时同时清理 `oa:wf:*` 与 `oa:auth:*`
+  - Task4.3：幂等重放键按“操作人 + 动作范围 + 请求头或自然键”区分；同一操作人对同一任务重复同意/驳回/催办（无新 `Idempotency-Key`）会直接重放首次结果而不报“任务已处理”，这是有意行为；需要重复发起不同动作（如驳回后再次驳回不同意见）时必须使用新的 `Idempotency-Key` 或目标节点不同（自然键含目标节点）。启动重放仅在旧实例仍运行时重放，旧实例结束后同 `businessKey` 可用原幂等键重新发起
+  - Task4.3：加签共同签人门槛是 **服务层约束**：仅当审批经 `WorkflowService`/`/api/v1/workflow/tasks/{taskId}/approve` 时检查 `wfAddSignParticipants`，直接在 Flowable 中 `complete` 不会触发；Task4.4 待办查询必须纳入 `addSign` 身份链接与加签参与人变量（并正确展示委派 `PENDING` 任务），否则加签人/被委派人的待办会遗漏
+  - Task4.3：委派采用 Flowable 原生 `delegateTask`/`resolveTask`：被委派人同意返回 `DELEGATE_RESOLVED` 并退回原办理人，原办理人需再次同意才推进；委派期间任务不能转办/加签/再次委派，被委派人可直接驳回。不要改成同意即完成，否则会绕过原办理人确认语义
+  - Task4.3：三参重载 `startProcess(businessKey, formKey, variables)` 在 Task4.5 业务绑定表落地前把 `formKey` 同时当流程定义 key 与表单变量；Task4.5 落地后应改为按绑定表解析流程定义 key，避免把表单标识当流程 key
+  - Task4.3：流程变量仅支持字符串（≤2000）/布尔/有限数字，禁止 null、数组、对象，最多 50 项，变量名 `^[A-Za-z_][A-Za-z0-9_]*$` 且 ≤64；系统保留变量（`initiatorUserId`/`initiatorName`/`initiatorDeptId`/`initiatorRoles`/`businessKey`/`formKey`/`wfAddSignParticipants`/`wfAddSignApproved`/`wfUrgeCount`）不可被调用方覆盖
+  - Task4.3：驳回目标节点仅校验“当前定义中存在且为 `UserTask`、不是当前节点”，不校验流程可达性/业务权限；驳回使用 `ChangeActivityStateBuilder.moveActivityIdTo`，跨分支回退需在具体 BPMN 设计时自行保证语义。撤回/驳回终止会保留 `/` 历史和评论，已实测 `ACT_HI_COMMENT` 在删除运行实例后仍存在
+  - Task4.3：催办目前只累加任务局部变量 `wfUrgeCount` 并写 `urge` 评论，不发送站内信/WebSocket 推送；后续通知任务基于 `urge` 评论扩展。`/api/v1/workflow/**` 全部走 OA Controller + `@PreAuthorize`，未暴露 Flowable REST；8 个按钮权限种子数据留待 Task10.2
+  - Task4.3：`WorkflowDefinitionHttpIT` 的 OpenAPI 版本断言已从 `v0.5.0` 更新为 `v0.6.0`；后续新增接口继续递增 `OpenApiConfig` 版本并同步测试断言
+  - Task4.3 等待：用户批准继续 Task4.4（不得提前开发 Task4.4–4.6）
+
+---
+
+## Task4.3 执行记录（2026-12-24 13:17）
+
+### 新增/修改文件
+
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowService.java`（新建）：统一工作流运行期服务，实现启动、同意、驳回、撤回、转办、加签、催办、委派 8 类命令
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowConstants.java`（新建）：评论类型、身份链接类型、标准流程变量与加签/催办局部变量常量
+- `backend/oa-workflow/src/main/java/com/oa/workflow/dto/WorkflowCommandResult.java`（新建）：统一命令响应 DTO
+- `backend/oa-workflow/src/main/java/com/oa/workflow/spi/WorkflowOperatorProvider.java`、`WorkflowUserDirectory.java`、`WorkflowUserProfile.java`、`WorkflowCommandGuard.java`（新建）：操作人、用户目录、命令锁/幂等 SPI 端口
+- `backend/oa-boot/src/main/java/com/oa/boot/workflow/SecurityContextWorkflowOperatorProvider.java`（新建）：从 Spring Security JWT `sub` 解析当前 OA 用户 ID
+- `backend/oa-boot/src/main/java/com/oa/boot/workflow/SystemWorkflowUserDirectory.java`（新建）：基于 `sys_user`/`sys_role` 校验启用用户并构造用户画像
+- `backend/oa-boot/src/main/java/com/oa/boot/workflow/RedisWorkflowCommandGuard.java`（新建）：Redis 互斥锁（SET NX + token + Lua 解锁）与 Hash 幂等存储
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/WorkflowExecutionController.java`（新建）：8 个运行期执行接口、按钮权限、操作日志、可选 `Idempotency-Key`
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/workflow/StartProcessRequest.java`、`ApproveTaskRequest.java`、`RejectTaskRequest.java`、`WithdrawProcessRequest.java`、`TransferTaskRequest.java`、`DelegateTaskRequest.java`、`AddSignRequest.java`、`UrgeTaskRequest.java`（新建）：8 个请求 DTO 与 Bean Validation
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.5.0` → `v0.6.0`
+- `backend/oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java`（新建）：23 个单元测试
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java`（新建）：7 个真实 MySQL/Redis HTTP 集成测试（9700 段临时 RBAC 夹具）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java`（修改）：OpenAPI 版本断言 `v0.5.0` → `v0.6.0`
+- `docs/API.md`、`docs/FLOWABLE.md`、`docs/PROGRESS.md`（修改）：接口契约、运行期设计、验证与进度记录
+
+### 关键设计决策
+
+- **模块边界与端口**：`WorkflowService`、响应 DTO 与 SPI 端口放 `oa-workflow`（不引入 Web/Security/Redis）；JWT 操作人解析、系统用户目录、Redis 锁/幂等实现放 `oa-boot`；Controller/请求 DTO/权限/操作日志放 `oa-boot`，不暴露 Flowable REST。
+- **互斥与幂等**：锁粒度 `start:<businessKey>` / `task:<taskId>` / `instance:<processInstanceId>`，TTL 15 秒；互斥锁在事务完成后释放；首次响应字段在 `afterCommit` 写入 Redis Hash（普通 TTL 10 分钟，催办 60 秒）；重复请求返回首次结果并置 `idempotentReplay=true`；启动重放仅旧实例仍运行时生效，旧实例结束允许同 `businessKey` 重新发起；Redis 不可用 fail-closed `500/50000`。
+- **Flowable 身份与异常**：所有 Flowable 调用在线程级 `Authentication.setAuthenticatedUserId(操作人ID)` 下执行并恢复，历史 `startUserId` 与评论 `userId` 归属 OA 用户；`FlowableOptimisticLockingException`（含 cause 链）映射 `409`，suspended 异常映射 `409`，cause 含 `SQLException` 透传 500，其余按命令 fallback（启动 400、任务命令 409）。
+- **变量与启动**：启动前校验流程定义 key/businessKey/formKey/变量（≤50 项、标量、字符串 ≤2000、禁止保留变量与 null/List/Map）；自动写入 `initiatorUserId/initiatorName/initiatorDeptId/initiatorRoles/businessKey/formKey` 后合并业务变量；同 `businessKey` 运行中实例冲突 409；定义不存在 404、挂起 409。
+- **审批语义**：普通任务仅当前 `assignee` 可同意并 `complete`；委派 `PENDING` 仅被委派人同意并 `resolveTask` 退回原办理人确认（`DELEGATE_RESOLVED`），原办理人委派期间同意 403；加签任务由服务层共同签人门槛控制：参与人写 `wfAddSignParticipants`/`wfAddSignApproved` 与 `addSign` 身份链接，逐人写 `approve` 评论，全部同意后才 `complete`，已同意重复提交不重复写评论。
+- **驳回语义**：`targetNode` 必须为当前定义中的 `UserTask` 且不能是当前节点；先写 `reject` 评论；无目标节点 `deleteProcessInstance` 终止并保留历史/评论；有目标节点 `ChangeActivityStateBuilder.moveActivityIdTo(...).changeState()` 退回前序节点，返回新活动任务列表。
+- **撤回/转办/委派/催办**：撤回仅发起人，写 `withdraw` 评论后删除运行实例；转办/委派仅当前办理人，目标须启用且非自己，委派中或待处理加签禁止转办/委派；委派用原生 `delegateTask` 并复查 `PENDING`/assignee/owner；催办允许发起人/办理人/加签参与人，累加任务局部变量 `wfUrgeCount` 并写 `urge` 评论，60 秒内同操作人幂等重放，暂不做推送。
+- **权限与审计**：8 个接口分别由 `workflow:instance:start/withdraw`、`workflow:task:approve/reject/transfer/add-sign/delegate/urge` 保护，全部标注 `@OperationLog(module="流程执行")`；种子数据留待 Task10.2。
+- **数据库**：复用 Flowable `ACT_*` 表，无 OA 扩展表，无新增 Flyway 迁移（仍为 V1–V3）。
+
+### 对外接口
+
+- `POST /api/v1/workflow/instances`（`workflow:instance:start`，`CREATE` 操作日志）
+- `POST /api/v1/workflow/instances/{processInstanceId}/withdraw`（`workflow:instance:withdraw`，`UPDATE`）
+- `POST /api/v1/workflow/tasks/{taskId}/approve`（`workflow:task:approve`，`UPDATE`）
+- `POST /api/v1/workflow/tasks/{taskId}/reject`（`workflow:task:reject`，`UPDATE`）
+- `POST /api/v1/workflow/tasks/{taskId}/transfer`（`workflow:task:transfer`，`UPDATE`）
+- `POST /api/v1/workflow/tasks/{taskId}/add-sign`（`workflow:task:add-sign`，`UPDATE`）
+- `POST /api/v1/workflow/tasks/{taskId}/delegate`（`workflow:task:delegate`，`UPDATE`）
+- `POST /api/v1/workflow/tasks/{taskId}/urge`（`workflow:task:urge`，`OTHER`）
+- 全部写接口支持可选 `Idempotency-Key` 请求头；审批/驳回/撤回/催办请求体可省略；OpenAPI `v0.6.0`；既有认证、RBAC、日志、数据权限、流程定义接口契约不变。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B test
+# 启动 Docker Desktop 与 MySQL/Redis 容器，加载 deploy/.env 并随机生成 OA_JWT_SECRET 后：
+$env:OA_RUN_MYSQL_IT = 'true'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=WorkflowExecutionHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=WorkflowDefinitionHttpIT,DataPermissionMysqlIT,PermissionHttpIT,FlowableIntegrationIT,WorkflowExecutionHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 核对 ACT_*/sys_*/Redis oa:wf:* 清理并停止容器
+```
+
+### 验证结果摘要
+
+- 单元测试：**108/108 PASS**（`oa-common` 5；`oa-boot` 103 = 原 80 + `WorkflowServiceTest` 23）；`WorkflowServiceTest` 23/23 通过
+- 真实环境集成测试：**38/38 PASS**（`WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）
+- `WorkflowExecutionHttpIT` 验证：启动标准变量/业务变量/幂等重放/同 businessKey 冲突/旧实例结束后重启；普通同意推进与终审完成；驳回终止（历史删除原因、评论、自然重放）与退回前序用户任务后重新办理；撤回仅发起人、评论保留、已结束/不存在错误；转办/委派（`PENDING`/owner/assignee、委派期间限制、`DELEGATE_RESOLVED` 退回原办理人再确认）；加签共同同意/追加/重复参与人校验/待处理阻止转办与委派/参与人驳回；催办权限/局部计数/60 秒重放与 TTL；8 接口权限 403 不写日志、未认证 401、校验 400、未知定义/任务 404、挂起定义启动 409、操作日志字段与 OpenAPI `v0.6.0` 8 路径
+- 清理：`ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_RU_TASK/ACT_RU_IDENTITYLINK/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_HI_COMMENT/ACT_GE_BYTEARRAY`、9700 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留
+
+### 已知风险/待确认
+
+- 已按规则完成 Task4.3 并停止，不提前执行 Task4.4–4.6；等待用户回复“批准继续 Task4.4”。
+- 其他边界（加签服务层门槛与 Task4.4 待办需纳入 `addSign` 身份链接/参与人变量、委派 `PENDING` 退回语义、三参启动重载在 Task4.5 需拆分 formKey 与流程 key、变量仅支持标量、驳回目标不校验可达性、催办无推送、Redis fail-closed、8 个权限种子待 Task10.2、OpenAPI 测试断言同步）见 `docs/FLOWABLE.md` §10 及本文件“已知风险”Task4.3 条目。
 
 ---
 
@@ -1426,4 +1511,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task4.2 实现流程定义部署、版本、启用/挂起、列表查询（等待用户回复“批准继续 Task4.2”后才可执行）。
+- 下一子任务：Task4.4 工作流运行期查询（待办/已办/我发起/抄送等查询与分页，具体以路线图与用户批准为准；等待用户回复“批准继续 Task4.4”后才可执行）。
