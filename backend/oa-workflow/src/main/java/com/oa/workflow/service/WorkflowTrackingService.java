@@ -196,6 +196,21 @@ public class WorkflowTrackingService {
     }
 
     /**
+     * 读取某流程实例的全部审批记录，按操作时间升序、记录 ID 升序（用于流转记录时间线）。
+     */
+    public List<BizApprovalRecord> listApprovalRecords(String processInstanceId) {
+        if (processInstanceId == null) {
+            return List.of();
+        }
+        List<BizApprovalRecord> rows = approvalRecordMapper.selectList(
+                Wrappers.<BizApprovalRecord>lambdaQuery()
+                        .eq(BizApprovalRecord::getProcessInstanceId, processInstanceId)
+                        .orderByAsc(BizApprovalRecord::getOccurredAt)
+                        .orderByAsc(BizApprovalRecord::getId));
+        return rows == null ? List.of() : List.copyOf(rows);
+    }
+
+    /**
      * 按操作人、动作（APPROVE/REJECT）与流程/任务过滤条件对审批记录做 SQL 分页，按操作时间倒序、记录 ID 倒序。
      */
     public PageResult<BizApprovalRecord> pageDoneRecords(long operatorId, int page, int size,

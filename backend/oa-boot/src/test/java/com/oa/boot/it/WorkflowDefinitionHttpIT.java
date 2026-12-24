@@ -486,7 +486,7 @@ class WorkflowDefinitionHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.8.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.9.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(BASE_PATH)).isTrue();
         assertThat(paths.has(BASE_PATH + "/deploy")).isTrue();

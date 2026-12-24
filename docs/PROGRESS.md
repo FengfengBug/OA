@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task4 工作流引擎
-- 当前子任务：Task4.5
+- 当前子任务：Task4.6
 - 状态：已完成待审批
-- 最近更新：2026-12-24 14:56
+- 最近更新：2026-12-24 15:18
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -27,8 +27,9 @@
   - [x] Task4.3 实现统一 `WorkflowService`（启动、同意、驳回、撤回、转办、加签、催办、委派）：`oa-workflow` 领域服务 + SPI 端口 + `oa-boot` 适配（JWT 操作人、启用用户目录、Redis 锁/幂等）+ `WorkflowExecutionController` 8 个接口与 8 个按钮权限、操作日志；OpenAPI v0.6.0；无新增 Flyway 迁移；单测 108/108、全量集成 38/38
   - [x] Task4.4 实现工作流运行期查询与抄送：`WorkflowQueryService` + `WorkflowQueryController` 4 个分页查询（待办/已办/我发起/抄送我的，分页、条件过滤、当前用户数据隔离）+ `WorkflowExecutionController` 抄送接口 `POST /instances/{processInstanceId}/cc`（锁/幂等/评论持久化）；待办覆盖委派 `PENDING` 与加签参与人，已办覆盖加签中间同意与委派退回；OpenAPI v0.7.0；无新增 Flyway 迁移；单测 110/110、全量集成 43/43
   - [x] Task4.5 实现 `businessKey` 业务绑定、流程变量快照与审批记录落库：Flyway V4 三表（`wf_business_binding`、`wf_process_variable`、`biz_approval_record`）+ `WorkflowTrackingService` + 实体/Mapper；启动支持可选 `businessType` 并写入绑定/变量/`START` 记录；全部命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）同事务写审批记录并流转绑定状态；我的已办切换为审批记录 SQL 分页；新增 `GET /api/v1/workflow/business-bindings/{businessKey}`（`workflow:binding:query`）；OpenAPI v0.8.0；单测 117/117、全量集成 47/47
+  - [x] Task4.6 实现流程图节点状态与流转记录 API：新增 `WorkflowDiagramService` 与 5 个 DTO（`WorkflowDiagram/DiagramNode/DiagramEdge/WorkflowTransitions/TransitionRecord`），`WorkflowTrackingService.listApprovalRecords`；新增 `GET /api/v1/workflow/instances/{processInstanceId}/diagram`（节点 `NOT_STARTED/ACTIVE/COMPLETED/TERMINATED`、访问次数/办理人/耗时、连线 `TAKEN/NOT_TAKEN`/条件表达式/默认分支/流转次数）与 `GET /api/v1/workflow/instances/{processInstanceId}/transitions`（审批时间线与模型节点名解析），共用 `workflow:instance:diagram` 只读权限；OpenAPI v0.9.0；无新增 Flyway 迁移；单测 128/128（新增 `WorkflowDiagramServiceTest` 6 项）、全量集成 50/50（新增 `WorkflowDiagramHttpIT` 3 项）
 - 待执行子任务：
-  - [ ] Task4.6 节点状态与流转记录 API（具体以路线图与用户批准为准）
+  - [ ] Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器（具体以路线图与用户批准为准）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -123,6 +124,10 @@
   - Task4.5：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `WorkflowTrackingHttpIT` **4/4 PASS**（随机端口嵌入式 Tomcat，9800 段临时 RBAC 19 个菜单节点含 `workflow:binding:query`，BPMN `oaWfItTrackFlow`）：启动落库绑定/12 行变量快照（字符串/布尔/整数/小数 + 标准变量）/`START` 记录、`businessType` 回退与超长 400；全动作（同意/驳回/转办/加签/委派/催办/抄送/撤回）审批记录字段与默认文案、加签与抄送逐人写行、自然幂等与部分新增、绑定状态 `RUNNING/COMPLETED/REJECTED/WITHDRAWN` 与 `finished_at`、幂等重放和失败命令不重复写；已办由 `biz_approval_record` SQL 分页驱动并排除非审批动作、`commentId` 对应 `ACT_HI_COMMENT`；同一 `businessKey` 多次发起默认最新绑定与按 `processInstanceId` 查历史；404/400/401/403、只读不写日志、OpenAPI `v0.8.0` 新路径；三张追踪表与 ACT 表/RBAC/日志/Redis 均 0 残留
   - Task4.5：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）→ **47/47 PASS**（`WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；Flyway 自动应用 `V4__init_workflow_tracking.sql`；既有 `WorkflowDefinitionHttpIT`/`WorkflowExecutionHttpIT`/`WorkflowQueryHttpIT` OpenAPI 断言同步为 `v0.8.0`，执行/查询 IT 清理与残留断言加入三张追踪表
   - Task4.5：验证后清理：`ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_RU_TASK/ACT_RU_VARIABLE/ACT_RU_IDENTITYLINK/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_HI_COMMENT/ACT_GE_BYTEARRAY`、`wf_business_binding/wf_process_variable/biz_approval_record`、9700/9800 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留；停止 `mysql`/`redis` 容器并核对端口释放
+  - Task4.6：单元测试与打包 `.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，本次实测全量单元测试 **128/128 PASS**（`oa-common` 5 + `oa-boot` 123，含新增 `WorkflowDiagramServiceTest` 6/6），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task4.6：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `WorkflowDiagramHttpIT` **3/3 PASS**（随机端口嵌入式 Tomcat，9900 段临时 RBAC 20 个菜单节点含 `workflow:instance:diagram`，BPMN `oaWfItDiagramFlow` 含排他网关条件分支与默认分支）：初始活动节点/办理人/活动任务与 `flowStart` 已流转；部门同意经 `amount >= 1000` 条件分支到总经理节点（部门与网关完成、三条连线 `TAKEN`、默认分支未流转）；总经理同意流程完成且结束节点到达、流转时间线 `START/APPROVE/APPROVE` 节点名/操作人/文案正确；金额 500 默认分支直达结束且总经理节点未到达；总经理驳回到部门后部门节点 `ACTIVE` 且 `visitCount=2`、新活动任务、原总经理节点 `TERMINATED`、`REJECT` 记录 `targetNodeName=部门审批`；撤回后 `WITHDRAWN` 且部门节点 `TERMINATED`；驳回终止后 `REJECTED` 且总经理节点 `TERMINATED`；无关管理员可查、基础用户 `403/40300`、未认证 `401/40100`、不存在 `404/40400`、超长 ID `400/40001`、删除审批记录后空时间线、只读不写日志、OpenAPI `v0.9.0` 含两条新路径
+  - Task4.6：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）→ **50/50 PASS**（`WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；无新增 Flyway 迁移（仍为 V1–V4）；既有 4 个 HTTP IT OpenAPI 断言同步为 `v0.9.0`
+  - Task4.6：验证后清理：Flowable 运行/历史/活动/评论表、三张追踪表、9900 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留；`docker compose down` 后 3307/6379/8080 均未监听
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -222,6 +227,64 @@
   - Task4.5：`wf_business_binding.process_status` 由 `WorkflowService` 命令路径更新，绕过服务直接操作 Flowable 不会同步；同一 `businessKey` 重新发起会产生多条绑定，默认取 `id` 最大最新一条，需查历史必须传 `processInstanceId`；绑定详情仅按 `workflow:binding:query` 权限控制，不限制发起人本人，且只读不写 `sys_oper_log`
   - Task4.5：OpenAPI 升至 `v0.8.0`，`WorkflowDefinitionHttpIT`、`WorkflowExecutionHttpIT`、`WorkflowQueryHttpIT` 与新增 `WorkflowTrackingHttpIT` 已同步断言；新增接口继续递增版本并同步全部 IT 断言
   - Task4.5 等待：用户批准继续 Task4.6（不得提前开发 Task4.6 节点状态与流转记录 API）
+  - Task4.6：流程图仅展开主流程顶层节点与顺序流，子流程内部/边界事件细节不展开；历史未记录 `sequenceFlow` 时按相邻活动反推（经网关取最短路径），并行分支同时汇入同一节点且网关活动未记录时存在路径判定局限；每实例查询全量历史活动与运行期任务，暂不做缓存/批量聚合
+  - Task4.6：读取审批记录/历史流程的流程状态口径与 `WorkflowQueryService` 保持一致（`withdraw` 评论 → `WITHDRAWN`；`deleteReason` 以“驳回”开头 → `REJECTED`）；`workflow:instance:diagram` 权限种子与 Task6.3 前端 SVG 流程图不在本轮范围；OpenAPI 升至 `v0.9.0`，既有 4 个 HTTP IT 断言已同步
+  - Task4.6 等待：用户批准继续 Task5.1（不得提前开发动态表单与业务单据）
+
+---
+
+## Task4.6 执行记录（2026-12-24 15:18）
+
+### 新增/修改文件
+
+- `backend/oa-workflow/src/main/java/com/oa/workflow/dto/WorkflowDiagram.java`、`DiagramNode.java`、`DiagramEdge.java`、`WorkflowTransitions.java`、`TransitionRecord.java`（新建）：流程图摘要/节点/连线与流转记录摘要/时间线 DTO
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowDiagramService.java`（新建）：流程图节点/连线状态推导、流转时间线解析、节点名称与驳回目标节点模型解析、模型不可用降级与参数/404 校验
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowTrackingService.java`（修改）：新增 `listApprovalRecords(processInstanceId)` 按 `occurred_at ASC, id ASC` 读取全部审批记录
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/WorkflowQueryController.java`（修改）：注入 `WorkflowDiagramService`，新增 `GET /api/v1/workflow/instances/{processInstanceId}/diagram` 与 `/transitions`（`workflow:instance:diagram`，只读不加 `@OperationLog`）
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.8.0` → `v0.9.0`
+- `backend/oa-boot/src/test/java/com/oa/workflow/service/WorkflowDiagramServiceTest.java`（新建）：6 个单元测试
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowDiagramHttpIT.java`（新建）：3 个真实 MySQL/Redis HTTP 集成测试（9900 段临时 RBAC 20 个菜单节点含 `workflow:instance:diagram`、部署前缀 `OA-WD-IT-`、BPMN `oaWfItDiagramFlow` 条件分支 + 默认分支）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java`、`WorkflowExecutionHttpIT.java`、`WorkflowQueryHttpIT.java`、`WorkflowTrackingHttpIT.java`（修改）：OpenAPI 版本断言同步 `v0.9.0`
+- `docs/API.md`、`docs/FLOWABLE.md`、`docs/PROGRESS.md`（修改）：新增 §4.18 接口契约、§13 实现说明、验证与执行记录（无新增表，`docs/ER.md` 无需修订）
+
+### 关键设计决策
+
+- **不改数据库结构**：直接复用 Flowable 历史活动/任务/执行实例与 Task4.5 的 `biz_approval_record`；无 Flyway V5，种子权限留待 Task10.2。
+- **节点状态推导**：运行期活动任务 `taskDefinitionKey` + 未结束执行 `activityId` 合并为 `ACTIVE`；历史活动排序 `startTime → transactionOrder → ID`；最新访问正常结束（`endTime` 非空且无 `deleteReason`）为 `COMPLETED`，否则 `TERMINATED`；访问次数用于驳回回退累加，耗时按已完成访问累加。
+- **连线状态推导**：历史 `sequenceFlow` 活动优先；缺省按相邻节点历史活动反推，直接顺序流优先，缺网关记录时 BFS 最短路径；默认分支与条件表达式读取网关/顺序流模型属性；无 BPMN 连线的驳回回退不虚构边。
+- **流转时间线**：`biz_approval_record` 全动作按时间/ID 升序；`START` 用主流程开始事件补节点 ID 与名称；节点名/驳回目标节点名优先 BPMN 模型，模型缺失时流转记录接口降级任务名快照不阻断。
+- **权限与只读**：两接口共用 `workflow:instance:diagram`，仅权限控制不限制发起人/参与人，只读不写操作日志；流程图接口模型缺失返回 `404/40400`。
+
+### 对外接口
+
+- `GET /api/v1/workflow/instances/{processInstanceId}/diagram` → `Result<WorkflowDiagram>`：流程摘要 + `nodes`（`nodeId/name/type/category/status/reached/visitCount/assigneeId/ownerId/activeTaskIds/firstStartedAt/lastStartedAt/lastEndedAt/durationInMillis/deleteReason`）+ `edges`（`edgeId/sourceRef/targetRef/name/conditionExpression/defaultFlow/status/traversedCount/lastTraversedAt`）
+- `GET /api/v1/workflow/instances/{processInstanceId}/transitions` → `Result<WorkflowTransitions>`：流程摘要 + `records`（`sequence/recordId/action/resultStatus/taskId/nodeId/nodeName/operatorId/targetUserId/targetNode/targetNodeName/comment/commentId/occurredAt`）
+- 错误：`400/40001`（ID 空白/超 128）、`401/40100`、`403/40300`、`404/40400 流程实例不存在: <pid>`；OpenAPI `v0.9.0`；无新增 Flyway 迁移。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B -pl oa-boot -am '-Dtest=WorkflowDiagramServiceTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+.\mvnw.cmd -B clean package
+# 启动 Docker MySQL/Redis 容器，加载 deploy/.env 与随机 OA_JWT_SECRET 后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=WorkflowDiagramHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+docker compose down
+```
+
+### 验证结果摘要
+
+- 单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，**128/128 PASS**（`oa-common` 5 + `oa-boot` 123，含新增 `WorkflowDiagramServiceTest` 6/6），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+- 真实环境集成测试：`WorkflowDiagramHttpIT` **3/3 PASS**；全量 `*IT` **50/50 PASS**（`WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；Flyway 保持 V1–V4
+- `WorkflowDiagramHttpIT` 验证：初始节点/活动任务/连线；条件分支 `amount >= 1000` 到总经理并完成全流程图；金额 500 默认分支直达结束；驳回到 `deptApprove` 后访问次数 2、原总经理节点 `TERMINATED`、`targetNodeName` 解析；撤回 `WITHDRAWN` 与驳回终止 `REJECTED`；流转时间线动作/节点/操作人/文案/评论 ID 顺序；权限 401/403、404/400、旧流程空时间线、只读不写操作日志、OpenAPI `v0.9.0`
+- 清理：Flowable 运行/历史/活动/评论表、三张追踪表、9900 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:auth:*`/`oa:wf:*` 无残留；容器停止且 3307/6379/8080 未监听
+
+### 已知风险/待确认
+
+- 已按规则完成 Task4.6 并停止，不提前执行 Task5.1；等待用户回复“批准继续 Task5.1”。
+- 主流程顶层展示、历史缺省顺序流反推局限性、单实例全量历史查询、模型缺失降级口径、权限种子与前端 SVG 页面留待后续等详见 `docs/FLOWABLE.md` §13.4 与 `docs/API.md` §4.18。
 
 ---
 
@@ -1665,4 +1728,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task4.6 节点状态与流转记录 API（具体以路线图与用户批准为准；等待用户回复“批准继续 Task4.6”后才可执行）。
+- 下一子任务：Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.1”后才可执行）。

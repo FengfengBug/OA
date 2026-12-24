@@ -7,6 +7,9 @@ import com.oa.workflow.dto.CcProcessItem;
 import com.oa.workflow.dto.DoneTaskItem;
 import com.oa.workflow.dto.StartedProcessItem;
 import com.oa.workflow.dto.TodoTaskItem;
+import com.oa.workflow.dto.WorkflowDiagram;
+import com.oa.workflow.dto.WorkflowTransitions;
+import com.oa.workflow.service.WorkflowDiagramService;
 import com.oa.workflow.service.WorkflowQueryService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,25 +28,34 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 工作流查询接口：我的待办、已办、我发起的、抄送我的与业务绑定查询。
+ * 工作流查询接口：我的待办、已办、我发起的、抄送我的、业务绑定查询、流程图与流转记录查询。
  *
  * <p>待办/已办/我发起/抄送我的严格限定当前登录用户自身数据（由 JWT 解析用户 ID）；业务绑定查询按 businessKey
  * 返回业务单据最新流程绑定与启动流程变量快照，由按钮权限 {@code workflow:binding:query} 控制。
+ * 流程图与流转记录查询按流程实例 ID 返回节点/连线状态与审批时间线，共用按钮权限
+ * {@code workflow:instance:diagram}，仅限制接口权限、不限定必须为发起人或参与人。
  * 访问控制由按钮权限完成：{@code workflow:task:todo}、{@code workflow:task:done}、
- * {@code workflow:instance:started}、{@code workflow:instance:cc-list}、{@code workflow:binding:query}。
+ * {@code workflow:instance:started}、{@code workflow:instance:cc-list}、{@code workflow:binding:query}、
+ * {@code workflow:instance:diagram}。
  * 分页参数统一为 {@code page>=1}、{@code 1<=size<=100}。</p>
  */
 @RestController
 @RequestMapping("/api/v1/workflow")
 @Validated
-@Tag(name = "流程查询", description = "我的待办、已办、我发起的、抄送我的分页查询与业务绑定查询")
+@Tag(name = "流程查询", description = "我的待办、已办、我发起的、抄送我的分页查询、业务绑定查询、流程图与流转记录查询")
 @SecurityRequirement(name = "bearerAuth")
 public class WorkflowQueryController {
 
-    private final WorkflowQueryService workflowQueryService;
+    private static final int MAX_INSTANCE_ID_LENGTH = 128;
 
-    public WorkflowQueryController(WorkflowQueryService workflowQueryService) {
+    private final WorkflowQueryService workflowQueryService;
+    private final WorkflowDiagramService workflowDiagramService;
+
+    public WorkflowQueryController(
+            WorkflowQueryService workflowQueryService,
+            WorkflowDiagramService workflowDiagramService) {
         this.workflowQueryService = workflowQueryService;
+        this.workflowDiagramService = workflowDiagramService;
     }
 
     @GetMapping("/tasks/todo")
@@ -123,5 +135,31 @@ public class WorkflowQueryController {
             @RequestParam(required = false) @Size(max = 128, message = "流程实例 ID 长度不能超过 128")
             String processInstanceId) {
         return Result.ok(workflowQueryService.getBusinessBinding(businessKey, processInstanceId));
+    }
+
+    @GetMapping("/instances/{processInstanceId}/diagram")
+    @PreAuthorize("hasAuthority('workflow:instance:diagram')")
+    @Operation(summary = "查询流程实例流程图数据",
+            description = "需要按钮权限 workflow:instance:diagram；返回流程摘要、BPMN 主流程节点状态"
+                    + "（NOT_STARTED/ACTIVE/COMPLETED/TERMINATED，含访问次数、办理人、活动任务与耗时）与连线状态"
+                    + "（TAKEN/NOT_TAKEN，含条件表达式、默认分支标记与流转次数），供前端 SVG 流程图渲染；"
+                    + "仅限制权限，不限定必须为发起人或参与人；流程实例不存在返回 404")
+    public Result<WorkflowDiagram> diagram(
+            @PathVariable @Size(max = MAX_INSTANCE_ID_LENGTH, message = "流程实例 ID 长度不能超过 128")
+            String processInstanceId) {
+        return Result.ok(workflowDiagramService.getDiagram(processInstanceId));
+    }
+
+    @GetMapping("/instances/{processInstanceId}/transitions")
+    @PreAuthorize("hasAuthority('workflow:instance:diagram')")
+    @Operation(summary = "查询流程实例流转记录",
+            description = "需要按钮权限 workflow:instance:diagram；返回流程摘要与按发生时间升序的审批/流转动作时间线"
+                    + "（START/APPROVE/REJECT/WITHDRAW/TRANSFER/ADD_SIGN/DELEGATE/URGE/CC，含节点名称、"
+                    + "操作人、目标节点名称、有效意见与发生时间）；仅限制权限，不限定必须为发起人或参与人；"
+                    + "流程实例不存在返回 404")
+    public Result<WorkflowTransitions> transitions(
+            @PathVariable @Size(max = MAX_INSTANCE_ID_LENGTH, message = "流程实例 ID 长度不能超过 128")
+            String processInstanceId) {
+        return Result.ok(workflowDiagramService.getTransitions(processInstanceId));
     }
 }

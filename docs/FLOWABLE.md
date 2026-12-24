@@ -1,4 +1,4 @@
-# Flowable 8 工作流引擎集成、流程定义管理与运行期执行/查询/追踪（Task4.1–Task4.5）
+# Flowable 8 工作流引擎集成、流程定义管理与运行期执行/查询/追踪/流程图（Task4.1–Task4.6）
 
 - 完成日期：2026-12-24
 - 版本：Flowable **8.0.0**（`flowable-spring-boot-starter-process`）
@@ -155,7 +155,7 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 
 ## 8. 下一子任务
 
-**Task4.6**：按路线图继续实现节点状态与流转记录 API（具体以路线图与用户批准为准）；本轮已完成 Task4.5 业务绑定/流程变量/审批记录落库，不提前执行 Task4.6，等待用户批准。
+**Task5.1**：Task4.1–Task4.6 已全部完成并提交；按路线图下一子任务进入 Task5 动态表单与业务单据（实现 `form_definition` JSON 与前端动态表单渲染器，具体以路线图与用户批准为准）。本轮已完成 Task4.6 流程图节点状态与流转记录 API，不提前执行 Task5.1，等待用户批准。
 
 ## 9. 流程定义管理实现（Task4.2）
 
@@ -369,3 +369,40 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 - `wf_business_binding.process_status` 由 `WorkflowService` 命令路径更新；绕过 `WorkflowService` 直接在 Flowable 中结束实例不会同步状态（未来可增加 Flowable 全局事件监听补偿）。
 - 我的已办现在依赖 `biz_approval_record`，Task4.5 之前已存在的历史评论不会回填到本表；生产若需迁移旧数据需一次性回填脚本（本项目尚无历史生产数据）。
 - `workflow:binding:query` 权限种子与前端追踪页面不在本轮范围；本轮不提前开发 Task4.6 节点状态与流转记录 API，等待用户批准继续。
+
+---
+
+## 13. 流程图节点状态与流转记录实现（Task4.6）
+
+### 13.1 模块划分与接口
+
+- **领域服务（`oa-workflow`）**：新增 `WorkflowDiagramService`，注入 `RepositoryService`、`HistoryService`、`RuntimeService`、`TaskService` 与 `WorkflowTrackingService`；提供 `getDiagram(processInstanceId)` 与 `getTransitions(processInstanceId)` 两个只读方法。`WorkflowTrackingService` 新增 `listApprovalRecords(processInstanceId)`，按 `occurred_at ASC, id ASC` 读取 `biz_approval_record` 全部动作记录；不新增表、不新增 Flyway 迁移（仍为 V1–V4）。
+- **DTO（`oa-workflow`）**：`WorkflowDiagram`（流程摘要 + `nodes` + `edges`）、`DiagramNode`、`DiagramEdge`、`WorkflowTransitions`（流程摘要 + `records`）、`TransitionRecord`，均为不可变 record 并在紧凑构造器兜底 null 列表为不可变空列表。
+- **接口（`oa-boot`）**：`WorkflowQueryController` 新增 `GET /api/v1/workflow/instances/{processInstanceId}/diagram` 与 `GET /api/v1/workflow/instances/{processInstanceId}/transitions`，路径参数 `@Size(max=128)`，共用 `@PreAuthorize("hasAuthority('workflow:instance:diagram')")`，只读不加 `@OperationLog`；仅按按钮权限控制，不限制必须为发起人或参与人。OpenAPI 升至 `v0.9.0`，既有 4 个 HTTP IT 的版本断言同步更新；`workflow:instance:diagram` 菜单/按钮种子留待 Task10.2。
+
+### 13.2 关键语义与边界
+
+- **模型读取**：`repositoryService.getBpmnModel(processDefinitionId)` 读取主流程 `getMainProcess()`，按 `getFlowElements()` 顺序收集顶层 `FlowNode` 与 `SequenceFlow`（子流程内部不展开，`SUB_PROCESS` 作为单节点）。节点类型映射使用 Flowable 8 BPMN 模型类：`StartEvent/EndEvent/BoundaryEvent/IntermediateCatchEvent/ThrowEvent/UserTask/ServiceTask/ScriptTask/ManualTask/ReceiveTask/SendTask/BusinessRuleTask/CallActivity/SubProcess/ExclusiveGateway/ParallelGateway/InclusiveGateway/EventGateway/ComplexGateway`（Flowable 8 模型已更名为 `ThrowEvent` 与 `EventGateway`，不再使用旧版 `IntermediateThrowEvent`/`EventBasedGateway`）；分类按 `*_EVENT → EVENT`、`*_GATEWAY → GATEWAY`、其余任务类 `TASK`、未知 `FLOW_NODE → OTHER`。
+- **节点状态**：活动任务（`taskService.createTaskQuery().processInstanceId(pid)` 按 `taskDefinitionKey`）与未结束执行实例（`runtimeService.createExecutionQuery().processInstanceId(pid)` 按 `activityId`）合并得到当前活动节点集合；`activeNodeIds` 按模型节点顺序输出并追加模型外活动节点。历史活动按 `startTime`、`transactionOrder`、ID（数值优先）升序；每节点以最新一次访问判定：活动优先 `ACTIVE`；无历史访问 `NOT_STARTED`；`endTime != null && deleteReason` 为空为 `COMPLETED`；存在 `deleteReason` 或未正常结束为 `TERMINATED`。`visitCount` 为历史访问次数（驳回到节点后再次进入会累加），`durationInMillis` 累加已完成访问耗时；`assigneeId` 取活动任务办理人，无活动任务回退最近历史 `assignee/completedBy`；`ownerId` 与 `activeTaskIds` 仅来自当前活动任务。
+- **连线状态**：优先读取历史活动实例中 `activityType == "sequenceFlow"`（忽略大小写）按 `activityId` 精确累加 `traversedCount` 与最近流转时间；若历史级别未记录顺序流活动实例，则按相邻节点历史活动序列反推：存在直接顺序流直接标记，缺失中间网关记录时在 BPMN 顺序流图中 BFS 求最短有向路径并标记路径上的全部顺序流；同一节点连续访问（如循环）跳过；驳回到无 BPMN 连线的前序节点不会虚构连线。`defaultFlow` 读取网关 `defaultFlow` ID 集合，`conditionExpression` 输出原始表达式，`traversedCount > 0` 即 `TAKEN`。
+- **流程状态与耗时**：`status` 派生口径与 `WorkflowQueryService` 一致（运行中 `RUNNING`；结束后有 `withdraw` 评论为 `WITHDRAWN`；`deleteReason` 以“驳回”开头为 `REJECTED`；其余 `COMPLETED`）；`finished = endTime != null`；运行中 `durationInMillis=null`，已结束优先取历史流程耗时，缺失或为 0 而时间差大于 0 时按起止时间补算。`formKey`/`initiatorName` 来自历史流程变量（查询时 `includeProcessVariables()`），`initiatorId` 优先 `startUserId` 再回退 `initiatorUserId` 变量。
+- **流转记录**：读取 `biz_approval_record` 按 `occurred_at ASC, id ASC`；`START` 且 `task_definition_key` 为空时 `nodeId` 取主流程第一个 `StartEvent` 的 ID；`nodeName` 优先 BPMN 模型节点名，模型不可用或无名称时回退记录 `task_name` 再回退节点 ID；`targetNodeName` 按模型解析 `target_node`（模型不可用时回退 `target_node` 原值）；`operatorId/targetUserId` 输出字符串；`occurredAt` 通过 `WorkflowTrackingService.toInstantForQuery` 转为 UTC `Instant`；旧流程无审批记录时返回空 `records`，模型加载失败时流转记录接口降级使用任务名快照而不阻断，流程图接口模型缺失返回 `404/40400`。
+- **错误与权限**：空白或超过 128 字符的 `processInstanceId` 返回 `400`（Bean Validation 为 `40001`，服务层为 `40000`）；流程实例不存在返回 `404/40400 流程实例不存在: <pid>`；无 `workflow:instance:diagram` 权限 `403/40300`，未认证 `401/40100`；只读不写 `sys_oper_log`。
+
+### 13.3 测试与验证结果（2026-12-24）
+
+- 单元测试：新增 `WorkflowDiagramServiceTest` **6/6 PASS**：运行中流程节点/连线状态与活动任务；历史 `sequenceFlow` 优先与撤回评论触发 `WITHDRAWN` + 节点 `TERMINATED`；无网关历史记录时按最短路径回退推导默认分支 `TAKEN`；流转记录 `START` 开始事件节点名、普通节点名与驳回目标节点名解析；模型缺失时流转记录回退任务名；未知实例 `404` 与空白/超长 ID `400`。全量 `.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，本次实测单元测试 **128/128 PASS**（`oa-common` 5 + `oa-boot` 123，含新增 6 项），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- 真实环境集成测试：`WorkflowDiagramHttpIT` **3/3 PASS**（MySQL 8.4.13 + Redis 7.4.12 + 随机端口 Tomcat，9900 段临时 RBAC 20 个菜单节点含 `workflow:instance:diagram`，BPMN `oaWfItDiagramFlow` 含排他网关条件分支与默认分支）：
+  1. 流程图与条件分支全流程：初始 `deptApprove` 活动（办理人 `9901`、`activeTaskIds` 含任务 ID）、开始节点完成、网关/总经理/结束未到达、`flowStart` `TAKEN`、`flowEndDirect` 为默认分支且 `flowToGm` 带 `amount` 条件表达式；无关管理员可查两接口；部门同意后进入总经理节点（`deptApprove`/`amountGateway` `COMPLETED`、`gmApprove` `ACTIVE`、三条路径连线 `TAKEN` 且默认分支仍 `NOT_TAKEN`）；总经理同意后流程 `COMPLETED`、全部节点 `COMPLETED`、`flowGmToEnd` `TAKEN`；流转时间线依次为 `START`（开始/开始）、`APPROVE`（`deptApprove`/部门审批）、`APPROVE`（`gmApprove`/总经理审批），任务 ID、操作人、结果状态、文案与评论 ID 正确；
+  2. 默认分支、驳回回退、撤回与驳回终止：金额 500 经默认分支直达结束（`gmApprove` `NOT_STARTED`、`flowToGm`/`flowGmToEnd` `NOT_TAKEN`、`flowEndDirect` `TAKEN`）；金额 2000 总经理驳回到 `deptApprove` 后部门节点 `ACTIVE` 且 `visitCount=2`、新活动任务、原总经理节点 `TERMINATED` 且 `deleteReason` 非空、时间线 `REJECT` 记录解析 `targetNodeName=部门审批`；随后撤回流程 `WITHDRAWN`、部门节点 `TERMINATED`、`WITHDRAW` 记录节点为部门审批；驳回终止流程 `REJECTED`、总经理节点 `TERMINATED`、结束节点未到达；
+  3. 权限/错误/旧流程/OpenAPI：基础用户两接口 `403/40300`、未认证 `401/40100`、不存在 `404/40400`、129 字符 ID `400/40001`；删除审批记录后流转时间线返回空数组而流程图仍可渲染；两接口均不写 `sys_oper_log`；`/v3/api-docs` 为 `v0.9.0` 且包含两条新路径。
+- 全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）：**50/50 PASS**（`WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；Flyway 保持 V1–V4，无新增迁移。
+- 清理核验：`WorkflowDiagramHttpIT` 通过 `assertNoResidue` 校验 Flowable 运行/历史/活动/评论表、三张追踪表、9900 段临时 RBAC 与日志/Redis 均 0 残留；验证后 `docker compose down`，3307/6379/8080 均未监听。
+
+### 13.4 已知边界与后续事项
+
+- 流程图仅展开主流程顶层节点与顺序流；子流程、多实例、边界事件内部细节暂不展开（边界事件作为独立顶层节点或随模型元素出现时仅展示节点本身）。
+- 历史顺序流未记录时的相邻活动反推依赖 BPMN 拓扑；若并行分支网关未被历史记录且两分支均通往同一后续节点，最短路径仅能标记其中一条，存在不确定性；Flowable 默认会记录网关活动实例，实测条件分支与默认分支均正确。后续如需严格还原并行/复杂分支可提高 Flowable 历史级别或扩展事件监听采集。
+- 流程图接口每次查询当前实例全部历史活动实例与运行期任务/执行，适用于单实例详情页；暂未提供跨实例批量聚合或缓存。
+- `workflow:instance:diagram` 权限种子与 Task6.3 前端流程时间线/SVG 玻璃胶囊节点图不在本轮范围；不提供图片/坐标布局数据（前端按 BPMN 拓扑或固定坐标自行排布，`nodes/edges` 已包含完整拓扑与状态）。
+- 本轮不提前开发 Task5.1，等待用户批准继续。
