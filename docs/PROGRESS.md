@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task5 动态表单与业务单据
-- 当前子任务：Task5.1
+- 当前子任务：Task5.2
 - 状态：已完成待审批
-- 最近更新：2026-12-24 16:06
+- 最近更新：2026-12-24 16:33
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -29,8 +29,9 @@
   - [x] Task4.5 实现 `businessKey` 业务绑定、流程变量快照与审批记录落库：Flyway V4 三表（`wf_business_binding`、`wf_process_variable`、`biz_approval_record`）+ `WorkflowTrackingService` + 实体/Mapper；启动支持可选 `businessType` 并写入绑定/变量/`START` 记录；全部命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）同事务写审批记录并流转绑定状态；我的已办切换为审批记录 SQL 分页；新增 `GET /api/v1/workflow/business-bindings/{businessKey}`（`workflow:binding:query`）；OpenAPI v0.8.0；单测 117/117、全量集成 47/47
   - [x] Task4.6 实现流程图节点状态与流转记录 API：新增 `WorkflowDiagramService` 与 5 个 DTO（`WorkflowDiagram/DiagramNode/DiagramEdge/WorkflowTransitions/TransitionRecord`），`WorkflowTrackingService.listApprovalRecords`；新增 `GET /api/v1/workflow/instances/{processInstanceId}/diagram`（节点 `NOT_STARTED/ACTIVE/COMPLETED/TERMINATED`、访问次数/办理人/耗时、连线 `TAKEN/NOT_TAKEN`/条件表达式/默认分支/流转次数）与 `GET /api/v1/workflow/instances/{processInstanceId}/transitions`（审批时间线与模型节点名解析），共用 `workflow:instance:diagram` 只读权限；OpenAPI v0.9.0；无新增 Flyway 迁移；单测 128/128（新增 `WorkflowDiagramServiceTest` 6 项）、全量集成 50/50（新增 `WorkflowDiagramHttpIT` 3 项）
   - [x] Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器：Flyway V5 `wf_form_definition`（JSON 列、版本唯一键与状态 CHECK）+ `FormSchemaValidator` 严格校验/规范化 + `FormDefinitionService`（草稿版本递增、发布归档/幂等/回滚、已发布查询）+ `FormDefinitionController` 5 个接口与 `business:form:list/create/publish` 权限、操作日志；OpenAPI v0.10.0；前端动态表单引擎（9 种控件、条件可见性、运行时校验、payload 转换）+ `DynamicFormRenderer.vue` + `api/forms.ts` + `DynamicFormLabView.vue`（`applications/index`、`forms/index`）；单测 147/147（新增 19 项）、全量集成 54/54（新增 `FormDefinitionHttpIT` 4 项）、前端 Vitest 14/14、`type-check` 与 `build` 通过
+  - [x] Task5.2 实现请假申请：Flyway V6 三表（`leave_balance` 年假余额、`biz_leave_apply` 主表、`biz_leave_apply_detail` 明细表）+ `LeaveDateCalculator` 工作日/时段/销假计算 + `LeaveApplicationService`（主子表落库、年假原子冻结/恢复、幂等重放、流程启动、销假）+ `LeaveApplicationController` 5 个接口与 `business:leave:list/create/cancel` 权限、数据权限、操作日志 + `leaveFlow` BPMN 模板（≤3 天部门负责人审批，>3 天增加总经理审批）；OpenAPI v0.11.0；单测 168/168（新增 21 项）、全量集成 59/59（新增 `LeaveApplicationHttpIT` 5 项）
 - 待执行子任务：
-  - [ ] Task5.2 实现请假申请：主子表、年假余额扣减、销假、流程启动（具体以路线图与用户批准为准）
+  - [ ] Task5.3（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.3”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -134,6 +135,10 @@
   - Task5.1：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）→ **54/54 PASS**（`FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；Flyway 自动应用 V5；既有 5 个 HTTP IT 的 OpenAPI 断言同步为 `v0.10.0`
   - Task5.1：前端 `pnpm test` → 2 个文件 **14/14 PASS**（`dynamic-form.spec.ts` 10 项 + `DynamicFormRenderer.spec.ts` 4 项，Vitest 5.1.2 + `@vue/test-utils` 2.6.0 + `happy-dom` 21.0.4）；`pnpm type-check` 通过；`pnpm build` 通过（Vite 8.4.5，`DynamicFormLabView` 分包 JS 44.10 kB / gzip 14.39 kB，CSS 16.06 kB / gzip 2.78 kB）
   - Task5.1：验证后清理：MySQL 核对 `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行，Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听；命名卷保留（V5 迁移记录与空表保留）
+  - Task5.2：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，全量单元测试 **168/168 PASS**（`oa-common` 5 + `oa-boot` 163；新增 `LeaveDateCalculatorTest` 7 + `LeaveApplicationServiceTest` 14，原有 147 项全部回归），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task5.2：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `LeaveApplicationHttpIT` **5/5 PASS**（随机端口嵌入式 Tomcat，11000 段临时 RBAC 含 `business:leave:list/create/cancel`，部署前缀 `OA-LV-IT-`）：年假余额初始 `initialized=false`；3 天年假提交生成 3 条 FULL 明细、原子冻结 3 天（可用 2/5）、绑定 `leaveFlow/leaveForm/leave/RUNNING` 与变量快照、`deptApprove` 待办；同幂等键重放不重复冻结/启动、新键余额不足 `400/40000` 不落库并写失败审计、病假不动余额、创建操作日志与只读零日志；流程定义未部署回滚主表/明细/余额/绑定并写失败审计、同键重试成功、2 天病假部门审批后结束、5 天事假带 `gmApprover` 经部门审批流转总经理并结束、Task5.5 前请假单保持 `RUNNING`；`SELF/DEPT/DEPT_AND_CHILD/ALL` 列表与详情隔离、过滤/分页/排序、`401/40100`、`403/40300` 不写日志、Bean Validation `40001` 与领域校验 `40000`、非法状态/关键字/不存在 404；模拟 `APPROVED` 且 `frozen→used` 后仅本人可销假、无可销天数 400、实际结束 `2026-12-29 AM` 取消 1.5 天并恢复 `used_days`、重复销假与 `RUNNING` 销假 `409/40900`、销假操作日志字段；OpenAPI `v0.11.0` 含 5 个路径；Flyway V6 三表/唯一键/外键 CASCADE/CHECK 结构断言
+  - Task5.2：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`，10 个测试类）→ **59/59 PASS**（`LeaveApplicationHttpIT` 5 + `FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；既有 6 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.11.0`；Flyway 自动应用 V6
+  - Task5.2：验证后清理：MySQL 核对 `biz_leave_apply`/`biz_leave_apply_detail`/`leave_balance`、三张工作流追踪表、Flowable 运行/历史表、11000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听；命名卷保留（V6 迁移记录与空表保留）
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -183,7 +188,7 @@
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
   - 后端启动依赖数据库：`application.yml` 通过环境变量 `OA_DB_PASSWORD`（可选 `OA_DB_USERNAME` / `OA_DB_URL`）注入密码，仓库不含真实密码；本地联调前需启动 Docker Desktop 并 `docker compose up -d`，再从 `deploy/.env` 注入环境变量运行。`mvnw test` 的 6 个单元测试不依赖数据库，可在无容器时运行
   - Task1.5/Task3.2：Knife4j 文档 `/doc.html`、`/swagger-ui/**`、`/v3/api-docs/**` 已在 Task3.2 的 `SecurityConfig` 白名单中显式放行（开发期公开）；生产前应关闭或加访问控制
-  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V6__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V5（`sys_config` + RBAC 六表 + 登录日志/操作日志两表 + 工作流追踪三表 + 动态表单定义一表），结构说明见 `docs/ER.md`
+  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V7__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V6（`sys_config` + RBAC 六表 + 登录日志/操作日志两表 + 工作流追踪三表 + 动态表单定义一表 + 请假申请三表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
 - Task3.4：数据权限是显式 opt-in（只对标注 `@DataPermission` 的 Mapper 语句生效）；未标注的 Mapper、`JdbcTemplate`、原生 JDBC 不会自动隔离。Task5 业务单据（请假/报销/采购/用印）及后续所有需隔离的列表、详情、导出、修改、删除语句必须标注注解，并确保业务表包含 `created_by`/`dept_id`（或显式指定列名）；服务层创建单据时写入当前用户 ID 与部门 ID
   - Task3.4：单条语句只支持一个 `@DataPermission` 规则（一个物理表）；多表关联仅过滤目标表；纯 XML 且无对应 Java Mapper 方法的语句不会被识别，需要时拆分查询或扩展注册机制
@@ -242,6 +247,83 @@
   - Task5.1：前端动态表单请求后端已发布版本使用 `GET /api/v1/forms/definitions/published/{formKey}`，按 `business:form:list` 控制；`DynamicFormRenderer.vue` 隐藏字段保留内存但不参与校验、不进 payload，必填 `switch` 语义为必须开启，`validation.message` 仅用于格式/范围错误；修改语义时同步 `dynamic-form.spec.ts` 与 `DynamicFormRenderer.spec.ts`
   - Task5.1：前端新增 Vitest 5.1.2 / `@vue/test-utils` 2.6.0 / `happy-dom` 21.0.4 为 devDependencies，`pnpm-lock.yaml` 已更新；实验室页面仅登记组件白名单 `applications/index` 与别名 `forms/index`，真实路由/侧栏仍需 Task10.2 配置 `sys_menu`（path/component/permission），当前无种子时可作为组件与 API 验证页
   - Task5.1 等待：用户批准继续 Task5.2（不得提前开发请假申请与业务流程）
+  - Task5.2：Flyway V6 新增 `leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 三表；`apply_no`（`LV-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，`created_by`/`dept_id` 为数据权限归属列；明细按工作日存 `FULL(1.0)`/`AM(0.5)`/`PM(0.5)`，`start_date..end_date` 不得跨自然年，工作日暂按周一至周五（未接法定节假日），单次上限 60 天、跨度上限 92 自然日
+  - Task5.2：年假余额按 `(user_id, balance_year)` 唯一，提交年假时原子 `frozen_days += days`，首次按 `oa.leave.annual-default-days`（默认 5.0）惰性初始化；`GET /balances/me` 未初始化时返回 `initialized=false` 且不落库；销假仅本人且 `APPROVED` 可办理，原子 `closeApproved` 置 `CLOSED` 并按实际结束边界计算取消天数，年假原子 `used_days -= cancelledDays`；原始明细不修改
+  - Task5.2：提交幂等键按 `(created_by, request_id)` 唯一，同键重放返回首次结果（`idempotentReplay=true`，不比较请求体差异）；失败请求不占用幂等键；并发同键由唯一键兜底 `409/40900`，主表先插入再冻结余额以避免冲突留下冻结副作用
+  - Task5.2：流程模板 `processes/leaveFlow.bpmn20.xml`（`leaveFlow`）默认不自动部署（`flowable.check-process-definitions=false`），需通过流程定义管理接口部署；启动变量含 `leaveType/days/startDate/endDate/startPeriod/endPeriod/deptApprover`，`days > 3` 时增加 `gmApprover`；部门负责人取 `sys_dept.leader_user_id`，总经理取启用角色 `GM` 下按用户 ID 升序首个启用用户，均须启用且非申请人本人；流程启动与请假单/明细/余额同事务，失败整体回滚；流程意外立即结束返回 `409/40900`
+  - Task5.2：**审批回调监听器属于 Task5.5**，本任务未实现；当前经 `WorkflowService` 审批只推进 Flowable 流程，不会把 `biz_leave_apply.status` 从 `RUNNING` 更新为 `APPROVED/REJECTED/WITHDRAWN`，也不会把年假 `frozen_days` 结算为 `used_days` 或释放；`LeaveApplicationHttpIT` 用 SQL 模拟 `APPROVED + frozen→used` 后验证销假。Task5.5 落地时必须保证回调与 `WorkflowService` 同事务/幂等，并覆盖提交冻结后的全部终态
+  - Task5.2：请假权限 `business:leave:list`（分页/详情/余额，只读不写日志）、`business:leave:create`（提交，`module=请假管理`/`operation=提交请假申请`/`CREATE`）、`business:leave:cancel`（销假，`operation=办理销假`/`UPDATE`）；列表/详情 `@DataPermission(table="biz_leave_apply")`，不可见详情/销假统一 `404/40400`；`@PreAuthorize` 拒绝不进入控制器切面不写日志；权限与菜单种子留待 Task10.2
+  - Task5.2：OpenAPI 升至 `v0.11.0`，既有 6 个含 OpenAPI 断言的 HTTP IT（`FormDefinitionHttpIT`、`WorkflowDefinitionHttpIT`、`WorkflowExecutionHttpIT`、`WorkflowQueryHttpIT`、`WorkflowDiagramHttpIT`、`WorkflowTrackingHttpIT`）已同步；后续新增接口继续递增版本并同步全部 IT 断言
+  - Task5.2：本任务仅后端，未改前端；发起申请动态表单页属 Task6.4，请假前端列表/详情/销假交互也不在 Task5.2 范围；`oa.leave.*` 配置在 `application.yml`（流程 key/formKey/businessType/总经理角色/默认年假额度/天数与跨度上限）
+  - Task5.2 等待：用户批准继续 Task5.3（不得提前开发 Task5.3 及后续子任务）
+
+---
+
+## Task5.2 执行记录（2026-12-24 16:33）
+
+### 新增/修改文件
+
+- `backend/oa-boot/src/main/resources/db/migration/V6__init_leave_application.sql`（新建）：`leave_balance` 年假余额表、`biz_leave_apply` 请假申请主表、`biz_leave_apply_detail` 明细表（唯一键、外键 `ON DELETE CASCADE`、CHECK 约束）
+- `backend/oa-boot/src/main/resources/processes/leaveFlow.bpmn20.xml`（新建）：请假审批 BPMN 模板（`leaveFlow`：部门负责人审批，`days > 3` 经排他网关流转总经理审批，默认分支结束）
+- `backend/oa-business/src/main/java/com/oa/business/leave/config/LeaveProperties.java`、`LeaveConfiguration.java`（新建）：`oa.leave.*` 配置绑定与合法性校验
+- `backend/oa-business/src/main/java/com/oa/business/leave/service/LeaveConstants.java`、`LeaveDateCalculator.java`、`LeaveApplicationService.java`（新建）：请假常量、纯函数工作日/时段展开与销假天数计算、请假业务编排（主子表、年假冻结/恢复、幂等、流程启动、销假、余额查询）
+- `backend/oa-business/src/main/java/com/oa/business/leave/spi/LeaveEmployeeDirectory.java`、`LeaveEmployeeProfile.java`（新建）与 `backend/oa-boot/src/main/java/com/oa/boot/leave/SystemLeaveEmployeeDirectory.java`（新建）：组织目录 SPI 与 `sys_user`/`sys_dept`/`sys_role` 适配（启用员工/部门、部门负责人、启用角色 `GM` 首个启用用户）
+- `backend/oa-business/src/main/java/com/oa/business/leave/dto/`：`LeaveApplyCommand.java`、`LeaveCancelCommand.java`、`LeaveDetailItem.java`、`LeaveApplicationSummary.java`、`LeaveApplicationDetail.java`、`LeaveBalanceView.java`、`LeaveSubmitResult.java`（新建）
+- `backend/oa-business/src/main/java/com/oa/business/leave/entity/LeaveApplication.java`、`LeaveApplyDetail.java`、`LeaveBalance.java`（新建）
+- `backend/oa-business/src/main/java/com/oa/business/leave/mapper/LeaveApplicationMapper.java`、`LeaveApplyDetailMapper.java`、`LeaveBalanceMapper.java`（新建）与 `backend/oa-business/src/main/resources/mapper/leave/LeaveApplicationMapper.xml`（新建）：`@DataPermission` 分页/详情、原子销假 SQL、余额原子冻结/恢复
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/leave/CreateLeaveApplicationRequest.java`、`CancelLeaveApplicationRequest.java` 与 `controller/LeaveApplicationController.java`（新建）：`/api/v1/leave/**` 5 个接口、Bean Validation、按钮权限与操作日志
+- `backend/oa-system/src/main/java/com/oa/system/mapper/SysRoleMapper.java`（修改）：新增 `selectFirstActiveUserIdByRoleCode`（启用角色下按用户 ID 升序首个启用用户）
+- `backend/oa-boot/src/main/resources/application.yml`（修改）：新增 `oa.leave.*` 配置块
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.10.0` → `v0.11.0`
+- `backend/oa-boot/src/test/java/com/oa/business/leave/service/LeaveDateCalculatorTest.java`（新建，7 项）、`LeaveApplicationServiceTest.java`（新建，14 项）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/LeaveApplicationHttpIT.java`（新建，5 项，11000 段临时 RBAC、部署前缀 `OA-LV-IT-`）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/FormDefinitionHttpIT.java`、`WorkflowDefinitionHttpIT.java`、`WorkflowExecutionHttpIT.java`、`WorkflowQueryHttpIT.java`、`WorkflowDiagramHttpIT.java`、`WorkflowTrackingHttpIT.java`（修改）：OpenAPI 断言同步 `v0.11.0`
+- `docs/LEAVE.md`（新建）；`docs/API.md`（新增 §4.20、§7.12，代码索引与 OpenAPI 版本同步）、`docs/ER.md`（新增 §3.14–§3.16、V6 基线与验证）、`docs/PROGRESS.md`（修改）
+
+### 关键设计决策
+
+- **主子表**：主表 `biz_leave_apply` 保存业务单号 `apply_no`（同时作为 `businessKey`）、申请人/部门快照、`created_by`/`dept_id` 数据权限归属列、状态与销假字段；明细表 `biz_leave_apply_detail` 按工作日存 `FULL=1.0`/`AM=0.5`/`PM=0.5`，唯一 `(apply_id, leave_date, period)`、外键 `ON DELETE CASCADE`。
+- **年度余额**：`leave_balance` 按 `(user_id, balance_year)` 唯一；提交年假原子条件冻结 `frozen_days`（可用不足返回 `400/40000`），首次按默认额度 5.0 天惰性初始化；余额查询未初始化返回 `initialized=false` 不落库；销假恢复 `used_days`；DB CHECK 保证非负且 `used + frozen <= total`。
+- **工作日与时段**：默认周一至周五为工作日（未接法定节假日/调休），多日首尾按 `startPeriod`/`endPeriod` 截取；倒置日期、同一天 `PM→AM`、跨自然年、无工作日、跨度 > 92 自然日、总天数 > 60 均 `400/40000`；默认开始 `AM`、结束 `PM`。
+- **流程启动**：默认 `leaveFlow`/`leaveForm`/`leave`，模板 `processes/leaveFlow.bpmn20.xml` 不自动部署；部门负责人取 `sys_dept.leader_user_id`，`days > 3` 时总经理取启用角色 `GM` 下 ID 最小启用用户，须启用且非申请人本人；流程启动与请假单/明细/余额同事务，失败整体回滚；流程立即结束返回 `409/40900`。
+- **幂等提交**：可选 `Idempotency-Key` 匹配 `^[A-Za-z0-9._:-]{1,64}$`，`(created_by, request_id)` 唯一；同键重放返回首次结果（`idempotentReplay=true`，不比较请求体差异）；失败请求不占用幂等键；并发同键返回 `409/40900`，主表插入先于余额冻结。
+- **销假**：仅申请人本人且 `APPROVED` 可办理；实际结束边界含该时段，取消天数 = 总天数 - 已使用天数（可拆分 `FULL` 明细）；原子 `closeApproved` 置 `CLOSED` 并写实际结束信息/取消天数/原因/时间/办理人，年假同步恢复 `used_days`，原明细不变；其余状态 409、非本人 403、无可销天数/越界 400。
+- **权限/数据权限/审计**：`business:leave:list`（分页/详情/余额）、`business:leave:create`（提交）、`business:leave:cancel`（销假）；`LeaveApplicationMapper.selectScopedPage/selectScopedById` 标注 `@DataPermission(table="biz_leave_apply")`，不可见详情/销假按 404；提交/销假 `@OperationLog`（模块 `请假管理`），读接口不写日志；无种子数据。
+- **任务边界**：审批回调监听器（状态自动更新与冻结结算）留 Task5.5；前端发起页留 Task6.4；本任务未改前端。
+
+### 对外接口
+
+- `POST /api/v1/leave/applications`（`business:leave:create`，可选 `Idempotency-Key`）→ `Result<LeaveSubmitResult>`：提交请假申请（主子表 + 年假冻结 + 流程启动）
+- `GET /api/v1/leave/applications`（`business:leave:list`）→ `Result<PageResult<LeaveApplicationSummary>>`：`page/size/status/leaveType/keyword`，按 `id` 倒序，数据权限过滤
+- `GET /api/v1/leave/applications/{id}`（`business:leave:list`）→ `Result<LeaveApplicationDetail>`：数据权限范围内详情（含工作日明细），不可见/不存在 `404/40400`
+- `POST /api/v1/leave/applications/{id}/cancel`（`business:leave:cancel`）→ `Result<LeaveApplicationDetail>`：办理销假
+- `GET /api/v1/leave/balances/me`（`business:leave:list`）→ `Result<LeaveBalanceView>`：`year` 默认当前年，未初始化返回默认额度与 `initialized=false`
+- 错误：`400/40000` 领域校验（日期/时段/类型/状态/余额不足/审批人缺失/销假边界/幂等键格式）、`400/40001` 参数校验、`401/40100`、`403/40300`、`404/40400`、`409/40900`；OpenAPI `v0.11.0`；Flyway V6。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+# 启动 Docker MySQL/Redis 并加载 deploy/.env 与 OA_RUN_MYSQL_IT=true 后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=LeaveDateCalculatorTest,LeaveApplicationServiceTest' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=LeaveApplicationHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 清理：docker compose down
+```
+
+### 验证结果摘要
+
+- 后端单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，**168/168 PASS**（`oa-common` 5 + `oa-boot` 163，含新增 `LeaveDateCalculatorTest` 7/7、`LeaveApplicationServiceTest` 14/14，原有 147 项全部回归），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+- 真实环境集成测试：`LeaveApplicationHttpIT` **5/5 PASS**；全量 `*IT` **59/59 PASS**（10 个测试类：新增 5 + 既有 9 类 54）；Flyway 自动应用 V6，三表/唯一键/外键 CASCADE/CHECK 契约通过
+- 清理：MySQL `biz_leave_apply`/`biz_leave_apply_detail`/`leave_balance`、三张工作流追踪表、Flowable 运行/历史表、11000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:*` 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听，命名卷保留
+
+### 已知风险/待确认
+
+- 已按规则完成 Task5.2 并停止，不提前执行 Task5.3；等待用户回复“批准继续 Task5.3”。
+- 审批回调监听器（Task5.5）未实现：当前审批通过/驳回/撤回不会自动更新 `biz_leave_apply.status` 或结算/释放年假余额，销假验证通过 SQL 模拟 `APPROVED + frozen→used`；Task5.5 必须补齐监听器并覆盖全部终态与幂等。
+- 详细规则、错误消息与边界见 `docs/LEAVE.md` 与顶部“已知风险”。
 
 ---
 
@@ -1802,4 +1884,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task5.2 实现请假申请：主子表、年假余额扣减、销假、流程启动（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.2”后才可执行）。
+- 下一子任务：Task5.3（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.3”后才可执行）。

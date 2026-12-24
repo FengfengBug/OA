@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：启动写入业务绑定 + 流程变量快照 + START 审批记录；标准/业务变量类型保真；businessType 回退与校验；
  * 同意/驳回/转办/加签/委派/催办/抄送/撤回与驳回回退节点的审批记录字段、默认文案与绑定状态流转；
  * 失败命令与幂等重放不重复写记录；已办查询由 {@code biz_approval_record} 驱动且排除非审批动作；
- * 同一业务标识多次发起的绑定历史与最新绑定查询；业务绑定查询权限/404/参数校验/操作日志与 OpenAPI v0.10.0。</p>
+ * 同一业务标识多次发起的绑定历史与最新绑定查询；业务绑定查询权限/404/参数校验/操作日志与 OpenAPI v0.11.0。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -559,7 +559,7 @@ class WorkflowTrackingHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.10.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.11.0");
         assertThat(body.path("paths").has(BINDINGS_PATH + "/{businessKey}")).isTrue();
     }
 

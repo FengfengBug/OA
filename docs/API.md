@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流与动态表单 API 文档（Task3.2–Task5.1）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单与请假业务 API 文档（Task3.2–Task5.2）
 
 - 更新日期：2026-12-24
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MySQL 8.4.13 · Redis 7.4.12
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -781,7 +781,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.16 工作流运行期查询与抄送（Task4.4）
 
-由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后当前版本 `v0.10.0`（见 §4.17、§4.18、§4.19）。
+由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后当前版本 `v0.11.0`（见 §4.17、§4.18、§4.19、§4.20）。
 
 **接口总览**
 
@@ -940,7 +940,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.17 工作流业务绑定、流程变量与审批记录（Task4.5）
 
-由 `oa-workflow` 的 `WorkflowTrackingService` 负责落库与查询：启动流程写入业务绑定、流程变量快照与 `START` 审批记录；全部运行期命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）按动作写入 `biz_approval_record` 并在流程进入终态时更新 `wf_business_binding.process_status/finished_at`（均与 Flowable 命令同事务）。Task4.5 时 OpenAPI 版本 `v0.8.0`（Task4.6 后为 `v0.9.0`，Task5.1 后当前版本 `v0.10.0`）；新增 Flyway `V4__init_workflow_tracking.sql`（三张表：`wf_business_binding`、`wf_process_variable`、`biz_approval_record`，详见 `docs/ER.md` §3.10–3.12 与 `docs/FLOWABLE.md` §12）。
+由 `oa-workflow` 的 `WorkflowTrackingService` 负责落库与查询：启动流程写入业务绑定、流程变量快照与 `START` 审批记录；全部运行期命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）按动作写入 `biz_approval_record` 并在流程进入终态时更新 `wf_business_binding.process_status/finished_at`（均与 Flowable 命令同事务）。Task4.5 时 OpenAPI 版本 `v0.8.0`（Task4.6 后为 `v0.9.0`，Task5.1 后为 `v0.10.0`，Task5.2 后当前版本 `v0.11.0`）；新增 Flyway `V4__init_workflow_tracking.sql`（三张表：`wf_business_binding`、`wf_process_variable`、`biz_approval_record`，详见 `docs/ER.md` §3.10–3.12 与 `docs/FLOWABLE.md` §12）。
 
 **审批记录动作与结果状态**
 
@@ -1109,7 +1109,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.19 动态表单定义（Task5.1）
 
-由 `oa-business` 的 `FormDefinitionService` 与 `FormSchemaValidator` 提供表单定义 JSON 的校验、规范化、版本管理与查询，`FormDefinitionController` 暴露 5 个接口。存储表为 Flyway `V5__init_form_definition.sql` 创建的 `wf_form_definition`（MySQL `JSON` 列，详见 `docs/ER.md` §3.13 与 `docs/DYNAMIC_FORM.md`）。OpenAPI 版本 `v0.10.0`。
+由 `oa-business` 的 `FormDefinitionService` 与 `FormSchemaValidator` 提供表单定义 JSON 的校验、规范化、版本管理与查询，`FormDefinitionController` 暴露 5 个接口。存储表为 Flyway `V5__init_form_definition.sql` 创建的 `wf_form_definition`（MySQL `JSON` 列，详见 `docs/ER.md` §3.13 与 `docs/DYNAMIC_FORM.md`）。OpenAPI 版本 `v0.10.0`（Task5.2 后为 `v0.11.0`）。
 
 - 权限：查询类接口（列表/详情/已发布版本）需要 `business:form:list`；创建草稿需要 `business:form:create`；发布需要 `business:form:publish`。
 - 审计：创建草稿写操作日志 `module=动态表单`、`operation=创建表单定义草稿`、`type=CREATE`；发布写 `operation=发布表单定义`、`type=UPDATE`；全部读接口不写 `sys_oper_log`。schema 校验失败时仍记录失败操作日志（`status=0`，`error_msg` 含 `表单定义不合法` 前缀）。
@@ -1208,6 +1208,161 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | 已发布版本不存在 | 404 | 40400 | `已发布的表单定义不存在: <formKey>` |
 | 版本号超过 9999 或并发创建冲突 | 409 | 40900 | `表单版本数量已达上限（9999）: <formKey>` / `表单版本创建冲突，请重试` |
 
+### 4.20 请假申请（Task5.2）
+
+由 `oa-business` 的 `LeaveApplicationService` 与纯函数 `LeaveDateCalculator` 提供请假申请主子表、工作日展开、年假余额冻结/恢复、销假与流程启动，`LeaveApplicationController` 暴露 5 个接口。存储表为 Flyway `V6__init_leave_application.sql` 创建的 `leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail`（详见 `docs/ER.md` §3.14–§3.16 与 `docs/LEAVE.md`）。OpenAPI 版本 `v0.11.0`。
+
+- 权限：分页/详情/我的年假余额需要 `business:leave:list`（只读不写日志）；提交请假申请需要 `business:leave:create`；办理销假需要 `business:leave:cancel`。
+- 审计：提交写操作日志 `module=请假管理`、`operation=提交请假申请`、`type=CREATE`；销假写 `operation=办理销假`、`type=UPDATE`；失败请求同样记录 `status=0` 与 `error_msg`，读接口不写 `sys_oper_log`。
+- 数据权限：列表与详情经 `@DataPermission(table = "biz_leave_apply")` 按当前用户数据范围过滤（`SELF` 按 `created_by`、`DEPT` 按 `dept_id`、`DEPT_AND_CHILD` 按部门子树、`ALL` 全公司）；详情/销假不可见时统一按 `404/40400 请假申请不存在: <id>` 处理，不泄露单据存在性。余额查询只查当前登录用户。
+- 范围：无种子数据（`business:leave:list/create/cancel` 的菜单/按钮留待 Task10.2）；本任务不包含审批结果回调监听器（Task5.5）与前端页面（Task6.4）。
+
+#### 4.20.1 提交请假申请
+
+`POST /api/v1/leave/applications`，权限 `business:leave:create`，需要 Bearer 访问令牌。可选请求头 `Idempotency-Key`（1–64 位字母、数字、`.`、`_`、`:`、`-`）。
+
+请求体 `CreateLeaveApplicationRequest`：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `leaveType` | string | 是 | NotBlank，≤16；不区分大小写并按大写规范化 | `ANNUAL` / `COMPENSATORY` / `SICK` / `PERSONAL` / `MARRIAGE` / `MATERNITY` / `BEREAVEMENT` |
+| `startDate` | date | 是 | 非 null（`yyyy-MM-dd`） | 请假开始日期 |
+| `endDate` | date | 是 | 非 null（`yyyy-MM-dd`） | 请假结束日期，不得早于开始日期或跨自然年 |
+| `startPeriod` | string | 否 | ≤8；为空默认 `AM` | `AM` / `PM` |
+| `endPeriod` | string | 否 | ≤8；为空默认 `PM` | `AM` / `PM` |
+| `reason` | string | 是 | NotBlank，trim 后 1–500 | 请假事由 |
+| `contactPhone` | string | 否 | ≤32；空白保存为 `null` | 紧急联系电话 |
+| `handoverRemark` | string | 否 | ≤500；空白保存为 `null` | 工作交接说明 |
+
+返回 `Result<LeaveSubmitResult>`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `idempotentReplay` | boolean | `true` 表示同一操作人相同 `Idempotency-Key` 重放，未重复冻结/启动流程 |
+| `application` | object | `LeaveApplicationDetail`（见 §4.20.3） |
+
+**提交行为**
+
+- 按 `LeaveDateCalculator` 展开周一至周五逐工作日明细并汇总 `totalDays`（步长 0.5，单次上限 60 天、跨度上限 92 自然日）；周末跳过，当前未接入法定节假日。
+- 生成唯一单号 `applyNo`（`LV-YYYYMMDD-<8位大写十六进制>`），同时作为工作流 `businessKey`；主表写入申请人/部门快照、`created_by`、`dept_id`，状态 `RUNNING`。
+- 仅 `ANNUAL` 年假按 `startDate` 年份原子冻结 `leave_balance.frozen_days`；首次申请惰性创建余额（默认 5.0 天，可通过 `oa.leave.annual-default-days` 配置）。余额不足返回 `400/40000 年假余额不足：当前可用 X 天，本次申请 Y 天` 并回滚主表/明细。
+- 审批人：部门负责人取 `sys_dept.leader_user_id`（须启用且非申请人本人）；`totalDays > 3` 时总经理取启用角色 `GM`（`oa.leave.gm-role-code`）下 ID 最小的启用用户（须非申请人本人）。缺失或冲突返回 `400/40000`。
+- 同一事务调用 `WorkflowService.startProcess(leaveFlow, applyNo, leaveForm, leave, variables, Idempotency-Key)` 启动流程；变量含 `leaveType`、`days`、`startDate`、`endDate`、`startPeriod`、`endPeriod`、`deptApprover`，`days > 3` 时增加 `gmApprover`。流程启动失败（如定义未部署 404、挂起 409）回滚请假单/明细/余额；流程意外立即结束返回 `409/40900 请假流程未产生审批任务，请检查流程定义配置`。
+- 相同操作人同一 `Idempotency-Key` 重复提交返回首次申请详情并标记 `idempotentReplay=true`（不比较请求体差异）；并发同键冲突返回 `409/40900 请假申请正在提交或幂等键冲突，请稍后重试`。
+
+#### 4.20.2 分页查询请假申请
+
+`GET /api/v1/leave/applications`，权限 `business:leave:list`，需要 Bearer 访问令牌；按当前用户数据权限范围过滤。
+
+| 参数 | 位置 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `page` | query | 否 | ≥1，默认 1 | 页码 |
+| `size` | query | 否 | 1–100，默认 20 | 每页条数 |
+| `status` | query | 否 | ≤16；不区分大小写 | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN`/`CLOSED`，非法值 `400/40000` |
+| `leaveType` | query | 否 | ≤16；不区分大小写 | 请假类型，非法值 `400/40000` |
+| `keyword` | query | 否 | trim 后 ≤64 | 单号或申请人姓名模糊匹配 |
+
+排序：`id` 倒序。返回 `PageResult<LeaveApplicationSummary>`（`total`/`page`/`size`/`records`），摘要字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | number | 请假申请 ID |
+| `applyNo` | string | 请假单号（业务标识） |
+| `applicantId` / `applicantName` | number / string | 申请人用户 ID / 姓名快照 |
+| `deptId` / `deptName` | number / string | 申请人部门 ID / 名称快照（`deptName` 可为 `null`） |
+| `leaveType` | string | 请假类型 |
+| `startDate` / `endDate` | date | 请假起止日期 |
+| `startPeriod` / `endPeriod` | string | 起止时段 `AM`/`PM` |
+| `totalDays` | number | 申请总天数 |
+| `status` | string | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN`/`CLOSED` |
+| `processInstanceId` | string | 流程实例 ID（成功提交后有值） |
+| `cancelledDays` | number | 销假取消天数（未销假为 `0.0`） |
+| `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
+
+#### 4.20.3 查询请假申请详情
+
+`GET /api/v1/leave/applications/{id}`，权限 `business:leave:list`，需要 Bearer 访问令牌；路径参数 `id` 必须大于 0。返回数据权限范围内（不存在或不可见均返回 `404/40400 请假申请不存在: <id>`）的 `LeaveApplicationDetail`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | number | 主键 |
+| `applyNo` | string | 请假单号 |
+| `applicantId` / `applicantName` | number / string | 申请人用户 ID / 姓名快照 |
+| `deptId` / `deptName` | number / string | 部门 ID / 名称快照（`deptName` 可为 `null`） |
+| `leaveType` | string | 请假类型 |
+| `startDate` / `endDate` | date | 请假起止日期 |
+| `startPeriod` / `endPeriod` | string | 起止时段 `AM`/`PM` |
+| `totalDays` | number | 申请总天数 |
+| `reason` | string | 请假事由 |
+| `contactPhone` / `handoverRemark` | string | 可选联系信息（可为 `null`） |
+| `status` | string | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN`/`CLOSED` |
+| `processDefinitionKey` | string | 流程定义 key（默认 `leaveFlow`） |
+| `processInstanceId` | string | 流程实例 ID（可为 `null`，仅流程启动成功写入） |
+| `actualEndDate` / `actualEndPeriod` | date / string | 销假实际结束日期与时段（未销假为 `null`） |
+| `cancelledDays` | number | 销假取消天数（未销假为 `0.0`） |
+| `cancelReason` / `cancelledAt` / `cancelledBy` | string / ISO-8601 / number | 销假原因、时间、办理人（未销假为 `null`） |
+| `createdBy` / `updatedBy` | number | 创建人 / 最后更新人用户 ID（`updatedBy` 可为 `null`） |
+| `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
+| `details` | array | 逐工作日明细 `LeaveDetailItem`：`leaveDate`（date）、`period`（`FULL`/`AM`/`PM`）、`days`（`FULL=1.0`，`AM/PM=0.5`）、`remark`（可为 `null`），按日期升序 |
+
+#### 4.20.4 办理销假
+
+`POST /api/v1/leave/applications/{id}/cancel`，权限 `business:leave:cancel`，需要 Bearer 访问令牌；路径参数 `id` 必须大于 0。仅**申请人本人**且状态为 `APPROVED` 的申请可办理；返回销假后的 `LeaveApplicationDetail`（`status=CLOSED`）。
+
+请求体 `CancelLeaveApplicationRequest`：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `actualEndDate` | date | 是 | 非 null；须在 `startDate..endDate` 闭区间内 | 实际请假结束日期 |
+| `actualEndPeriod` | string | 否 | ≤8；为空默认 `PM` | 实际结束时时段：`AM` 上午结束（下午销假）/ `PM` 全天结束 |
+| `reason` | string | 否 | ≤500；空白保存为 `null` | 销假原因 |
+
+**销假计算与状态**
+
+- 实际结束边界含该时段：该日期及之前视为已请假，其余按原明细计算 `cancelledDays = totalDays - takenDays`。原明细 `FULL` 在 `actualEndPeriod=AM` 时仅计 0.5 天，可拆分计算（例：周一至周三 3 天年假，周二 `AM` 结束 → 已用 1.5 天、取消 1.5 天）。
+- 状态更新使用原子 `UPDATE ... WHERE status='APPROVED'` 置为 `CLOSED`，写 `actual_end_*`、`cancelled_days`、`cancel_reason`、`cancelled_at`、`cancelled_by`；原始明细表不变，保留原申请记录。
+- 年假申请同事务原子恢复 `leave_balance.used_days -= cancelledDays`；非年假不读写余额。
+- 非本人返回 `403/40300 仅申请人本人可办理销假`；`CLOSED` → `409/40900 请假申请已销假，不能重复办理`；`RUNNING` → `409/40900 请假申请尚未审批通过，不能办理销假`；`REJECTED`/`WITHDRAWN` → `409/40900 当前状态的请假申请不能办理销假`；无可销假天数或边界越界返回 `400/40000`。
+- 审批通过后自动把 `RUNNING` 更新为 `APPROVED` 并结算余额的监听器属于 Task5.5，本任务未实现。
+
+#### 4.20.5 查询我的年假余额
+
+`GET /api/v1/leave/balances/me`，权限 `business:leave:list`，需要 Bearer 访问令牌。
+
+| 参数 | 位置 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `year` | query | 否 | 2000–2100，默认当前自然年 | 余额年度 |
+
+返回 `LeaveBalanceView`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `userId` | number | 当前用户 ID |
+| `year` | int | 余额年度 |
+| `totalDays` | number | 年度总额度 |
+| `usedDays` | number | 已使用天数（审批通过并结算后） |
+| `frozenDays` | number | 审批中冻结天数 |
+| `availableDays` | number | 可用天数 = `totalDays - usedDays - frozenDays` |
+| `initialized` | boolean | 是否存在余额记录；`false` 表示按默认额度（默认 5.0 天）返回且未落库 |
+
+**Task5.2 常见错误补充**
+
+| 场景 | HTTP | code | message |
+|---|---|---|---|
+| 请求体缺字段 / 超长 / 空白必填项 / 分页或年份越界 / 路径 ID ≤0 | 400 | 40001 | Bean Validation 参数校验明细 |
+| 请求体 JSON 畸形或路径 ID 非数字 | 400 | 40000 | `请求体格式错误或无法解析` / `参数类型错误: id` |
+| 请假类型/状态/时段非法 | 400 | 40000 | `请假类型只支持 ...` / `请假状态只支持 ...` / `开始时段只支持 AM 或 PM` |
+| 日期倒置、跨年、跨度过大、无工作日、超过 60 天 | 400 | 40000 | 对应领域校验消息（见 `docs/LEAVE.md` §3） |
+| 年假余额不足 | 400 | 40000 | `年假余额不足：当前可用 X 天，本次申请 Y 天` |
+| 部门未配置有效负责人 / 申请人即部门负责人 / 无有效总经理审批人 | 400 | 40000 | 对应审批人解析消息（见 `docs/LEAVE.md` §5.2） |
+| 幂等键格式非法 | 400 | 40000 | `幂等键格式不合法：仅支持 1~64 位字母、数字、点、下划线、冒号或短横线` |
+| 销假边界越界、实际结束不早于原结束、无可销假天数 | 400 | 40000 | 对应销假校验消息（见 `docs/LEAVE.md` §7） |
+| 未认证 / 当前用户失效 | 401 | 40100 | `未登录或登录已过期` 等 |
+| 无按钮权限 / 非申请人办理销假 | 403 | 40300 | `无权访问该资源` / `仅申请人本人可办理销假` |
+| 请假申请不存在或不在数据权限范围 | 404 | 40400 | `请假申请不存在: <id>` |
+| 流程定义不存在（提交时） | 404 | 40400 | 流程服务返回的流程定义不存在消息 |
+| 并发幂等键冲突 / 销假状态冲突 / 流程未产生审批任务 | 409 | 40900 | `请假申请正在提交或幂等键冲突，请稍后重试` / `请假申请已销假，不能重复办理` / `请假流程未产生审批任务，请检查流程定义配置` 等 |
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -1264,10 +1419,10 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java` | `WorkflowService` 单元测试（26 项：启动/变量/重载、同意普通/委派/加签、驳回终止/目标节点、撤回权限、转办、委派、加签、催办、抄送、幂等重放、锁冲突、乐观锁映射，Task4.5 起验证绑定/变量/审批记录写入与三参重载绑定解析） |
 | `oa-boot/src/test/java/com/oa/workflow/service/WorkflowTrackingServiceTest.java` | `WorkflowTrackingService` 单元测试（6 项：绑定/变量/START 写入、结束命令、字段映射与截断、变量类型编解码、最新/历史绑定查询、非法变量值拒绝） |
 | `oa-boot/src/test/java/com/oa/workflow/service/WorkflowDiagramServiceTest.java` | Task4.6 `WorkflowDiagramService` 单元测试（6 项：运行中节点/连线状态与活动任务；顺序流历史优先与撤回终止判定；经网关默认分支回退推导；流转时间线 START/节点名/驳回目标解析；模型不可用降级任务名；404/参数校验） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java` | 工作流执行真实 HTTP 集成测试（7 项：启动/同意/完成/幂等/重启；驳回终止与退回节点；撤回；转办/委派；加签共同同意/参与人驳回；催办冷却；权限/校验/审计/OpenAPI `v0.10.0`，含 Flowable 表与三张追踪表零残留校验） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowQueryHttpIT.java` | 工作流查询与抄送真实 HTTP 集成测试（5 项：待办口径含加签/委派与过滤分页；已办含加签同意/委派退回/驳回；我发起的含 `finished` 与状态派生；抄送写入/抄送我的/自然与请求幂等/已结束拒绝；权限、参数校验、只读不写操作日志与 OpenAPI `v0.10.0`） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowTrackingHttpIT.java` | Task4.5 追踪落库真实 HTTP 集成测试（4 项：启动绑定/变量快照/START 记录与 `businessType` 回退/超长；全动作审批记录、默认文案、绑定状态流转、幂等与失败不重复写；已办由 `biz_approval_record` 分页并排除非审批动作；多次发起绑定历史、404/400/401/403、只读不写日志与 OpenAPI `v0.10.0`） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowDiagramHttpIT.java` | Task4.6 流程图与流转记录真实 HTTP 集成测试（3 项：运行中→条件分支→完成全流程节点/连线状态与时间线；默认分支、驳回回退、撤回与驳回终止；权限 401/403、404/400、旧流程空时间线、只读不写日志与 OpenAPI `v0.10.0`） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java` | 工作流执行真实 HTTP 集成测试（7 项：启动/同意/完成/幂等/重启；驳回终止与退回节点；撤回；转办/委派；加签共同同意/参与人驳回；催办冷却；权限/校验/审计/OpenAPI `v0.11.0`，含 Flowable 表与三张追踪表零残留校验） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowQueryHttpIT.java` | 工作流查询与抄送真实 HTTP 集成测试（5 项：待办口径含加签/委派与过滤分页；已办含加签同意/委派退回/驳回；我发起的含 `finished` 与状态派生；抄送写入/抄送我的/自然与请求幂等/已结束拒绝；权限、参数校验、只读不写操作日志与 OpenAPI `v0.11.0`） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowTrackingHttpIT.java` | Task4.5 追踪落库真实 HTTP 集成测试（4 项：启动绑定/变量快照/START 记录与 `businessType` 回退/超长；全动作审批记录、默认文案、绑定状态流转、幂等与失败不重复写；已办由 `biz_approval_record` 分页并排除非审批动作；多次发起绑定历史、404/400/401/403、只读不写日志与 OpenAPI `v0.11.0`） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowDiagramHttpIT.java` | Task4.6 流程图与流转记录真实 HTTP 集成测试（3 项：运行中→条件分支→完成全流程节点/连线状态与时间线；默认分支、驳回回退、撤回与驳回终止；权限 401/403、404/400、旧流程空时间线、只读不写日志与 OpenAPI `v0.11.0`） |
 | `oa-boot/src/test/java/com/oa/workflow/service/ProcessDefinitionServiceTest.java` | 流程定义服务单元测试（20 项：校验、分页过滤、部署映射/回滚兜底、版本、启停幂等/冲突） |
 | `oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java` | 流程定义真实 HTTP 集成测试（7 项：版本/分页、启停与实例、非法/XXE/空定义拒绝、404/校验、权限、审计、OpenAPI） |
 | `oa-common/.../log/OperationLog.java`、`OperationType.java` | 操作日志注解与操作类型枚举 |
@@ -1291,7 +1446,19 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-business/.../form/dto/FormDefinitionSummary.java`、`FormDefinitionDetail.java` | 表单定义列表摘要（不含完整 schema）与详情（含规范化 schema）响应 DTO |
 | `oa-boot/.../dto/form/CreateFormDefinitionRequest.java`、`controller/FormDefinitionController.java` | Task5.1 `/api/v1/forms/definitions/**` 5 个接口、请求校验、按钮权限（`business:form:list/create/publish`）与操作日志 |
 | `oa-boot/src/test/java/com/oa/business/form/service/FormSchemaValidatorTest.java`、`FormDefinitionServiceTest.java` | Task5.1 表单定义单元测试（11 + 8 项：schema 白名单/规范化/条件/默认值/循环与 64KB；版本/分页/发布归档/幂等/回滚/错误分支） |
-| `oa-boot/src/test/java/com/oa/boot/it/FormDefinitionHttpIT.java` | Task5.1 表单定义真实 HTTP 集成测试（4 项：草稿与版本递增、发布归档回滚、失败审计、401/403/404/400、OpenAPI `v0.10.0`、Flyway V5/JSON 列/唯一索引/CHECK，含 10000 段临时 RBAC 与全部测试数据清理） |
+| `oa-boot/src/test/java/com/oa/boot/it/FormDefinitionHttpIT.java` | Task5.1 表单定义真实 HTTP 集成测试（4 项：草稿与版本递增、发布归档回滚、失败审计、401/403/404/400、OpenAPI `v0.11.0`、Flyway V5/JSON 列/唯一索引/CHECK，含 10000 段临时 RBAC 与全部测试数据清理） |
+| `backend/oa-boot/src/main/resources/db/migration/V6__init_leave_application.sql` | Flyway V6：`leave_balance` 年假余额、`biz_leave_apply` 请假申请主表、`biz_leave_apply_detail` 明细表（唯一键、外键 CASCADE、CHECK 约束） |
+| `backend/oa-boot/src/main/resources/processes/leaveFlow.bpmn20.xml` | Task5.2 请假流程 BPMN 模板（`leaveFlow`：部门负责人审批，`days > 3` 条件分支到总经理审批，否则直接结束；默认不自动部署） |
+| `oa-business/.../leave/service/LeaveDateCalculator.java`、`LeaveConstants.java` | Task5.2 请假日期计算纯函数（工作日展开、时段截断、销假已用天数计算）与请假状态/类型/时段常量 |
+| `oa-business/.../leave/service/LeaveApplicationService.java` | Task5.2 请假业务服务：提交（主子表/工作日展开/年假原子冻结/流程启动/幂等重放）、分页详情（数据权限）、销假（本人/APPROVED/边界计算/恢复年假）、我的年假余额（惰性默认额度） |
+| `oa-business/.../leave/config/LeaveProperties.java`、`LeaveConfiguration.java` | Task5.2 `oa.leave.*` 配置绑定与合法性校验 |
+| `oa-business/.../leave/spi/LeaveEmployeeDirectory.java`、`LeaveEmployeeProfile.java`、`oa-boot/.../leave/SystemLeaveEmployeeDirectory.java` | 请假组织目录端口与系统实现：启用员工/部门、`sys_dept.leader_user_id` 部门负责人、启用角色 `GM` 首个启用用户 |
+| `oa-business/.../leave/entity/LeaveApplication.java`、`LeaveApplyDetail.java`、`LeaveBalance.java`、`mapper/LeaveApplicationMapper.java`、`LeaveApplyDetailMapper.java`、`LeaveBalanceMapper.java`、`resources/mapper/leave/LeaveApplicationMapper.xml` | Task5.2 请假三表实体、MyBatis-Plus Mapper（`@DataPermission` 分页/详情、原子销假 SQL、余额原子冻结/恢复）与 XML 查询 |
+| `oa-business/.../leave/dto/LeaveApplyCommand.java`、`LeaveCancelCommand.java`、`LeaveDetailItem.java`、`LeaveApplicationSummary.java`、`LeaveApplicationDetail.java`、`LeaveBalanceView.java`、`LeaveSubmitResult.java` | 请假提交/销假命令与列表/详情/余额/提交结果 DTO |
+| `oa-boot/.../dto/leave/CreateLeaveApplicationRequest.java`、`CancelLeaveApplicationRequest.java`、`controller/LeaveApplicationController.java` | Task5.2 `/api/v1/leave/**` 5 个接口、Bean Validation、按钮权限（`business:leave:list/create/cancel`）与操作日志 |
+| `oa-system/.../mapper/SysRoleMapper.java` | 新增 `selectFirstActiveUserIdByRoleCode`：按启用角色编码查询首个启用用户 ID（用于总经理审批人解析） |
+| `oa-boot/src/test/java/com/oa/business/leave/service/LeaveDateCalculatorTest.java`、`LeaveApplicationServiceTest.java` | Task5.2 请假单元测试（7 + 14 项：日期展开/销假边界与默认时段；业务校验/年假冻结/幂等/审批人/回滚/销假状态与余额恢复） |
+| `oa-boot/src/test/java/com/oa/boot/it/LeaveApplicationHttpIT.java` | Task5.2 请假真实 HTTP 集成测试（5 项：提交年假冻结/重放/余额不足/审计；流程失败回滚与长假总经理分支；数据权限与权限/校验；销假恢复与状态冲突；OpenAPI `v0.11.0`/Flyway V6 结构契约，含 11000 段临时 RBAC 与全部测试数据清理） |
 | 前端 `src/components/dynamic-form/types.ts`、`schema.ts`、`visibility.ts`、`validation.ts`、`values.ts`、`samples.ts`、`DynamicFormRenderer.vue`、`index.ts` | Task5.1 前端动态表单引擎：9 种控件渲染、严格 schema 校验/规范化、11 种条件操作符、运行时校验、值转换与提交 payload、内置示例 |
 | 前端 `src/components/dynamic-form/__tests__/dynamic-form.spec.ts`、`DynamicFormRenderer.spec.ts` | Task5.1 前端 Vitest 测试（10 + 4 项：引擎规则与组件渲染/条件显示/校验提交/暴露方法） |
 | 前端 `src/api/forms.ts`、`src/views/DynamicFormLabView.vue`、`src/router/menuRegistry.ts` | Task5.1 表单定义 HTTP 客户端、动态表单实验室页面与 `applications/index` / `forms/index` 白名单登记 |
@@ -1382,3 +1549,11 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - `FormDefinitionHttpIT` 覆盖：创建草稿（规范化 schema、版本从 1 递增、列表按 `version` 倒序）、重复表单名/同 key 多版本、发布当前版本并归档旧的 PUBLISHED、重复发布幂等、归档版本重新发布回滚、`published/{formKey}` 读取当前生效版本与未发布 404；schema 不合法（未知属性、选项重复、条件循环、超 64KB 等）返回 `400/40000` 且不落库、失败路径写操作日志 `status=0`；Bean Validation 与畸形 JSON `400`；列表过滤/分页/非法 `status`；详情与发布不存在 `404/40400`；未认证 `401/40100`、无权限 `403/40300` 且不写操作日志；管理员权限集合含 3 个权限标识；创建/发布操作日志字段与读接口零日志；OpenAPI `v0.10.0` 含 5 个路径；数据库断言 `schema_json` 为 JSON 类型、唯一索引与 CHECK 约束生效。
 - 前端：新增动态表单引擎（schema 严格校验/规范化、11 种条件操作符、运行时校验、默认值与 payload 转换）、`DynamicFormRenderer.vue`、`api/forms.ts` 与 `DynamicFormLabView.vue`（登记 `applications/index`、别名 `forms/index`）；新增 devDependencies `vitest@5.1.2`、`@vue/test-utils@2.6.0`、`happy-dom@21.0.4` 与 `pnpm test` 脚本。`pnpm test` → **14/14 PASS**（`dynamic-form.spec.ts` 10 + `DynamicFormRenderer.spec.ts` 4）、`pnpm type-check` 通过、`pnpm build` 通过（`DynamicFormLabView` 懒加载分包 JS 44.10 kB / gzip 14.39 kB，CSS 16.06 kB / gzip 2.78 kB）。
 - 清理：测试后 `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听，命名卷保留（`wf_form_definition` 空表与 V5 迁移记录保留）。详见 `docs/DYNAMIC_FORM.md`、`docs/ER.md` §3.13。
+
+### 7.12 Task5.2（请假申请：主子表、年假余额、销假与流程启动）
+
+- Flyway 升至 **V6**（新增 `V6__init_leave_application.sql`，创建 `leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 三表：InnoDB + utf8mb4_0900_ai_ci、唯一键 `(user_id, balance_year)` / `apply_no` / `(created_by, request_id)` / `(apply_id, leave_date, period)`、明细外键 `ON DELETE CASCADE`、多组 CHECK 约束）；OpenAPI 升至 `v0.11.0`，新增 5 个接口（见 §4.20）：`POST /api/v1/leave/applications`、`GET /api/v1/leave/applications`、`GET /api/v1/leave/applications/{id}`、`POST /api/v1/leave/applications/{id}/cancel`、`GET /api/v1/leave/balances/me`；新增按钮权限 `business:leave:list` / `business:leave:create` / `business:leave:cancel`；新增 BPMN 模板 `processes/leaveFlow.bpmn20.xml`（不自动部署）；无种子数据（留 Task10.2）。
+- 单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，全量单元测试 **168/168 PASS**（`oa-common` 5 + `oa-boot` 163；其中新增 `LeaveDateCalculatorTest` 7 + `LeaveApplicationServiceTest` 14，既有 147 项全部回归），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12，随机端口嵌入式 Tomcat）：全量 `*IT`（10 个测试类）**59/59 PASS**：`LeaveApplicationHttpIT` **5/5** 新增，既有 9 类 54/54 回归（`FormDefinitionHttpIT` 4、`WorkflowDiagramHttpIT` 3、`WorkflowTrackingHttpIT` 4、`WorkflowQueryHttpIT` 5、`WorkflowExecutionHttpIT` 7、`WorkflowDefinitionHttpIT` 7、`DataPermissionMysqlIT` 12、`PermissionHttpIT` 10、`FlowableIntegrationIT` 2）；既有 6 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.11.0`；Flyway 自动应用 V6。
+- `LeaveApplicationHttpIT` 覆盖：年假余额初始 `initialized=false`；3 天年假提交生成 3 条 `FULL` 明细、原子冻结 3 天（可用 2/5）、流程绑定 `leaveFlow/leaveForm/leave/RUNNING`、变量快照与 `deptApprove` 待办；同键重放不重复冻结/启动、新键余额不足 `400/40000` 不落库并写失败审计、病假不动余额、创建操作日志字段与只读零日志；流程定义未部署时整单/明细/余额/绑定回滚并写失败审计、同键重试成功、2 天病假部门审批即结束、5 天事假带 `gmApprover` 经部门审批流转总经理并结束（Task5.5 前请假单保持 `RUNNING`）；`SELF/DEPT/DEPT_AND_CHILD/ALL` 数据权限列表与详情隔离、过滤/分页/排序、`401/40100`、`403/40300` 不写日志、Bean Validation `40001` 与领域校验 `40000`、非法状态/关键字/不存在 404；模拟 `APPROVED` 且 `frozen→used` 后仅本人可销假、无可销天数 400、实际结束 `2026-12-29 AM` 取消 1.5 天并恢复 `used_days`、重复销假与 `RUNNING` 销假 `409/40900`、销假操作日志字段；OpenAPI `v0.11.0` 5 个路径与 Flyway V6 表/唯一键/外键/CHECK 结构契约。
+- 清理：测试后 11000 段临时 RBAC、`biz_leave_apply`/`biz_leave_apply_detail`/`leave_balance`、三张工作流追踪表、Flowable 运行/历史表、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听，命名卷保留（V6 迁移记录与空表保留）。详见 `docs/LEAVE.md`、`docs/ER.md` §3.14–§3.16。

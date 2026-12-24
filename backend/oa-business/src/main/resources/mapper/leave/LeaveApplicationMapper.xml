@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.business.leave.mapper.LeaveApplicationMapper">
+
+    <sql id="BaseColumns">
+        id, apply_no, applicant_id, applicant_name, dept_id, dept_name, leave_type,
+        start_date, end_date, start_period, end_period, total_days, reason,
+        contact_phone, handover_remark, status, process_definition_key, process_instance_id,
+        request_id, actual_end_date, actual_end_period, cancelled_days, cancel_reason,
+        cancelled_at, cancelled_by, deleted, created_by, updated_by, created_at, updated_at
+    </sql>
+
+    <select id="selectScopedPage" resultType="com.oa.business.leave.entity.LeaveApplication">
+        SELECT <include refid="BaseColumns"/>
+        FROM biz_leave_apply
+        WHERE deleted = 0
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        <if test="leaveType != null and leaveType != ''">
+            AND leave_type = #{leaveType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (apply_no LIKE CONCAT('%', #{keyword}, '%') OR applicant_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY id DESC
+    </select>
+
+    <select id="selectScopedById" resultType="com.oa.business.leave.entity.LeaveApplication">
+        SELECT <include refid="BaseColumns"/>
+        FROM biz_leave_apply
+        WHERE id = #{id}
+          AND deleted = 0
+    </select>
+
+</mapper>

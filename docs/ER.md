@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
@@ -313,6 +313,68 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 唯一键：`uk_wf_form_definition_key_version (form_key, version)`。二级索引：`idx_wf_form_definition_key_status (form_key, status)`、`idx_wf_form_definition_status (status)`。约束：`chk_wf_form_definition_status CHECK (status IN ('DRAFT','PUBLISHED','ARCHIVED'))`。
 
+### 3.14 `leave_balance` 年假余额表（Task5.2）
+
+按用户 + 自然年记录年假额度与使用情况。用户首次提交年假申请时按 `oa.leave.annual-default-days`（默认 5.0 天）惰性创建；提交年假原子增加 `frozen_days`，审批通过后由 Task5.5 回调将冻结转为 `used_days`，驳回/撤回释放冻结，销假时原子减少 `used_days`。`user_id`/`created_by`/`updated_by` 为逻辑引用 `sys_user.id`，不建外键。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `user_id` | BIGINT UNSIGNED | NOT NULL | 用户 ID（逻辑引用） |
+| `balance_year` | SMALLINT UNSIGNED | NOT NULL | 余额年度（2000–2100） |
+| `total_days` | DECIMAL(6,1) | NOT NULL DEFAULT 0.0 | 年度年假总额度（天） |
+| `used_days` | DECIMAL(6,1) | NOT NULL DEFAULT 0.0 | 已使用天数（审批通过后结算） |
+| `frozen_days` | DECIMAL(6,1) | NOT NULL DEFAULT 0.0 | 审批中冻结天数 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | NULL | 创建人 / 最后更新人用户 ID |
+| `created_at` / `updated_at` | DATETIME | 默认当前时间 / ON UPDATE | 创建 / 更新时间 |
+
+唯一键：`uk_leave_balance_user_year (user_id, balance_year)`。二级索引：`idx_leave_balance_year (balance_year)`。约束：`chk_leave_balance_year CHECK (balance_year BETWEEN 2000 AND 2100)`、`chk_leave_balance_days CHECK (total_days >= 0 AND used_days >= 0 AND frozen_days >= 0 AND used_days + frozen_days <= total_days)`。
+
+### 3.15 `biz_leave_apply` 请假申请主表（Task5.2）
+
+请假申请主表，保存申请边界、汇总天数、状态、流程实例与销假信息。`apply_no` 同时作为工作流 `businessKey`；`created_by` 与 `dept_id` 为数据权限归属列（`created_by = applicant_id`）；`applicant_name`/`dept_name` 为提交时快照。不建外键以避免与流程/RBAC 表相互约束；销假不删除或修改原始明细行。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `apply_no` | VARCHAR(32) | NOT NULL | 请假单号（`LV-YYYYMMDD-<8位十六进制>`，`businessKey`） |
+| `applicant_id` / `applicant_name` | BIGINT UNSIGNED / VARCHAR(64) | NOT NULL | 申请人用户 ID / 提交时姓名快照 |
+| `dept_id` / `dept_name` | BIGINT UNSIGNED / VARCHAR(100) | NOT NULL / NULL | 申请人部门 ID（数据权限归属列）/ 名称快照 |
+| `leave_type` | VARCHAR(16) | NOT NULL | `ANNUAL`/`COMPENSATORY`/`SICK`/`PERSONAL`/`MARRIAGE`/`MATERNITY`/`BEREAVEMENT` |
+| `start_date` / `end_date` | DATE | NOT NULL | 请假起止日期 |
+| `start_period` / `end_period` | VARCHAR(8) | NOT NULL DEFAULT `'AM'` / `'PM'` | 起止时段 `AM`/`PM` |
+| `total_days` | DECIMAL(6,1) | NOT NULL | 申请总天数（由明细汇总，步长 0.5） |
+| `reason` | VARCHAR(500) | NOT NULL | 请假事由 |
+| `contact_phone` / `handover_remark` | VARCHAR(32) / VARCHAR(500) | NULL | 紧急联系电话 / 工作交接说明 |
+| `status` | VARCHAR(16) | NOT NULL DEFAULT `'RUNNING'` | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN`/`CLOSED` |
+| `process_definition_key` | VARCHAR(64) | NOT NULL | 流程定义 key（默认 `leaveFlow`） |
+| `process_instance_id` | VARCHAR(128) | NULL | 流程实例 ID（流程启动成功后写入） |
+| `request_id` | VARCHAR(64) | NULL | 提交幂等键（同创建人唯一） |
+| `actual_end_date` / `actual_end_period` | DATE / VARCHAR(8) | NULL | 销假实际结束日期 / 时段 `AM`/`PM` |
+| `cancelled_days` | DECIMAL(6,1) | NOT NULL DEFAULT 0.0 | 销假取消天数 |
+| `cancel_reason` / `cancelled_at` / `cancelled_by` | VARCHAR(500) / DATETIME / BIGINT UNSIGNED | NULL | 销假原因 / 时间 / 办理人 ID |
+| `deleted` | TINYINT UNSIGNED | NOT NULL DEFAULT 0 | 逻辑删除：0 正常 / 1 已删除 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | NOT NULL / NULL | 创建人（数据权限归属人列）/ 最后更新人用户 ID |
+| `created_at` / `updated_at` | DATETIME | 默认当前时间 / ON UPDATE | 创建 / 更新时间 |
+
+唯一键：`uk_biz_leave_apply_no (apply_no)`、`uk_biz_leave_apply_requester_request (created_by, request_id)`。二级索引：`idx_biz_leave_apply_applicant (applicant_id, created_at)`、`idx_biz_leave_apply_dept (dept_id, created_at)`、`idx_biz_leave_apply_status (status)`、`idx_biz_leave_apply_process (process_instance_id)`。约束：`chk_biz_leave_apply_type`（请假类型枚举）、`chk_biz_leave_apply_period`（起止时段 `AM`/`PM`）、`chk_biz_leave_apply_status`（状态枚举）、`chk_biz_leave_apply_dates`（`start_date <= end_date`）、`chk_biz_leave_apply_days`（`0 < total_days <= 60`）、`chk_biz_leave_apply_cancelled`（`0 <= cancelled_days <= total_days`）、`chk_biz_leave_apply_actual_period`（实际结束时时段为 `AM`/`PM` 或 NULL）、`chk_biz_leave_apply_deleted`（`deleted IN (0,1)`）。
+
+### 3.16 `biz_leave_apply_detail` 请假申请明细表（Task5.2）
+
+按工作日逐行保存请假时段，与主表一对多；外键 `fk_biz_leave_apply_detail_apply` 引用 `biz_leave_apply(id)`，`ON DELETE CASCADE`。同一申请同一日期同一时段唯一。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `apply_id` | BIGINT UNSIGNED | NOT NULL, FK → `biz_leave_apply.id` | 请假申请主表 ID |
+| `leave_date` | DATE | NOT NULL | 请假日期（工作日） |
+| `period` | VARCHAR(8) | NOT NULL | `FULL` 全天 / `AM` 上午 / `PM` 下午 |
+| `days` | DECIMAL(4,1) | NOT NULL | `FULL=1.0`，`AM/PM=0.5` |
+| `remark` | VARCHAR(200) | NULL | 明细备注（预留） |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+
+唯一键：`uk_biz_leave_apply_detail_slot (apply_id, leave_date, period)`。二级索引：`idx_biz_leave_apply_detail_date (leave_date)`。约束：`chk_biz_leave_apply_detail_period CHECK (period IN ('FULL','AM','PM'))`、`chk_biz_leave_apply_detail_days CHECK ((period = 'FULL' AND days = 1.0) OR (period IN ('AM','PM') AND days = 0.5))`。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
@@ -323,11 +385,12 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - **Task4.2 流程定义管理（已完成）**：基于 Flowable `RepositoryService` 实现流程定义部署（BPMN XML，服务端生成 `process-<uuid>.bpmn20.xml`）、版本列表、启用/挂起与分页查询；部署/定义/资源字节直接复用 `ACT_RE_DEPLOYMENT`、`ACT_RE_PROCDEF`、`ACT_GE_BYTEARRAY`，**未新增 OA 扩展表与 Flyway 迁移（仍为 V1–V3）**；非法 BPMN/XXE 返回 400 且回滚不残留，启用/挂起仅作用于定义版本不影响已有实例。接口与权限见 `docs/API.md` §4.10–4.14，实现细节见 `docs/FLOWABLE.md` §9。
 - **Task4.3 运行期执行（已完成）**：`WorkflowService` 统一启动/同意/驳回/撤回/转办/加签/委派/催办/抄送命令；Task4.5 起启动与全部命令同事务写入 §3.10–3.12 三张追踪表，流程终态同步更新绑定状态与 `finished_at`；“我的已办”查询切换为 `biz_approval_record` SQL 分页。
 - **Task5.1 动态表单定义（已完成）**：新增 §3.13 `wf_form_definition` 表与 `FormDefinitionService`/`FormSchemaValidator`/`FormDefinitionController` 5 个接口；同一 `form_key` 不可变多版本、`DRAFT → PUBLISHED → ARCHIVED` 状态流转与回滚发布；权限 `business:form:list/create/publish`，写操作记 `@OperationLog`，无数据权限与种子数据。前端动态表单渲染器按 `formKey` 读取 `GET /api/v1/forms/definitions/published/{formKey}` 的 `schema` 渲染。详见 `docs/DYNAMIC_FORM.md`。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`）及两张关联表授权记录。
+- **Task5.2 请假申请（已完成）**：新增 §3.14–§3.16 三张表与 `LeaveDateCalculator`/`LeaveApplicationService`/`LeaveApplicationController` 5 个接口；提交按工作日展开明细写入主子表，年假原子冻结余额并同事务启动 `leaveFlow` 流程（>3 天经部门负责人后流转总经理），`Idempotency-Key` 重放不重复冻结/启动；销假仅本人且 `APPROVED` 可办理，年假原子恢复 `used_days`；列表/详情经 `@DataPermission(table="biz_leave_apply")` 按 `created_by`/`dept_id` 过滤；权限 `business:leave:list/create/cancel`，写操作记 `@OperationLog`，无种子数据。审批回调监听器与余额冻结→已用结算留待 Task5.5；前端发起页留待 Task6.4。详见 `docs/LEAVE.md`。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
@@ -336,3 +399,4 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - 2026-12-24 Flowable 流程定义管理实测（Task4.2）：复用既有 `ACT_RE_DEPLOYMENT`/`ACT_RE_PROCDEF`/`ACT_GE_BYTEARRAY`，无新增表与 Flyway 迁移（仍为 V1–V3）；`WorkflowDefinitionHttpIT` 7/7 验证部署/版本/启停/权限/审计/非法 BPMN 回滚，测试后部署、流程定义、运行/历史、资源字节与 9600 段临时 RBAC 数据均为 0 行。
 - 2026-12-24 工作流追踪落库实测（Task4.5）：Flyway 增量应用 `V4__init_workflow_tracking.sql`，新增 `wf_business_binding`、`wf_process_variable`、`biz_approval_record` 三表（InnoDB + utf8mb4_0900_ai_ci）；`WorkflowTrackingHttpIT` 4/4 与全量 `*IT` 47/47 验证三表写入、状态流转、变量类型往返、已办分页与权限/错误契约，测试后三表与 Flowable 业务表、9800 段临时 RBAC、日志均为 0 行，Redis `oa:auth:*`/`oa:wf:*` 无残留。
 - 2026-12-24 动态表单定义实测（Task5.1）：Flyway 增量应用 `V5__init_form_definition.sql`，新增 `wf_form_definition` 表（InnoDB + utf8mb4_0900_ai_ci、`schema_json` JSON 列、唯一键 `(form_key, version)`、状态索引与 CHECK 约束、无外键）；`FormDefinitionHttpIT` 4/4 与全量 `*IT` 54/54 验证草稿版本递增、发布归档/幂等/回滚、已发布查询、JSON 规范化落库与错误/权限/审计契约，测试后 `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行，Redis 无残留，容器已 `docker compose down`。
+- 2026-12-24 请假申请实测（Task5.2）：Flyway 增量应用 `V6__init_leave_application.sql`，新增 `leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 三张表（InnoDB + utf8mb4_0900_ai_ci、唯一键、明细外键 `ON DELETE CASCADE`、多组 CHECK 约束）；`LeaveApplicationHttpIT` 5/5 与全量 `*IT` 59/59 验证主子表写入、年假冻结/恢复、幂等重放、流程启动回滚与长假分支、数据权限与销假状态机，测试后三表、11000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis 无残留，容器已 `docker compose down`。

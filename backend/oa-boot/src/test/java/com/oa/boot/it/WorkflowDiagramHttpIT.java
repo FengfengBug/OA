@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 连线 TAKEN/NOT_TAKEN、跳过分支未到达节点；驳回到指定节点后的节点回退（访问次数累加、原节点 TERMINATED、
  * 新活动任务）；撤回/驳回终止后的流程状态与节点终止判定；流转记录时间线（START/APPROVE/REJECT/WITHDRAW，
  * BPMN 节点名称与驳回目标节点名称解析）；权限（workflow:instance:diagram）、401/403/404/400 校验、只读不写
- * 操作日志、无审批记录旧流程空时间线以及 OpenAPI v0.10.0。</p>
+ * 操作日志、无审批记录旧流程空时间线以及 OpenAPI v0.11.0。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -508,7 +508,7 @@ class WorkflowDiagramHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.10.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.11.0");
         assertThat(body.path("paths").has(INSTANCES_PATH + "/{processInstanceId}/diagram")).isTrue();
         assertThat(body.path("paths").has(INSTANCES_PATH + "/{processInstanceId}/transitions")).isTrue();
     }

@@ -70,3 +70,12 @@ oa:
       secret: ${OA_JWT_SECRET:}
       access-token-ttl: ${OA_JWT_ACCESS_TTL:30m}
       refresh-token-ttl: ${OA_JWT_REFRESH_TTL:7d}
+  leave:
+    # 请假申请（Task5.2）：默认流程定义 key 与 BPMN 模板 processes/leaveFlow.bpmn20.xml 一致
+    process-definition-key: ${OA_LEAVE_PROCESS_KEY:leaveFlow}
+    form-key: ${OA_LEAVE_FORM_KEY:leaveForm}
+    business-type: ${OA_LEAVE_BUSINESS_TYPE:leave}
+    gm-role-code: ${OA_LEAVE_GM_ROLE_CODE:GM}
+    annual-default-days: ${OA_LEAVE_ANNUAL_DEFAULT_DAYS:5}
+    max-apply-days: 60
+    max-calendar-span-days: 92
