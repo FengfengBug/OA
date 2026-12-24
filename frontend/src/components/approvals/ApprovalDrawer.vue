@@ -22,6 +22,7 @@ import {
 import MagneticButton from '@/design-system/MagneticButton.vue'
 import { lockScroll, springPresets, unlockScroll } from '@/design-system'
 import type { TodoTaskItem } from '@/api/workflow'
+import ApprovalFlowPanel from './ApprovalFlowPanel.vue'
 import {
   APPROVAL_ACTIONS,
   APPROVAL_ACTION_PHRASES,
@@ -52,6 +53,7 @@ const props = withDefaults(
     canReject?: boolean
     canTransfer?: boolean
     canAddSign?: boolean
+    canViewFlow?: boolean
     submitting?: boolean
     error?: string
     currentUserId?: number | null
@@ -61,6 +63,7 @@ const props = withDefaults(
     canReject: false,
     canTransfer: false,
     canAddSign: false,
+    canViewFlow: false,
     submitting: false,
     error: '',
     currentUserId: null,
@@ -491,6 +494,12 @@ function handleSubmit() {
               @submit.prevent="handleSubmit"
             >
               <div class="approval-drawer__body" data-lenis-prevent>
+                <ApprovalFlowPanel
+                  class="approval-drawer__flow"
+                  :process-instance-id="task.processInstanceId"
+                  :open="open"
+                  :can-view="canViewFlow"
+                />
                 <div class="approval-drawer__modes" role="tablist" aria-label="办理方式">
                   <button
                     v-for="meta in permittedModes"
@@ -738,6 +747,12 @@ function handleSubmit() {
 
             <template v-else>
               <div class="approval-drawer__body" data-lenis-prevent>
+                <ApprovalFlowPanel
+                  class="approval-drawer__flow"
+                  :process-instance-id="task.processInstanceId"
+                  :open="open"
+                  :can-view="canViewFlow"
+                />
                 <div class="approval-drawer__notice approval-drawer__notice--warning" data-testid="drawer-readonly">
                   <TriangleAlert :size="15" :stroke-width="1.8" aria-hidden="true" />
                   <span>{{ isModeAllowed ? activeBlockedReason : blockedReasons[mode] || activeBlockedReason }}</span>
@@ -785,7 +800,7 @@ function handleSubmit() {
   right: var(--space-3);
   bottom: var(--space-3);
   z-index: calc(var(--z-drawer) + 1);
-  width: min(480px, calc(100vw - var(--space-6)));
+  width: min(560px, calc(100vw - var(--space-6)));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -996,6 +1011,10 @@ function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.approval-drawer__flow {
+  flex: none;
 }
 
 .approval-drawer__modes {

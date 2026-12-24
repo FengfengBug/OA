@@ -55,6 +55,7 @@ async function mountDrawer(
     canReject?: boolean
     canTransfer?: boolean
     canAddSign?: boolean
+    canViewFlow?: boolean
     submitting?: boolean
     error?: string
     currentUserId?: number | null
@@ -314,5 +315,22 @@ describe('ApprovalDrawer', () => {
 
     await click(q('drawer-cancel'))
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+  })
+
+  it('无流程轨迹权限时在表单内展示授权提示，折叠/展开按钮不会触发审批提交', async () => {
+    const wrapper = await mountDrawer()
+    expect(q('flow-no-permission').textContent).toContain('workflow:instance:diagram')
+    expect(root().querySelectorAll('form')).toHaveLength(1)
+
+    const toggle = q<HTMLButtonElement>('flow-panel-toggle')
+    await click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(root().querySelector('[data-testid="flow-no-permission"]')).toBeNull()
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(root().querySelector('form')).toBeTruthy()
+
+    await click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(q('flow-no-permission').textContent).toContain('流程轨迹查看权限')
   })
 })

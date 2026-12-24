@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import ApprovalCenterView from '@/views/ApprovalCenterView.vue'
 import ApprovalDrawer from '@/components/approvals/ApprovalDrawer.vue'
 import { APPROVAL_VIEW_MODE_KEY } from '@/components/approvals/approval-presenter'
-import { makeTodo } from './fixtures'
+import { makeLeaveDiagram, makeTodo, makeTransition, makeTransitions } from './fixtures'
 
 const mocks = vi.hoisted(() => ({
   listTodoTasksApi: vi.fn(),
@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   rejectWorkflowTaskApi: vi.fn(),
   transferWorkflowTaskApi: vi.fn(),
   addSignWorkflowTaskApi: vi.fn(),
+  getWorkflowDiagramApi: vi.fn(),
+  getWorkflowTransitionsApi: vi.fn(),
   keySeq: 0,
 }))
 
@@ -55,6 +57,8 @@ vi.mock('@/api', () => {
     rejectWorkflowTaskApi: mocks.rejectWorkflowTaskApi,
     transferWorkflowTaskApi: mocks.transferWorkflowTaskApi,
     addSignWorkflowTaskApi: mocks.addSignWorkflowTaskApi,
+    getWorkflowDiagramApi: mocks.getWorkflowDiagramApi,
+    getWorkflowTransitionsApi: mocks.getWorkflowTransitionsApi,
     createTaskIdempotencyKey: (action: string) => `web-task-${action}-${++mocks.keySeq}`,
   }
 })
@@ -182,6 +186,22 @@ beforeEach(() => {
   mocks.rejectWorkflowTaskApi.mockResolvedValue({})
   mocks.transferWorkflowTaskApi.mockResolvedValue({})
   mocks.addSignWorkflowTaskApi.mockResolvedValue({})
+  mocks.getWorkflowDiagramApi.mockResolvedValue(makeLeaveDiagram())
+  mocks.getWorkflowTransitionsApi.mockResolvedValue(
+    makeTransitions([
+      makeTransition(),
+      makeTransition({
+        sequence: 2,
+        recordId: 9002,
+        action: 'APPROVE',
+        resultStatus: 'APPROVED',
+        nodeId: 'deptApprove',
+        nodeName: '部门负责人审批',
+        operatorId: '16002',
+        comment: '同意，资料齐全。',
+      }),
+    ]),
+  )
 })
 
 afterEach(() => {
@@ -613,5 +633,49 @@ describe('ApprovalCenterView', () => {
     )
     expect(useToast().toasts.value.at(-1)?.title).toBe('已加签 2 人')
     expect(useToast().toasts.value.at(-1)?.description).toContain('待共同同意 2 人')
+  })
+
+  it('默认账号无流程图权限时抽屉不请求流程轨迹，展示授权提示', async () => {
+    const wrapper = await mountView()
+    await wrapper.findAll('[data-testid="card-handle-button"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(ApprovalDrawer).props('canViewFlow')).toBe(false)
+    expect(mocks.getWorkflowDiagramApi).not.toHaveBeenCalled()
+    expect(mocks.getWorkflowTransitionsApi).not.toHaveBeenCalled()
+    const notice = document.body.querySelector('[data-testid="flow-no-permission"]')
+    expect(notice?.textContent).toContain('workflow:instance:diagram')
+    expect(wrapper.findComponent(ApprovalDrawer).props('open')).toBe(true)
+  })
+
+  it('拥有 workflow:instance:diagram 权限时抽屉加载流程图与时间线并可切换', async () => {
+    const wrapper = await mountView({
+      permissions: [
+        'workflow:task:todo',
+        'workflow:task:approve',
+        'workflow:task:reject',
+        'workflow:instance:diagram',
+      ],
+    })
+    await wrapper.findAll('[data-testid="card-handle-button"]')[0]!.trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.findComponent(ApprovalDrawer).props('canViewFlow')).toBe(true)
+    expect(mocks.getWorkflowDiagramApi).toHaveBeenCalledTimes(1)
+    expect(mocks.getWorkflowTransitionsApi).toHaveBeenCalledTimes(1)
+    expect(mocks.getWorkflowDiagramApi.mock.calls[0]![0]).toBe('pi-t-1-1')
+    expect(mocks.getWorkflowTransitionsApi.mock.calls[0]![0]).toBe('pi-t-1-1')
+
+    expect(document.body.querySelectorAll('[data-testid="flow-node"]')).toHaveLength(5)
+    expect(document.body.querySelector('[data-testid="flow-status"]')?.textContent).toContain('进行中')
+    const timelineTab = document.body.querySelector<HTMLButtonElement>('[data-testid="flow-tab-timeline"]')
+    expect(timelineTab).toBeTruthy()
+    timelineTab!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(document.body.querySelectorAll('[data-testid="flow-timeline-item"]')).toHaveLength(2)
+    expect(document.body.querySelector('[data-testid="flow-timeline-pane"]')?.textContent).toContain(
+      '同意，资料齐全。',
+    )
+    expect(document.body.querySelector('#approval-drawer-form')).toBeTruthy()
   })
 })

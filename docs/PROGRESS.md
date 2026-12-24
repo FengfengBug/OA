@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task6 审批中心前端
-- 当前子任务：Task6.2
+- 当前子任务：Task6.3
 - 状态：已完成待审批
-- 最近更新：2026-12-24 20:59
+- 最近更新：2026-12-24 21:43
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -35,8 +35,9 @@
   - [x] Task5.5 实现审批回调监听器：`WorkflowProcessEndedEvent` 终态事件 + `WorkflowService` 终态同步发布（启动即结束/审批全部通过/驳回终止/撤回，非终态不发布）+ `WorkflowBusinessCallbackListener`（`@EventListener` + `@Transactional(MANDATORY)` 同事务分发）+ 四个业务处理器与条件更新 SQL（请假状态与年假余额结算/释放、报销状态且打款保持 `UNPAID`、采购/用印状态与审批通过归档时间 `archived_at`）；监听器异常整笔审批回滚且失败不占用幂等键，同幂等键可重试；无新增接口/Flyway 迁移（OpenAPI 保持 v0.13.0）；单测 239/239（新增 20 项回调单测并扩展 `WorkflowServiceTest` 至 26 项）、真实 `WorkflowBusinessCallbackHttpIT` 5/5、全量 HTTP IT 62/62、全量集成 76/76
   - [x] Task6.1 实现审批中心前端待办卡片流 + 批量列表模式切换：`ApprovalCenterView.vue` + `ApprovalCardStream`/`ApprovalBatchTable`/`ApprovalDetails`/`ApprovalPagination`/`approval-presenter` + `api/workflow.ts`，`ApprovalCard` 新增 `blur` prop、`ApprovalBatchTable` 新增 `selectable` prop；支持流程类型/业务标识/当前节点筛选（320ms 防抖 + URL 同步 + `AbortController` 防竞态）、卡片流 6 条/页与批量列表 10 条/页分页、J/K/Enter/Esc/X/Space 键盘交互、批量同意/驳回确认弹窗（列出所选任务/意见/危险警示，按序串行调用单条 `approve`/`reject` 并逐条生成 `Idempotency-Key`，部分失败汇总业务标识与原因、结果横幅 + Toast、刷新列表）、视图模式持久化 `oa.approvals.view-mode`、403 只读态/空状态/骨架/错误重试与 390px 移动端适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **37/37 PASS**（新增 23 项）、`build` 通过，真实后端 + Edge headless CDP E2E **48/48 PASS**
   - [x] Task6.2 实现审批抽屉：新增 `ApprovalDrawer.vue`/`approval-actions.ts`，扩展 `api/workflow.ts`（`targetNode` 透传 + `transfer`/`add-sign` + 幂等键前缀 `web-task-${action}-`），卡片流/批量列表新增「办理」入口；支持同意/驳回（终止流程或退回指定节点）/转办/加签四模式、常用语胶囊（4/4/3/3 条）、意见输入（≤1000 字）、权限与 `suspended`/委派/加签状态阻塞、只读态、前端校验（退回节点、目标用户、加签去重/人数/不能含办理人或自己）、提交中锁定与同 payload 幂等重试、语义 Toast 与列表刷新、桌面悬浮玻璃/≤560px 全屏抽屉；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **48/48 PASS**（7 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **41/41 PASS**
+  - [x] Task6.3 实现流程时间线与 SVG 玻璃胶囊节点图：扩展 `api/workflow.ts` 接入 `GET /workflow/instances/{id}/diagram|transitions`（`AbortSignal` 透传与完整类型）；新增 `approval-flow.ts`、`WorkflowNodeGraph.vue`、`WorkflowTimeline.vue`、`ApprovalFlowPanel.vue`，修改 `ApprovalDrawer.vue`（`canViewFlow` 默认 `false`、正文顶部嵌入轨迹面板、桌面宽 560px）与 `ApprovalCenterView.vue`（`workflow:instance:diagram` 权限计算）；SVG 玻璃胶囊节点、渐变高光/rim/状态色、活动节点脉冲（reduced-motion 降级）、自绘图标、Bézier 实线/虚线箭头、条件/默认分支标签、Kahn 拓扑布局与回边兜底、`data-lenis-prevent` 横向滚动与活动节点自动入视口、时间线动作/结果/退回节点/评论、平行加载骨架/错误重试/abort、无权限不发请求；后端无改动，无新增接口/权限/Flyway 迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **72/72 PASS**（11 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **9/9 场景组 PASS（全部断言通过）**
 - 待执行子任务：
-  - [ ] Task6.3 流程时间线与 SVG 玻璃胶囊节点图（等待用户回复“批准继续 Task6.3”）
+  - [ ] Task6.4 发起申请动态表单页（等待用户回复“批准继续 Task6.4”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -164,6 +165,10 @@
   - Task6.2：真实后端（重新打包的 `oa-boot-0.1.0-SNAPSHOT.jar`，JDK 25）+ MySQL 8.4.13 + Redis 7.4.12 + Vite + Edge headless CDP E2E **41/41 PASS**：临时 16000 段 RBAC（5 账号：申请人/审批人/2 名加签同事/只读用户）、部署 `leaveFlow` 并提交 5 条真实请假待办；验证卡片「办理」打开抽屉、同意常用语/意见提交后流程完成且业务单 `APPROVED`、驳回终止警示与业务单 `REJECTED`、转办非法 ID 校验与转办给 16005 后目标待办出现/只读账号抽屉仅提示无办理权限且无表单、加签非法 ID 校验与输入 `16003, 16004 16003` 去重预览 2 人后 `pendingUserIds` 含原办理人共 3 人/卡片标签「加签待 3 人」/Toast「待共同同意 3 人」、4 天请假同意进入 `gmApprove` 后退回 `deptApprove`（空值/当前节点校验、成功 Toast「已驳回至节点 deptApprove」、业务单保持 `RUNNING`、部门待办重新生成）、浅色抽屉模糊层 7/暗色 8（≤8）、390px 抽屉贴边全屏且无横向溢出、reduced-motion `--duration-base=0.01ms`、全程无运行时异常或 console.error；10 张截图存档验证后随临时目录删除
   - Task6.2：环境/验证备注：临时清理脚本 `cleanup-business.sql` 因 `biz_leave_apply_detail` 外键需先 `SET FOREIGN_KEY_CHECKS=0`，且实际库无 `biz_seal_apply_item` 表（以 `SHOW TABLES` 为准移除）；重跑 E2E 前需停后端清理业务/Flowable 表并重启以避免 Flowable 缓存旧部署；`taskkill /pid <edge> /T /F` 用于回收 Edge 子进程；加签后端 `pendingUserIds` 含原办理人，E2E 断言按真实语义修正为 3 人
   - Task6.2：验证后清理：停止临时后端、Vite 与 Edge 进程；核对 16000 段 `sys_user`/`sys_role`/`sys_menu`/`sys_dept`/`sys_user_role`/`sys_role_menu`、`biz_leave_apply`/`ACT_RU_TASK`/`ACT_RE_DEPLOYMENT`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173/9333 均未监听，命名卷保留；临时目录 `.tmp-task62`（SQL/脚本/日志/截图/Edge profile）已删除
+  - Task6.3：`vue-tsc -b` 通过；`vitest run` 11 个测试文件 **72/72 PASS**（新增 `approval-flow.spec.ts` 7、`WorkflowNodeGraph.spec.ts` 4、`WorkflowTimeline.spec.ts` 3、`ApprovalFlowPanel.spec.ts` 7；`ApprovalDrawer.spec.ts` 6→7 新增 `canViewFlow`/折叠不提交断言；`ApprovalCenterView.spec.ts` 12→14 新增无权限不请求/有权限加载并切换断言）；`vite build` 通过（`ApprovalCenterView` 分包 JS 85.37 kB / gzip 26.32 kB，CSS 56.96 kB / gzip 7.79 kB）
+  - Task6.3：真实后端（`oa-boot-0.1.0-SNAPSHOT.jar`，JDK 25）+ MySQL 8.4.13 + Redis 7.4.12 + Vite + Edge headless CDP E2E → **9/9 场景组 PASS（全部断言通过）**：临时 16000 段 RBAC（5 账号：管理员/申请人/部门负责人/总经理/只读用户）、部署 `leaveFlow` 并提交 2 条真实请假（4 天走总经理分支 + 2 天转办给只读用户）；验证部门负责人浅色节点图初始态（5 节点/5 连线、`start=COMPLETED`/`deptApprove=ACTIVE`/其余 `NOT_STARTED`、仅 `flowStartToDept=TAKEN`、条件标签 `days > 3` 与「默认分支」、meta「请假审批流程 · 已到达 2/5 个节点 · v1」、抽屉宽 560、图宽 1044/视口 490、`data-lenis-prevent`、2 个轨迹请求）；折叠/展开不重发请求；`ArrowRight`/`ArrowLeft` 切换 Tab 并聚焦；初始时间线 1 条 `START`（提交请假申请/操作人 16001）；抽屉内同意后待办移除且后端节点推进为 `gmApprove=ACTIVE`；总经理暗色节点图 4/5（`start/deptApprove/daysGateway=COMPLETED`、`gmApprove=ACTIVE`、`end=NOT_STARTED`、3 条 `TAKEN` 连线、首屏自动滚动至活动节点完整可见、`scrollLeft>0`）、时间线 2 条（`START`、`APPROVE` 含「同意，交接已确认」/操作人 16002）；总经理 UI 退回 `deptApprove` 后部门重开（`deptApprove=ACTIVE`、`gmApprove=TERMINATED`、时间线 3 条 `START→APPROVE→REJECT` 含「退回至 部门负责人审批」与评论「请部门负责人补充交接说明」）；只读账号（无 `workflow:instance:diagram`）显示授权提示、不渲染 Tab/图、轨迹请求 0；390px 抽屉全屏宽 390 无页面横向溢出，节点图视口 330 可横向滚动（`scrollLeft` 147→714）且活动节点自动入视口；`prefers-reduced-motion: reduce` 脉冲环 `animation-name: none`；可见 `backdrop-filter` 元素 5（移动端 4，≤8）；全程 0 运行时异常/0 `console.error`
+  - Task6.3：验证备注：发现总经理/移动端首屏活动节点落在横向视口外，追加「活动节点自动滚入可视区（已完整可见不滚动）」并补充 `WorkflowNodeGraph.spec.ts` 第 4 项，随后重置数据库并完整重跑 E2E 通过；清理 Flowable 数据时保留 `ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据并清空 43 张非元数据表，重启后端 `/api/v1/health` 200 后再停止；Edge headless 需按 9333 端口对应 PID 执行 `taskkill /pid <pid> /T /F` 回收整棵进程树
+  - Task6.3：验证后清理：停止临时后端、Vite 与 Edge；核对 16000 段 `sys_user`/`sys_role`/`sys_menu`/`sys_dept`/`sys_user_role`/`sys_role_menu`、`biz_leave_apply`/`biz_approval_record`/`leave_balance`/`wf_process_variable`/`wf_business_binding`、`ACT_RE_DEPLOYMENT`/`ACT_RU_TASK`/`ACT_HI_PROCINST`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis DBSIZE=0；`docker compose down` 后 3307/6379/8080/5173/9333 均未监听，命名卷保留；临时目录 `.tmp-task63`（SQL/脚本/日志/截图/Edge profile）已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -320,8 +325,70 @@
   - Task6.2：抽屉权限/状态阻塞：无权限模式不渲染，`suspended` 阻塞全部提交、`delegationState=PENDING` 阻塞转办/加签、`addSignTask` 阻塞转办，无可用模式仅展示只读提示；后端仍兜底校验，前端不得绕过该阻塞直接调用接口；抽屉打开时审批中心全局 J/K/Enter/Esc/X/Space 快捷键停用
   - Task6.2：抽屉打开后同屏可见 `backdrop-filter` 实测浅色 7、暗色 8（≤8）；Task6.3 若新增流程时间线玻璃节点图/浮层必须继续统计可见模糊层，保持峰值不超过 8
   - Task6.2：批量驳回保持不传 `targetNode` 即终止流程，退回指定节点仅在单条审批抽屉提供；批量选择不跨页/筛选保留等 Task6.1 约束未变
-  - Task6.2：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与权限种子仍留 Task10.2；流程时间线与 SVG 节点图留待 Task6.3
-  - Task6.2 等待：用户批准继续 Task6.3（不得提前开发流程时间线及后续任务）
+  - Task6.2：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与权限种子仍留 Task10.2；节点图/时间线已在 Task6.3 实现
+  - Task6.3：流程节点图纯 SVG 自绘，不新增 CSS `backdrop-filter`（实测当前抽屉打开同屏可见模糊元素 5、390px 下 4，维持 ≤8 预算）；横向滚动容器带 `data-lenis-prevent`，活动节点自动滚动仅在存在 `ACTIVE` 且节点未完整可见时触发
+  - Task6.3：流程轨迹严格受 `workflow:instance:diagram` 门控（无权限不发 diagram/transitions 请求并展示授权提示）；`ApprovalDrawer` 的 `canViewFlow` 默认 `false`，后续新增抽屉挂载点须显式传入 `auth.hasPermission(WORKFLOW_DIAGRAM_PERMISSION)` 的计算结果
+  - Task6.3：`layoutWorkflowGraph` 采用 Kahn 拓扑分层并对环/回边按剩余节点顺序兜底，保证节点不丢失、不无限循环；若后续流程出现复杂并行/嵌套循环且需要精确环路布局，需扩展算法并同步单测
+  - Task6.3：节点状态/连线状态时间线顺序完全以后端 §4.18 响应为准，前端不自行推导流程状态；后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与权限种子仍留 Task10.2
+  - Task6.3 等待：用户批准继续 Task6.4（不得提前开发发起申请动态表单页及后续任务）
+
+---
+
+## Task6.3 执行记录（2026-12-24 21:43）
+
+### 新增/修改文件
+
+- `frontend/src/api/workflow.ts`、`frontend/src/api/index.ts`（修改）：新增 `WorkflowInstanceStatus`、`DiagramNodeStatus`、`DiagramNodeCategory`、`DiagramEdgeStatus`、`TransitionAction`、`DiagramNode`、`DiagramEdge`、`WorkflowDiagram`、`TransitionRecord`、`WorkflowTransitions` 类型；新增 `getWorkflowDiagramApi(processInstanceId, signal?)`、`getWorkflowTransitionsApi(processInstanceId, signal?)`，路径 `/workflow/instances/${encodeURIComponent(id)}/diagram|transitions`，透传 `AbortSignal`
+- `frontend/src/components/approvals/approval-flow.ts`（新建）：权限常量 `WORKFLOW_DIAGRAM_PERMISSION`、状态/节点/动作/结果映射与降级、`formatFlowDuration`、`truncateFlowLabel`、节点副标题/图标/无障碍描述、连线文案解析、Kahn 拓扑分层 + 同层垂直居中 + 环/回边兜底 `layoutWorkflowGraph`、到达/活动节点统计、时间线操作人/目标标签
+- `frontend/src/components/approvals/WorkflowNodeGraph.vue`（新建）：纯 SVG 玻璃胶囊节点图（156×58 胶囊、渐变高光/rim/`color-mix()` 状态色、活动脉冲环与 reduced-motion 降级、自绘事件/网关/人员/任务图标、Bézier 连线与实线/虚线箭头、条件/默认标签、`useId()` 生成 SVG defs/marker id、`data-lenis-prevent` 横向滚动与活动节点自动滚动、图例、活动摘要与已到达/总节点进度、`<title>`/`aria-label`、空态）
+- `frontend/src/components/approvals/WorkflowTimeline.vue`（新建）：按后端升序渲染流转记录，动作图标/色调（9 种动作 + 未知降级）、结果标签、序号/节点名兜底、操作人、目标用户/退回节点标签、评论块、空状态
+- `frontend/src/components/approvals/ApprovalFlowPanel.vue`（新建）：权限门控（无权限不发请求并展示 `workflow:instance:diagram` 授权提示）、并行加载 diagram/transitions、独立骨架/错误重试（403 权限文案、404 后端 message 或兜底）、节点图/时间线 Tab 点击与左右方向键切换聚焦、折叠不重发请求、切换实例/关闭/卸载 abort 并清空状态
+- `frontend/src/components/approvals/ApprovalDrawer.vue`（修改）：新增 `canViewFlow` prop 默认 `false`，可办理表单与只读态正文顶部挂载 `ApprovalFlowPanel`，桌面宽由 480px 调整为 560px，`.approval-drawer__flow { flex:none }`
+- `frontend/src/views/ApprovalCenterView.vue`（修改）：新增 `canViewFlow = computed(() => auth.hasPermission(WORKFLOW_DIAGRAM_PERMISSION))` 并传入 `ApprovalDrawer`
+- `frontend/src/components/approvals/__tests__/fixtures.ts`（修改）：新增 `makeDiagramNode`/`makeDiagramEdge`/`makeLeaveDiagram`/`makeTransition`/`makeTransitions` 夹具（真实 5 节点 leaveFlow 结构）
+- 测试：新增 `approval-flow.spec.ts` 7 项、`WorkflowNodeGraph.spec.ts` 4 项、`WorkflowTimeline.spec.ts` 3 项、`ApprovalFlowPanel.spec.ts` 7 项；修改 `ApprovalDrawer.spec.ts` 6→7 项、`ApprovalCenterView.spec.ts` 12→14 项
+- `docs/APPROVAL_CENTER.md`（更新至 Task6.1–6.3，新增 §5.6 流程轨迹面板）、`docs/API.md`（§4.18 前端接入说明、§7.18 Task6.3 验证记录）、`docs/PROGRESS.md` 更新状态/验证/风险/执行记录；后端源码、接口、权限与 Flyway 均未改动
+
+### 关键设计决策
+
+- **范围控制**：只消费 Task4.6 已交付的只读流程图/流转记录接口，不新增后端接口/DTO/Flyway，不提前开发 Task6.4 动态表单页；不引入 BPMN 渲染库，不暴露 BPMN 工程图。
+- **权限与竞态**：`ApprovalFlowPanel` 仅在 `canViewFlow=true` 时并行发起 2 个 GET；无权限不发请求并展示授权提示。`AbortController` 在打开状态、实例 ID、权限变化、关闭和卸载时中止在途请求并清空旧数据；两个资源各自维护骨架、错误与重试。
+- **玻璃胶囊节点图**：纯 SVG 自绘，胶囊固定 156×58；玻璃质感由 SVG 线性渐变高光、rim 描边与 `color-mix()` 状态色模拟，不新增 CSS `backdrop-filter`。活动节点脉冲环在 `prefers-reduced-motion: reduce` 下关闭；`useId()` 保证 SVG 渐变/marker id 多实例唯一。
+- **布局与连线**：Kahn 拓扑分层，同层节点垂直居中；环/回边按剩余节点顺序兜底；已流转实线+实心箭头、未流转虚线+空心箭头；条件分支显示 `conditionExpression` 原文，默认分支显示「默认分支」；空节点图降级空状态不渲染 SVG。
+- **横向滚动与活动节点可见性**：滚动容器带 `data-lenis-prevent`；首屏/图数据变化后若存在 `ACTIVE` 节点且未完整位于视口内，则自动将其居中滚入视口（已完整可见时不移动视口），解决总经理节点/390px 首屏看不到当前办理节点的问题。
+- **时间线口径**：严格按后端升序展示，不重排；动作/结果/节点名/操作人/目标用户/退回节点/评论完整映射，未知动作中性降级；操作人按 ID 展示（与后端返回字段一致，不额外请求用户目录）。
+- **文档容器适配**：流程面板随抽屉正文滚动，不新增滚动劫持；折叠按钮仅切换正文显隐不重发请求；Tab 支持 `ArrowLeft`/`ArrowRight` 切换并移动焦点，与抽屉内审批模式 tablist 互不干扰。
+
+### 对外接口（复用既有接口，无后端改动）
+
+- `GET /api/v1/workflow/instances/{processInstanceId}/diagram`：流程节点与连线状态（`NOT_STARTED`/`ACTIVE`/`COMPLETED`/`TERMINATED`、`TAKEN`/`NOT_TAKEN`、条件/默认分支、办理人/耗时等）。
+- `GET /api/v1/workflow/instances/{processInstanceId}/transitions`：审批流转记录（按 `occurredAt` 升序、ID 升序，含动作/结果/节点/目标节点/操作人/评论）。
+- 两个接口均需 `workflow:instance:diagram` 权限，只读不写操作日志；OpenAPI 保持 `v0.13.0`，无新增权限标识、无新增 Flyway 迁移。
+
+### 验证命令（PowerShell）
+
+```powershell
+cd D:\Project\Java\OA\frontend
+.\node_modules\.bin\vue-tsc.CMD -b
+.\node_modules\.bin\vitest.CMD run
+.\node_modules\.bin\vite.CMD build
+```
+
+- E2E 使用真实 MySQL 8.4.13 + Redis 7.4.12 + `oa-boot-0.1.0-SNAPSHOT.jar` + Vite dev server + Edge headless CDP，临时 16000 段 RBAC、`leaveFlow` 部署与 2 条真实请假申请均在验证后清理；覆盖浅色/暗色、桌面/390px、只读无权限、同意/退回节点、折叠/展开、方向键 Tab、自动滚动与 reduced-motion。
+
+### 验证结果摘要
+
+- 前端类型检查与构建：`vue-tsc -b` 通过；Vitest 11 个测试文件 **72/72 PASS**；`vite build` 通过（`ApprovalCenterView` 分包 JS 85.37 kB / gzip 26.32 kB，CSS 56.96 kB / gzip 7.79 kB）。
+- 真实环境 E2E：**9/9 场景组 PASS（全部断言通过）**（部门负责人浅色图/时间线、折叠不重发、方向键 Tab、同意推进至总经理、总经理暗色图/时间线/自动滚动、UI 退回 deptApprove、部门重开 3 条时间线、只读无权限 0 请求、390px 全屏与 reduced-motion、无控制台错误），覆盖见顶部“验证记录”。
+- 清理：16000 段临时 RBAC、业务表、Flowable 非元数据运行/历史/部署表、日志表与 Redis 均为 0；清理后重启后端 `/api/v1/health` 200 再停止；后端/Vite/Edge 已停止；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲；`.tmp-task63` 已删除。
+
+### 已知风险/待确认
+
+- 节点图对复杂并行/嵌套循环仅保证节点不丢、布局不循环，不追求环路美学最优；后续若引入复杂流程可按 `layoutWorkflowGraph` 扩展
+- 流程轨迹无权限时不发请求，`ApprovalDrawer.canViewFlow` 默认 `false`，新增入口需显式传权限结果
+- 活动节点自动滚动只针对单个 `ACTIVE` 节点（并行多活动节点时定位首个）；并行多活动节点依赖底部摘要列出全部活动节点
+- 同屏可见模糊元素实测 5/4（≤8），节点图未新增 `backdrop-filter`
+- Task6.4 发起申请动态表单页未开发，等待用户批准继续
 
 ---
 

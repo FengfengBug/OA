@@ -50,6 +50,7 @@ import {
   summarizeTodoStats,
 } from '@/components/approvals/approval-presenter'
 import type { ApprovalViewMode } from '@/components/approvals/approval-presenter'
+import { WORKFLOW_DIAGRAM_PERMISSION } from '@/components/approvals/approval-flow'
 
 type BatchAction = 'approve' | 'reject'
 
@@ -139,6 +140,7 @@ const canApprove = computed(() => auth.hasPermission('workflow:task:approve'))
 const canReject = computed(() => auth.hasPermission('workflow:task:reject'))
 const canTransfer = computed(() => auth.hasPermission('workflow:task:transfer'))
 const canAddSign = computed(() => auth.hasPermission('workflow:task:add-sign'))
+const canViewFlow = computed(() => auth.hasPermission(WORKFLOW_DIAGRAM_PERMISSION))
 const canBatch = computed(() => canApprove.value || canReject.value)
 const currentUserId = computed(() => auth.user?.id ?? null)
 
@@ -1100,6 +1102,7 @@ onBeforeUnmount(() => {
       :can-reject="canReject"
       :can-transfer="canTransfer"
       :can-add-sign="canAddSign"
+      :can-view-flow="canViewFlow"
       :submitting="drawerSubmitting"
       :error="drawerError"
       :current-user-id="currentUserId"

@@ -23,15 +23,27 @@ export {
   addSignWorkflowTaskApi,
   approveWorkflowTaskApi,
   createTaskIdempotencyKey,
+  getWorkflowDiagramApi,
+  getWorkflowTransitionsApi,
   listTodoTasksApi,
   rejectWorkflowTaskApi,
   transferWorkflowTaskApi,
 } from './workflow'
 export type {
+  DiagramEdge,
+  DiagramEdgeStatus,
+  DiagramNode,
+  DiagramNodeCategory,
+  DiagramNodeStatus,
   TaskIdempotencyAction,
   TodoTaskItem,
   TodoTaskQuery,
+  TransitionAction,
+  TransitionRecord,
   WorkflowCommandResult,
+  WorkflowDiagram,
+  WorkflowInstanceStatus,
+  WorkflowTransitions,
 } from './workflow'
 export type {
   AuthTokenResponse,

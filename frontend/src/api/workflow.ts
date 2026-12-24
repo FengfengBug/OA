@@ -33,6 +33,114 @@ export interface TodoTaskQuery {
   taskName?: string
 }
 
+/** 流程实例状态（与后端 WorkflowDiagram.status / WorkflowTransitions.status 对齐）。 */
+export type WorkflowInstanceStatus = 'RUNNING' | 'COMPLETED' | 'WITHDRAWN' | 'REJECTED'
+
+/** 流程图节点状态（与后端 DiagramNode.status 对齐）。 */
+export type DiagramNodeStatus = 'NOT_STARTED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED'
+
+/** 流程图节点分类。 */
+export type DiagramNodeCategory = 'EVENT' | 'TASK' | 'GATEWAY' | 'OTHER'
+
+/** 流程图顺序流状态。 */
+export type DiagramEdgeStatus = 'TAKEN' | 'NOT_TAKEN'
+
+/** 流转动作（与后端 TransitionRecord.action 对齐）。 */
+export type TransitionAction =
+  | 'START'
+  | 'APPROVE'
+  | 'REJECT'
+  | 'WITHDRAW'
+  | 'TRANSFER'
+  | 'ADD_SIGN'
+  | 'DELEGATE'
+  | 'URGE'
+  | 'CC'
+
+/** 流程图节点视图对象（GET /api/v1/workflow/instances/{id}/diagram）。 */
+export interface DiagramNode {
+  nodeId: string
+  name: string
+  type: string
+  category: DiagramNodeCategory
+  status: DiagramNodeStatus
+  reached: boolean
+  visitCount: number
+  assigneeId: string | null
+  ownerId: string | null
+  activeTaskIds: string[]
+  firstStartedAt: string | null
+  lastStartedAt: string | null
+  lastEndedAt: string | null
+  durationInMillis: number
+  deleteReason: string | null
+}
+
+/** 流程图连线视图对象。 */
+export interface DiagramEdge {
+  edgeId: string
+  sourceRef: string
+  targetRef: string
+  name: string | null
+  conditionExpression: string | null
+  defaultFlow: boolean
+  status: DiagramEdgeStatus
+  traversedCount: number
+  lastTraversedAt: string | null
+}
+
+/** 流程实例流程图（Task4.6 只读接口）。 */
+export interface WorkflowDiagram {
+  processInstanceId: string
+  processDefinitionId: string
+  processDefinitionKey: string
+  processDefinitionName: string
+  processDefinitionVersion: number
+  businessKey: string
+  formKey: string | null
+  status: WorkflowInstanceStatus
+  finished: boolean
+  deleteReason: string | null
+  initiatorId: string | null
+  initiatorName: string | null
+  startedAt: string | null
+  endedAt: string | null
+  durationInMillis: number | null
+  activeNodeIds: string[]
+  nodes: DiagramNode[]
+  edges: DiagramEdge[]
+}
+
+/** 流程流转记录项（GET /api/v1/workflow/instances/{id}/transitions）。 */
+export interface TransitionRecord {
+  sequence: number
+  recordId: number
+  action: TransitionAction
+  resultStatus: string
+  taskId: string | null
+  nodeId: string | null
+  nodeName: string | null
+  operatorId: string
+  targetUserId: string | null
+  targetNode: string | null
+  targetNodeName: string | null
+  comment: string | null
+  commentId: string | null
+  occurredAt: string
+}
+
+/** 流程实例流转记录（按发生时间升序）。 */
+export interface WorkflowTransitions {
+  processInstanceId: string
+  processDefinitionId: string
+  processDefinitionKey: string
+  processDefinitionName: string
+  businessKey: string
+  status: WorkflowInstanceStatus
+  finished: boolean
+  records: TransitionRecord[]
+}
+
 /** 工作流命令统一响应（与后端 WorkflowCommandResult 对齐）。 */
 export interface WorkflowCommandResult {
   action: string
@@ -179,5 +287,27 @@ export function addSignWorkflowTaskApi(
       body: normalized ? { users, comment: normalized } : { users },
       ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
     },
+  )
+}
+
+/** 查询流程实例流程图（节点状态 + 连线状态，只读，权限 workflow:instance:diagram）。 */
+export function getWorkflowDiagramApi(
+  processInstanceId: string,
+  signal?: AbortSignal,
+): Promise<WorkflowDiagram> {
+  return apiRequest<WorkflowDiagram>(
+    `/workflow/instances/${encodeURIComponent(processInstanceId)}/diagram`,
+    { signal },
+  )
+}
+
+/** 查询流程实例流转记录（按发生时间升序，只读，权限 workflow:instance:diagram）。 */
+export function getWorkflowTransitionsApi(
+  processInstanceId: string,
+  signal?: AbortSignal,
+): Promise<WorkflowTransitions> {
+  return apiRequest<WorkflowTransitions>(
+    `/workflow/instances/${encodeURIComponent(processInstanceId)}/transitions`,
+    { signal },
   )
 }
