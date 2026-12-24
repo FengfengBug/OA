@@ -59,6 +59,9 @@ flowable:
   async-executor-activate: true
   check-process-definitions: false
   history-level: audit
+  process:
+    # BPMN XML 解析开启安全模式（Flowable 默认值，显式声明防 XXE/外部实体）
+    enable-safe-xml: true
 
 oa:
   security:

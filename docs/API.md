@@ -1,8 +1,8 @@
-# OA 认证、RBAC、数据权限与审计日志 API 文档（Task3.2–3.5）
+# OA 认证、RBAC、数据权限、审计日志与工作流定义 API 文档（Task3.2–Task4.2）
 
-- 更新日期：2026-12-23
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）
-- 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · MySQL 8.4.13 · Redis 7.4.12
+- 更新日期：2026-12-24
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）
+- 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MySQL 8.4.13 · Redis 7.4.12
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
 
@@ -496,6 +496,102 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `page<1`、`size` 超出 1~100、`status` 非 0/1、字段超长、日期格式非法 | 400 | 40001 | 参数校验明细 |
 | `startDate` 晚于 `endDate` | 400 | 40000 | `开始日期不能晚于结束日期` |
 
+### 4.10 流程定义部署
+
+`POST /api/v1/workflow/definitions/deploy`
+
+- 认证：Bearer 访问令牌
+- 方法级权限：`@PreAuthorize("hasAuthority('workflow:definition:deploy')")`
+- 操作日志：`module=流程定义`、`operation=部署流程定义`、`type=CREATE`、`saveParams=false`（不把 BPMN XML 写入 `sys_oper_log.request_params`）
+- 请求体（JSON）：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `name` | string | 是 | 非空白，≤128 字符 | 部署名称（展示/检索用） |
+| `bpmnXml` | string | 是 | 非空白，≤524288 字符（512KB） | BPMN 2.0 XML 文本，须包含至少一个可执行 `process` |
+
+成功响应 `200`：`data` 为部署结果：
+
+```json
+{
+  "deploymentId": "2501",
+  "deploymentName": "请假审批流程 v1",
+  "deploymentTime": "2026-12-24T04:00:00Z",
+  "definitions": [
+    {
+      "id": "leave:1:2503",
+      "key": "leave",
+      "name": "请假审批流程",
+      "version": 1,
+      "deploymentId": "2501",
+      "deploymentName": "请假审批流程 v1",
+      "resourceName": "process-6f2f0b7a-8b9c-4d5e-9a1b-2c3d4e5f6a7b.bpmn20.xml",
+      "description": null,
+      "suspended": false,
+      "deploymentTime": "2026-12-24T04:00:00Z"
+    }
+  ]
+}
+```
+
+- 同一流程 key 再次部署成功时版本号自动 +1（首次为 1）；新 key 从版本 1 开始；一个 BPMN 文件包含多个 `process` 时 `definitions` 返回多条。
+- 资源文件名由服务端生成（`process-<uuid>.bpmn20.xml`），不直接使用客户端文件名；BPMN 名称/变量以 3 字节内 Unicode 为主（避免 4 字节 emoji，见 `docs/FLOWABLE.md`）。
+- BPMN XML 不合法、XML 被安全解析器拒绝（`flowable.process.enable-safe-xml=true`，如 `DOCTYPE`/XXE）或 Flowable 校验无可执行流程定义时返回 HTTP `400`、`code=40000`、`message=BPMN 部署失败：流程定义 XML 不合法或无法解析`，不遗留部署/流程定义/资源字节。
+- 其他错误：字段校验失败 `400/40001`（`name: ...`、`bpmnXml: ...`）；未认证 `401/40100`；缺少权限 `403/40300`；请求体非合法 JSON `400/40000`。
+
+### 4.11 流程定义分页列表
+
+`GET /api/v1/workflow/definitions`
+
+- 认证：Bearer 访问令牌
+- 方法级权限：`@PreAuthorize("hasAuthority('workflow:definition:list')")`
+- 只读查询，不写操作日志；流程定义为全局系统资源，不做数据权限过滤
+
+| 参数 | 类型 | 默认 | 校验 | 说明 |
+|---|---|---|---|---|
+| `page` | int | `1` | ≥1 | 页码（服务层兜底为 ≥1） |
+| `size` | int | `20` | 1~100 | 每页条数（服务层兜底为 1~100，<1 取 20） |
+| `key` | string | - | ≤64 | 流程定义 key 精确匹配（去首尾空白） |
+| `name` | string | - | ≤128 | 流程定义名称模糊匹配（`%name%`） |
+| `status` | string | - | ≤16，`ACTIVE`/`SUSPENDED`（忽略大小写） | 状态过滤：`ACTIVE` 启用、`SUSPENDED` 挂起 |
+
+- 排序：流程 key 升序（`KEY_ ASC`）、同 key 版本号倒序（`VERSION_ DESC`）。
+- 成功响应 `200`：`data` 为 `PageResult`（`total/page/size/records`），`records[]` 字段同 4.10 的 `definitions[]`；列表批量查询 `DeploymentQuery.deploymentIds` 拼接 `deploymentName`/`deploymentTime`，无逐条查询。
+- 错误：`status` 非 `ACTIVE`/`SUSPENDED` → `400/40000` `流程定义状态只能为 ACTIVE 或 SUSPENDED`；分页/字段长度校验失败 → `400/40001`；未认证 `401/40100`；缺少权限 `403/40300`。
+
+### 4.12 流程定义版本列表
+
+`GET /api/v1/workflow/definitions/{key}/versions`
+
+- 认证：Bearer 访问令牌；权限：`workflow:definition:list`
+- 路径参数 `key`：流程定义 key，≤64 字符
+- 成功响应 `200`：`data` 为 `ProcessDefinitionItem[]`，返回该 key 全部版本，按版本号倒序（最新版本在前）；字段同 4.10
+- 错误：key 不存在 → HTTP `404`、`code=40400`、`message=流程定义不存在: <key>`；`key` 为空/超长 → `400/40001`；未认证 `401`；无权限 `403`
+
+### 4.13 挂起流程定义
+
+`POST /api/v1/workflow/definitions/{definitionId}/suspend`
+
+- 认证：Bearer 访问令牌；权限：`workflow:definition:update`
+- 路径参数 `definitionId`：流程定义 ID（含版本，如 `leave:1:2503`），≤128 字符
+- 操作日志：`module=流程定义`、`operation=挂起流程定义`、`type=UPDATE`（记录路径参数 `definitionId`）
+- 语义：仅挂起指定定义版本（`suspendProcessInstances=false`），已有流程实例继续运行；挂起后该版本不允许新启动流程实例（Flowable 抛错，Task4.3 的统一 `WorkflowService` 再映射为业务错误）；其他版本互不影响
+- 幂等：定义已处于挂起状态时直接返回当前视图，不再调用引擎
+- 成功响应 `200`：`data` 为更新后的 `ProcessDefinitionItem`（`suspended=true`）
+- 错误：定义不存在 → `404/40400`；并发状态冲突/变更未生效 → `409/40900` `流程定义状态变更冲突，请刷新后重试`；未认证 `401`；无权限 `403`
+
+### 4.14 启用流程定义
+
+`POST /api/v1/workflow/definitions/{definitionId}/activate`
+
+- 认证：Bearer 访问令牌；权限：`workflow:definition:update`
+- 路径参数 `definitionId`：≤128 字符
+- 操作日志：`module=流程定义`、`operation=启用流程定义`、`type=UPDATE`（记录 `definitionId`）
+- 语义：仅启用指定定义版本；已启用时幂等返回当前视图（`suspended=false`）；启停状态按版本独立维护
+- 错误同 4.13（定义不存在 `404/40400`、状态冲突 `409/40900`、参数校验 `400/40001`）
+
+> 权限标识 `workflow:definition:list`、`workflow:definition:deploy`、`workflow:definition:update` 的菜单/按钮种子数据随 Task10.2 统一初始化；Task4.2 的集成测试使用 9600 段临时菜单与角色验证。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -532,6 +628,11 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/.../controller/SystemMenuController.java` | `GET /api/v1/system/menus`（`system:menu:list`） |
 | `oa-boot/.../controller/SystemLogController.java` | `GET /api/v1/system/login-logs`、`/oper-logs`（`system:log:list`） |
 | `oa-boot/.../service/LogQueryService.java` | 登录日志/操作日志分页查询、日期范围校验与分页边界保护 |
+| `oa-workflow/.../service/ProcessDefinitionService.java` | 流程定义部署（BPMN XML/事务回滚）、分页/版本查询、挂起/启用幂等状态机 |
+| `oa-workflow/.../dto/ProcessDefinitionItem.java`、`ProcessDefinitionDeployResponse.java` | 流程定义视图与部署结果响应 DTO |
+| `oa-boot/.../dto/workflow/DeployProcessRequest.java`、`controller/WorkflowDefinitionController.java` | `/api/v1/workflow/definitions/**` 接口、参数校验、按钮权限与操作日志注解 |
+| `oa-boot/src/test/java/com/oa/workflow/service/ProcessDefinitionServiceTest.java` | 流程定义服务单元测试（20 项：校验、分页过滤、部署映射/回滚兜底、版本、启停幂等/冲突） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java` | 流程定义真实 HTTP 集成测试（7 项：版本/分页、启停与实例、非法/XXE/空定义拒绝、404/校验、权限、审计、OpenAPI） |
 | `oa-common/.../log/OperationLog.java`、`OperationType.java` | 操作日志注解与操作类型枚举 |
 | `oa-common/.../api/PageResult.java` | 通用分页返回体（`total/page/size/records`） |
 | `oa-system/.../entity/SysLoginLog.java`、`SysOperLog.java`、`mapper/SysLoginLogMapper.java`、`SysOperLogMapper.java` | 审计日志实体与 Mapper |
@@ -584,3 +685,11 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 仅引入 `flowable-spring-boot-starter-process:8.0.0`，未引入 Flowable REST starter，不暴露 `/process-api/**`；所有流程接口将在 Task4.2 起通过 OA 自己的 `WorkflowController` 提供并纳入 Spring Security 与 `@PreAuthorize` 保护。
 - 应用启动后由 Flowable 自动创建 39 张 `ACT_*` 引擎表（非 Flyway 管理）；`FlowableDatabaseConfig` 自动绑定当前 MySQL catalog，修复同实例多库时 `ACT_GE_PROPERTY` 跨库误判导致首次建表失败的问题。
 - 单元测试 **65/65 PASS**（新增 `FlowableDatabaseConfigTest` 3 项）；真实环境集成测试 **24/24 PASS**（`FlowableIntegrationIT` 2 + `PermissionHttpIT` 10 + `DataPermissionMysqlIT` 12）；打包 jar 在已有库二次启动与全新空库首次启动均通过（全新库 0 WARN/ERROR，Flyway V1–V3 + 39 张 `ACT_*` 表自动就绪）。详见 `docs/FLOWABLE.md`。
+
+### 7.6 Task4.2（流程定义部署、版本、启停与列表查询）
+
+- OpenAPI 升至 `v0.5.0`，新增 5 个接口：`POST /api/v1/workflow/definitions/deploy`、`GET /api/v1/workflow/definitions`、`GET /api/v1/workflow/definitions/{key}/versions`、`POST /api/v1/workflow/definitions/{definitionId}/suspend`、`POST /api/v1/workflow/definitions/{definitionId}/activate`；新增权限标识 `workflow:definition:list` / `workflow:definition:deploy` / `workflow:definition:update`，无新增 Flyway 迁移（仍为 V1–V3），无种子数据。
+- 单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，**85/85 PASS**（`oa-common` 5；`oa-boot` 80 = 原 60 + `ProcessDefinitionServiceTest` 20）。
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12，随机端口嵌入式 Tomcat）：**31/31 PASS**（`WorkflowDefinitionHttpIT` 7/7 + `DataPermissionMysqlIT` 12/12 回归 + `PermissionHttpIT` 10/10 回归 + `FlowableIntegrationIT` 2/2 回归）。
+- `WorkflowDefinitionHttpIT` 覆盖：部署 v1/v2 版本递增、列表按 key 升序/version 降序并分页、名称模糊与状态过滤、版本列表倒序；挂起/启用幂等、挂起后禁止新实例而既有实例可完成任务、启用后恢复启动；畸形 XML/DOCTYPE XXE/无流程定义均 `400/40000` 且无部署/定义/资源残留；空值与超长字段 `400/40001`；未知 key/definitionId `404/40400`；无权限全接口 `403/40300` 且不写操作日志；部署/挂起/启用写操作日志且部署请求体不入日志；OpenAPI v0.5.0 包含全部 5 个路径。
+- 清理：测试后 `ACT_RE_DEPLOYMENT/ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_GE_BYTEARRAY`、`sys_oper_log`、`sys_login_log` 均为 0 行，9600 段临时 RBAC 数据 0 行，Redis 令牌键已清理。详见 `docs/FLOWABLE.md` §9。

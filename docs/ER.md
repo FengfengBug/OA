@@ -227,7 +227,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 - 引擎元数据：`ACT_GE_PROPERTY`（7 行，含 `common.schema.version`、`schema.version`、`schema.history`、`eventregistry.schema.version`、`next.dbid`）与 `ACT_ID_PROPERTY`（1 行 `schema.version`）为 Flowable 必需元数据，非业务数据；其他 `ACT_*` 表在清理后 0 行。
 - OA 用户/角色/部门仍以 `sys_user`、`sys_role`、`sys_dept` 为准；流程办理人/发起人使用 `sys_user.id` 字符串写入 Flowable，不依赖 `ACT_ID_*` 身份数据。
-- 不引入 Flowable REST starter，不暴露 `/process-api/**`；所有流程接口由 OA 自己的 `WorkflowController`/`WorkflowService` 提供（Task4.2 起）。
+- 不引入 Flowable REST starter，不暴露 `/process-api/**`；流程定义管理接口由 OA 自己的 `WorkflowDefinitionController` / `ProcessDefinitionService` 提供（Task4.2 完成），后续运行期接口继续由 `WorkflowController`/`WorkflowService` 提供（Task4.3 起）。
 - `FlowableDatabaseConfig` 启动时从 JDBC 连接自动绑定 `databaseCatalog` 到当前库，避免 MySQL Connector/J 26.10.0 在 catalog 为空时跨库匹配 `ACT_GE_PROPERTY` 导致新库误判升级失败；详见 `docs/FLOWABLE.md` §3。
 
 ## 4. 与后续子任务的衔接
@@ -237,7 +237,7 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - **Task3.4 数据权限（已完成）**：`DataScopeService` 依据启用角色的 `data_scope` 实时解析最终范围，`OaDataPermissionHandler` 通过 MyBatis-Plus `DataPermissionInterceptor` 为标注 `@DataPermission` 的 Mapper 语句注入 `created_by = ?` / `dept_id IN (...)` / `1 = 0` 条件；`DEPT_AND_CHILD` 使用 `sys_dept.ancestors` 物化路径查询启用且未删除的部门子树。使用约定与验证见 `docs/DATA_PERMISSION.md`，无新增表结构与迁移脚本。
 - **Task3.5 登录日志与操作日志（已完成）**：`AuthService` 在登录成功/失败路径写入 `sys_login_log`；`@OperationLog` AOP 切面在标注的控制器方法（刷新令牌、退出登录、系统菜单查询）执行后写入 `sys_oper_log`，成功与异常均记录且请求参数递归脱敏；`GET /api/v1/system/login-logs`、`GET /api/v1/system/oper-logs` 提供分页查询并受 `system:log:list` 按钮权限保护。详见 `docs/AUDIT_LOG.md`。
 - **Task4.1 Flowable 引擎集成（已完成）**：`oa-workflow` 引入 `flowable-spring-boot-starter-process:8.0.0`，启用引擎自管 schema 与异步执行器，关闭 classpath 自动部署；新增 `FlowableDatabaseConfig` 自动绑定当前数据库 catalog；`FlowableIntegrationIT` 验证 BPMN 部署/启动/完成任务/历史查询与级联清理。Flowable 新增 39 张 `ACT_*` 表，Flyway 仍为 V1–V3（无 V4），详见 `docs/FLOWABLE.md`。
-- **Task4.2 流程定义管理**：基于 `RepositoryService` 实现流程定义部署（BPMN XML/资源）、版本列表、启用/挂起、列表查询；需要时通过 Flyway 新增 OA 流程扩展表（如部署元数据/分类），不复用/修改 `ACT_*` 表结构。
+- **Task4.2 流程定义管理（已完成）**：基于 Flowable `RepositoryService` 实现流程定义部署（BPMN XML，服务端生成 `process-<uuid>.bpmn20.xml`）、版本列表、启用/挂起与分页查询；部署/定义/资源字节直接复用 `ACT_RE_DEPLOYMENT`、`ACT_RE_PROCDEF`、`ACT_GE_BYTEARRAY`，**未新增 OA 扩展表与 Flyway 迁移（仍为 V1–V3）**；非法 BPMN/XXE 返回 400 且回滚不残留，启用/挂起仅作用于定义版本不影响已有实例。接口与权限见 `docs/API.md` §4.10–4.14，实现细节见 `docs/FLOWABLE.md` §9。
 - **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限）及两张关联表授权记录。
 
 ## 5. 迁移与验证
@@ -248,3 +248,4 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
 - 数据验证：`PermissionHttpIT` 真实 HTTP 测试实际写入登录成功/失败与操作成功/失败记录，字段均符合设计；测试清理后 RBAC 六表与两张日志表行数全部为 0。
 - 2026-12-24 Flowable 8.0.0 实测（Task4.1）：已有库 `oa` 保持 Flyway V1–V3（9 张 `sys_*` 表），新增 39 张 `ACT_*` 表；`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 共 8 行引擎元数据，`schema.version=common.schema.version=eventregistry.schema.version=8.0.0.0`；流程定义/运行实例/任务/历史/身份业务数据清理后均为 0 行。全新空库 `oa_task41_fresh` 实测 Flyway V1–V3 与 Flowable 39 张 `ACT_*` 表可在同一次启动中自动完成初始化且无 WARN/ERROR（临时库已删除）。
+- 2026-12-24 Flowable 流程定义管理实测（Task4.2）：复用既有 `ACT_RE_DEPLOYMENT`/`ACT_RE_PROCDEF`/`ACT_GE_BYTEARRAY`，无新增表与 Flyway 迁移（仍为 V1–V3）；`WorkflowDefinitionHttpIT` 7/7 验证部署/版本/启停/权限/审计/非法 BPMN 回滚，测试后部署、流程定义、运行/历史、资源字节与 9600 段临时 RBAC 数据均为 0 行。

@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task4 工作流引擎
-- 当前子任务：Task4.1
+- 当前子任务：Task4.2
 - 状态：已完成待审批
-- 最近更新：2026-12-24 11:44
+- 最近更新：2026-12-24 12:40
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -23,8 +23,9 @@
   - [x] Task3.4 实现数据权限拦截器（本人/本部门/本部门及下级/全公司；`@DataPermission` + MyBatis-Plus `DataPermissionInterceptor` + 真实 MySQL 集成验证）
   - [x] Task3.5 实现登录日志与操作日志 AOP；完成权限测试（Flyway V3 两表、登录日志链路、`@OperationLog` 切面与递归脱敏、日志分页查询 API、`PermissionHttpIT` 10/10 + `DataPermissionMysqlIT` 12/12）
   - [x] Task4.1 集成 Flowable 8.0.0，初始化 39 张 `ACT_*` 表，验证与 Spring Boot 4.2.1 + Java 25 + MySQL 8.4.13 兼容（无需回退 4.1.4；`FlowableDatabaseConfig` 修复同实例多库 catalog 误判；`FlowableIntegrationIT` 2/2、全量单测 65/65、全量集成 24/24、全新空库实测通过）
+  - [x] Task4.2 实现流程定义管理：BPMN XML 部署（服务端资源名/事务回滚/安全 XML）、版本列表、启用/挂起（按定义版本、幂等、不影响已有实例）、分页列表（key/name/status 过滤与排序），新增 `WorkflowDefinitionController` 5 个接口与 3 个按钮权限（`workflow:definition:list/deploy/update`）、操作日志；无新增 Flyway 迁移；单测 85/85、全量集成 31/31
 - 待执行子任务：
-  - [ ] Task4.2 实现流程定义部署、版本、启用/挂起、列表查询
+  - [ ] Task4.3 实现统一 `WorkflowService`（启动、同意、驳回、撤回、转办、加签、催办、委派）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -102,6 +103,10 @@
   - Task4.1：全新空库实测（临时库 `oa_task41_fresh`，验证后已 DROP）→ Flyway 自动应用 V1→V3，Flowable 自动执行 common/engine/history/identity/eventregistry 建表脚本，创建 39 张 `ACT_*` 表与 9 张 `sys_*` 表，`schema.version/common.schema.version/eventregistry.schema.version=8.0.0.0`，启动日志 WARN/ERROR 为 0；`GET /api/v1/health` 200、未认证 `/api/v1/baseline` 401；首次建表约 13 秒
   - Task4.1：关键修复 `FlowableDatabaseConfig`：MySQL Connector/J 26.10.0 下 `flowable.database-catalog` 为空会跨库匹配 `ACT_GE_PROPERTY`，导致同实例其他库已有 Flowable 表时新库误判升级失败；配置类自动将当前连接 `catalog` 绑定到 Process 与 EventRegistry 引擎（IDM 子引擎通过 `IdmEngineConfigurator` 继承），显式 `flowable.database-catalog` 优先
   - Task4.1：验证后清理：`oa` 库 8 张业务/日志表合计 0 行；`ACT_RE_DEPLOYMENT/ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_RU_TASK/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_HI_ACTINST/ACT_HI_VARINST/ACT_ID_USER` 合计 0 行；仅 `ACT_GE_PROPERTY`（7 行）+ `ACT_ID_PROPERTY`（1 行）共 8 行引擎元数据为预期；Redis `DBSIZE=0`；停止后端进程与 `docker compose down` 后端口释放；`.tmp-task41` 已删除；命名卷保留
+  - Task4.2：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，单元测试 **85/85 PASS**（`oa-common` 5；`oa-boot` 80 = 原 60 + `ProcessDefinitionServiceTest` 20：参数校验、部署映射与异常映射、SQL cause 透传、空流程定义清理兜底、分页/排序/过滤、版本列表、启停幂等/冲突）；生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task4.2：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试（`OA_RUN_MYSQL_IT=true`，随机端口嵌入式 Tomcat）→ **31/31 PASS**：`WorkflowDefinitionHttpIT` 7/7 + `DataPermissionMysqlIT` 12/12 回归 + `PermissionHttpIT` 10/10 回归 + `FlowableIntegrationIT` 2/2 回归；无新增 Flyway 迁移（仍为 V1–V3）
+  - Task4.2：`WorkflowDefinitionHttpIT` 覆盖：BPMN v1/v2 版本递增与字段映射；列表 key 精确/name 模糊/status（ACTIVE、SUSPENDED、小写）过滤、key 升序+version 降序、第二页分页；版本列表倒序；挂起后已有实例可完成任务而新启动被 Flowable 拒绝、重复挂起/启用幂等、启用后恢复启动；畸形 XML/DOCTYPE XXE/无流程定义均 `400/40000` 且无部署/定义/字节资源残留；空名称/空 XML、size=101、page=0、超长 key 均 `400/40001`；未知 key/definitionId `404/40400`；非法 status `400/40000`；未认证 `401/40100`；无权限用户 5 个接口全部 `403/40300` 且不写操作日志；管理员 `/auth/me` 含 3 个权限标识；部署/挂起/启用操作日志且部署请求体不入 `request_params`、失败部署记录 `status=0/error_msg`；OpenAPI `v0.5.0` 含 5 个路径
+  - Task4.2：验证后清理：`ACT_RE_DEPLOYMENT/ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_GE_BYTEARRAY` 均为 0 行；`sys_oper_log`/`sys_login_log` 0 行；9600 段临时 RBAC 数据 0 行；Redis `oa:auth:*` 键清理；停止 `mysql`/`redis` 容器后 3307/6379/8080 均未监听；命名卷保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -170,7 +175,74 @@
   - Task4.1：仅引入 `flowable-spring-boot-starter-process`，未引入 Flowable REST starter，`/process-api/**` 不暴露；后续流程接口必须走 OA 的 Controller + Spring Security + `@PreAuthorize`。IDM 表（`ACT_ID_*`）不承载 OA 用户体系（`ACT_ID_USER=0`），用户/角色/部门仍以 `sys_*` 为准，办理人使用 `sys_user.id` 字符串，不要用 `IdentityService` 做登录/权限校验
   - Task4.1：Flowable 官方 MySQL DDL 的 `ACT_*` 表为 InnoDB + `utf8mb3_bin`（与 `sys_*` 的 `utf8mb4_0900_ai_ci` 不同），中文变量实测正常，但流程名称/办理人/变量避免 4 字节 emoji；`ACT_GE_PROPERTY`（7 行）+ `ACT_ID_PROPERTY`（1 行）为引擎 schema 元数据常驻行，不属于测试残留；全新空库首次建表在本机 Docker MySQL 约 13 秒，后续启动仅快速校验
   - Task4.1：Flowable 集成测试/手工验证后必须级联删除测试部署（`repositoryService.deleteDeployment(id, true)`）并确认运行/历史实例与任务清零；不要对 `ACT_*` 表执行 TRUNCATE（会破坏 `ACT_GE_PROPERTY` 元数据与 `next.dbid`）
-  - 下一步等待：用户批准继续 Task4.2
+  - Task4.2：Flowable 8 的 BPMN 解析异常 `org.flowable.bpmn.exceptions.XMLException` **不继承** `FlowableException`，`ProcessDefinitionService` 已同时捕获 `FlowableException | XMLException` 并映射为 `400/40000`；cause 链含 `SQLException` 时不吞为 400 而原样抛出（全局 500）；修改部署异常处理时保留此区分
+  - Task4.2：Flowable 8 部署校验阶段即拒绝不含可执行 `process` 的 BPMN（抛 `FlowableException`），对外统一提示“BPMN 部署失败：流程定义 XML 不合法或无法解析”；服务内 `definitions.isEmpty()` 的 `deleteDeployment(id, true)` 兜底分支保留用于防御。部署方法已加 `@Transactional(rollbackFor = Exception.class)`，Flowable 命令参与同一事务，失败不遗留部署/定义/字节资源
+  - Task4.2：`flowable.process.enable-safe-xml: true` 已显式配置（Flowable 默认值），`DOCTYPE`/XXE 载荷实测被拒绝并返回 400；不要关闭 BPMN schema/BPMN 校验绕过
+  - Task4.2：流程定义管理接口需要 `workflow:definition:list`（列表/版本）、`workflow:definition:deploy`（部署）、`workflow:definition:update`（启停）；菜单/按钮种子留待 Task10.2，当前无种子数据。列表/版本只读不写操作日志，部署/启停写 `sys_oper_log`（部署 `saveParams=false` 不保存 BPMN 正文，启停保存 `definitionId`）；流程定义不做数据权限过滤
+  - Task4.2：启停仅调用 `suspend/activateProcessDefinitionById(id, false, null)`，只作用于单个定义版本，不影响已有实例；同状态幂等，并发竞争后重查结果，未达目标状态返回 `409/40900`。Task4.3 `WorkflowService` 启动流程时必须捕获“定义已挂起”的 Flowable 异常并转换为明确业务错误
+  - Task4.2：列表固定按流程 key 升序、版本号倒序（Flowable `ProcessDefinitionQuery` 不支持按部署时间排序）；部署名称/时间通过 `DeploymentQuery.deploymentIds` 批量查询避免 N+1；XML 请求体上限 512KB，无 zip/multipart/流程定义删除/BPMN 设计器接口
+  - Task4.2：非法 BPMN 会先由 Flowable 内部 `ParsedDeploymentBuilder`/`CommandContext` 打印 ERROR 原始堆栈再抛异常，接口已统一 400；如生产关注日志噪声可按 logger 配置过滤，但不要吞异常映射
+  - 下一步等待：用户批准继续 Task4.3
+
+---
+
+## Task4.2 执行记录（2026-12-24 12:40）
+
+### 新增/修改文件
+
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/ProcessDefinitionService.java`（新建）：流程定义部署（BPMN XML、事务回滚与清理兜底、`FlowableException | XMLException` 统一映射 400、SQL cause 透传）、分页列表（key/name/status 过滤、key 升序+version 降序、分页边界）、版本列表、挂起/启用幂等与并发冲突处理
+- `backend/oa-workflow/src/main/java/com/oa/workflow/dto/ProcessDefinitionItem.java`、`ProcessDefinitionDeployResponse.java`（新建）：流程定义视图与部署结果 DTO
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/workflow/DeployProcessRequest.java`（新建）：部署请求校验（名称 ≤128、BPMN XML ≤512KB）
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/WorkflowDefinitionController.java`（新建）：5 个流程定义接口，按钮权限 `workflow:definition:list/deploy/update`，部署/启停操作日志
+- `backend/oa-boot/src/main/resources/application.yml`（修改）：显式增加 `flowable.process.enable-safe-xml: true`
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.4.0` → `v0.5.0`
+- `backend/oa-boot/src/test/java/com/oa/workflow/service/ProcessDefinitionServiceTest.java`（新建）：20 个单元测试
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java`（新建）：7 个真实 MySQL/Redis HTTP 集成测试（9600 段临时 RBAC 夹具）
+- `docs/API.md`、`docs/FLOWABLE.md`、`docs/ER.md`、`docs/PROGRESS.md`（修改）：接口、模块设计、验证与进度记录
+
+### 关键设计决策
+
+- **模块归属**：流程定义服务与响应 DTO 放在 `oa-workflow`（不依赖 Web/Security），Controller/请求校验/权限/操作日志放在 `oa-boot`，保持工作流模块内聚且不暴露 Flowable REST。
+- **部署事务与异常**：`deploy` 使用 `@Transactional(rollbackFor = Exception.class)` 让 Flowable 部署与业务事务共用连接；同时捕获 `FlowableException` 与 `org.flowable.bpmn.exceptions.XMLException`（后者不继承前者），统一返回 400 `BPMN 部署失败：流程定义 XML 不合法或无法解析`；cause 含 `SQLException` 时透传 500；无流程定义时 `deleteDeployment(id, true)` 兜底并抛业务异常。
+- **资源命名与安全解析**：服务端生成 `process-<uuid>.bpmn20.xml`，不信任客户端文件名；显式开启 `flowable.process.enable-safe-xml: true`；使用 DOCTYPE/XXE 载荷集成测试验证拒绝并返回 400。
+- **列表与版本**：`ProcessDefinitionQuery` 按 key 升序、version 降序；`count()` + offset 越界保护；`DeploymentQuery.deploymentIds` 批量获取部署名称/时间（无 N+1）；版本列表按 key 查询、版本号倒序，未知 key 404。
+- **启停语义**：仅定义级 `suspend/activateProcessDefinitionById(id, false, null)`，已有实例继续运行、挂起后禁止新实例；同状态幂等；并发 `FlowableException` 后重查，目标达成则幂等返回，否则 409 `CONFLICT`。
+- **权限与审计**：`workflow:definition:list`（列表/版本只读，不写操作日志）、`workflow:definition:deploy`（部署，`@OperationLog(CREATE, saveParams=false)` 不存 BPMN 正文）、`workflow:definition:update`（启停，`@OperationLog(UPDATE)` 记录 `definitionId`）；全局资源不做数据权限过滤；权限种子留待 Task10.2。
+- **数据库**：复用 `ACT_RE_DEPLOYMENT`/`ACT_RE_PROCDEF`/`ACT_GE_BYTEARRAY`，无 OA 扩展表，无新增 Flyway 迁移（V1–V3 不变）。
+
+### 对外接口
+
+- `POST /api/v1/workflow/definitions/deploy`（`workflow:definition:deploy`，`CREATE` 操作日志）
+- `GET /api/v1/workflow/definitions`（`workflow:definition:list`；`page/size/key/name/status`）
+- `GET /api/v1/workflow/definitions/{key}/versions`（`workflow:definition:list`）
+- `POST /api/v1/workflow/definitions/{definitionId}/suspend`（`workflow:definition:update`，`UPDATE` 操作日志）
+- `POST /api/v1/workflow/definitions/{definitionId}/activate`（`workflow:definition:update`，`UPDATE` 操作日志）
+- OpenAPI `v0.5.0`；既有认证、RBAC、日志、数据权限接口契约不变。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+# 启动 Docker Desktop 与 MySQL/Redis 容器，加载 deploy/.env 并随机生成 OA_JWT_SECRET 后：
+$env:OA_RUN_MYSQL_IT = 'true'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=WorkflowDefinitionHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=DataPermissionMysqlIT,PermissionHttpIT,FlowableIntegrationIT,WorkflowDefinitionHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 核对 ACT_*/sys_* 数据清理并停止容器
+```
+
+### 验证结果摘要
+
+- 单元测试：**85/85 PASS**（`oa-common` 5；`oa-boot` 80 = 原 60 + `ProcessDefinitionServiceTest` 20）；7 模块 `BUILD SUCCESS`，生成可执行 jar
+- 真实环境集成测试：**31/31 PASS**（`WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）
+- `WorkflowDefinitionHttpIT` 验证版本递增与过滤排序分页、版本列表、启停幂等与既有实例可继续流转、畸形/XXE/无流程定义 BPMN 拒绝且无残留、404/校验/未认证统一错误码、无权限 403 不写日志、操作日志字段与部署请求体不入日志、OpenAPI v0.5.0 路径齐全
+- 清理：`ACT_RE_DEPLOYMENT/ACT_RE_PROCDEF/ACT_RU_EXECUTION/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_GE_BYTEARRAY`、`sys_oper_log`、`sys_login_log`、9600 段临时 RBAC 数据均为 0 行；Redis 令牌键清理；容器停止后端口释放
+
+### 已知风险/待确认
+
+- 已按规则完成 Task4.2 并停止，不提前执行 Task4.3；等待用户回复“批准继续 Task4.3”。
+- 其他边界（XMLException 单独捕获、SQL cause 透传、安全 XML、启停仅定义级、权限种子待 Task10.2、列表排序限制、非法 BPMN 的 Flowable 原始 ERROR 日志、无删除/zip/设计器接口）见 `docs/FLOWABLE.md` §9 及本文件“已知风险”Task4.2 条目。
 
 ---
 
