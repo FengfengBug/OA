@@ -27,12 +27,10 @@ const MENU_VIEWS: Record<string, MenuViewDefinition> = {
     },
   },
   'applications/index': {
-    component: () => import('@/views/PlaceholderView.vue'),
-    props: {
-      stage: 'Task5 · 动态表单与业务单据',
-      title: '业务单据',
-      description: '请假、报销、采购/用印与动态表单将在 Task5 中实现。',
-    },
+    component: () => import('@/views/DynamicFormLabView.vue'),
+  },
+  'forms/index': {
+    component: () => import('@/views/DynamicFormLabView.vue'),
   },
   'collaboration/index': {
     component: () => import('@/views/PlaceholderView.vue'),

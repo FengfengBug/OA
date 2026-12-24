@@ -4,6 +4,21 @@ export { clearSession, getSession, setSession, subscribeSession } from './sessio
 export type { AuthSession } from './session'
 export { getMeApi, getMyMenusApi, loginApi, logoutApi } from './auth'
 export { getSystemMenusApi } from './system'
+export {
+  createFormDefinitionDraftApi,
+  getFormDefinitionApi,
+  getPublishedFormDefinitionApi,
+  listFormDefinitionsApi,
+  publishFormDefinitionApi,
+} from './forms'
+export type {
+  CreateFormDefinitionPayload,
+  FormDefinitionDetail,
+  FormDefinitionQuery,
+  FormDefinitionStatus,
+  FormDefinitionSummary,
+  PageResult,
+} from './forms'
 export type {
   AuthTokenResponse,
   CurrentUserResponse,

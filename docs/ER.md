@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
@@ -292,6 +292,27 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 二级索引：`(process_instance_id, occurred_at, id)`（流程时间线）、`(operator_id, action, occurred_at, id)`（我的已办 SQL 分页）、`(business_key)`、`(task_id)`。
 
+### 3.13 `wf_form_definition` 动态表单定义表（Task5.1）
+
+表单定义的不可变版本表。同一 `form_key` 每次创建草稿写入新行并递增 `version`；同一时刻至多一个 `PUBLISHED` 版本（由 `FormDefinitionService` 在事务内维护），发布新版本时旧 `PUBLISHED` 自动归档为 `ARCHIVED`，已归档版本可重新发布用于回滚。不提供原地更新 schema 或删除接口，历史版本全部保留用于追溯。`created_by`/`updated_by` 为逻辑引用 `sys_user.id`，不建外键；表单定义为全局资源，不做数据权限过滤。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `form_key` | VARCHAR(64) | NOT NULL | 表单标识（小写字母开头，仅小写字母/数字/下划线/短横线，同 key 多版本） |
+| `form_name` | VARCHAR(128) | NOT NULL | 表单名称 |
+| `description` | VARCHAR(500) | NULL | 表单说明 |
+| `version` | INT UNSIGNED | NOT NULL | 版本号（同 `form_key` 从 1 递增，服务层上限 9999） |
+| `status` | VARCHAR(16) | NOT NULL DEFAULT `'DRAFT'` | 状态：`DRAFT` 草稿 / `PUBLISHED` 当前发布 / `ARCHIVED` 已归档（CHECK 约束） |
+| `schema_json` | JSON | NOT NULL | 表单定义 JSON（`schemaVersion=1`，服务端严格校验并规范化属性顺序，≤64KB，不存可执行脚本或任意 HTML） |
+| `published_at` | DATETIME | NULL | 发布时间（`PUBLISHED` 或曾发布后归档的版本有值，未发布为 NULL） |
+| `created_by` | BIGINT UNSIGNED | NOT NULL | 创建人用户 ID（逻辑引用） |
+| `updated_by` | BIGINT UNSIGNED | NULL | 最后更新人用户 ID（逻辑引用） |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+| `updated_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP | 更新时间 |
+
+唯一键：`uk_wf_form_definition_key_version (form_key, version)`。二级索引：`idx_wf_form_definition_key_status (form_key, status)`、`idx_wf_form_definition_status (status)`。约束：`chk_wf_form_definition_status CHECK (status IN ('DRAFT','PUBLISHED','ARCHIVED'))`。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
@@ -301,11 +322,12 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - **Task4.1 Flowable 引擎集成（已完成）**：`oa-workflow` 引入 `flowable-spring-boot-starter-process:8.0.0`，启用引擎自管 schema 与异步执行器，关闭 classpath 自动部署；新增 `FlowableDatabaseConfig` 自动绑定当前数据库 catalog；`FlowableIntegrationIT` 验证 BPMN 部署/启动/完成任务/历史查询与级联清理。Flowable 新增 39 张 `ACT_*` 表，Flyway 仍为 V1–V3（无 V4），详见 `docs/FLOWABLE.md`。
 - **Task4.2 流程定义管理（已完成）**：基于 Flowable `RepositoryService` 实现流程定义部署（BPMN XML，服务端生成 `process-<uuid>.bpmn20.xml`）、版本列表、启用/挂起与分页查询；部署/定义/资源字节直接复用 `ACT_RE_DEPLOYMENT`、`ACT_RE_PROCDEF`、`ACT_GE_BYTEARRAY`，**未新增 OA 扩展表与 Flyway 迁移（仍为 V1–V3）**；非法 BPMN/XXE 返回 400 且回滚不残留，启用/挂起仅作用于定义版本不影响已有实例。接口与权限见 `docs/API.md` §4.10–4.14，实现细节见 `docs/FLOWABLE.md` §9。
 - **Task4.3 运行期执行（已完成）**：`WorkflowService` 统一启动/同意/驳回/撤回/转办/加签/委派/催办/抄送命令；Task4.5 起启动与全部命令同事务写入 §3.10–3.12 三张追踪表，流程终态同步更新绑定状态与 `finished_at`；“我的已办”查询切换为 `biz_approval_record` SQL 分页。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限）及两张关联表授权记录。
+- **Task5.1 动态表单定义（已完成）**：新增 §3.13 `wf_form_definition` 表与 `FormDefinitionService`/`FormSchemaValidator`/`FormDefinitionController` 5 个接口；同一 `form_key` 不可变多版本、`DRAFT → PUBLISHED → ARCHIVED` 状态流转与回滚发布；权限 `business:form:list/create/publish`，写操作记 `@OperationLog`，无数据权限与种子数据。前端动态表单渲染器按 `formKey` 读取 `GET /api/v1/forms/definitions/published/{formKey}` 的 `schema` 渲染。详见 `docs/DYNAMIC_FORM.md`。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
@@ -313,3 +335,4 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - 2026-12-24 Flowable 8.0.0 实测（Task4.1）：已有库 `oa` 保持 Flyway V1–V3（9 张 `sys_*` 表），新增 39 张 `ACT_*` 表；`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 共 8 行引擎元数据，`schema.version=common.schema.version=eventregistry.schema.version=8.0.0.0`；流程定义/运行实例/任务/历史/身份业务数据清理后均为 0 行。全新空库 `oa_task41_fresh` 实测 Flyway V1–V3 与 Flowable 39 张 `ACT_*` 表可在同一次启动中自动完成初始化且无 WARN/ERROR（临时库已删除）。
 - 2026-12-24 Flowable 流程定义管理实测（Task4.2）：复用既有 `ACT_RE_DEPLOYMENT`/`ACT_RE_PROCDEF`/`ACT_GE_BYTEARRAY`，无新增表与 Flyway 迁移（仍为 V1–V3）；`WorkflowDefinitionHttpIT` 7/7 验证部署/版本/启停/权限/审计/非法 BPMN 回滚，测试后部署、流程定义、运行/历史、资源字节与 9600 段临时 RBAC 数据均为 0 行。
 - 2026-12-24 工作流追踪落库实测（Task4.5）：Flyway 增量应用 `V4__init_workflow_tracking.sql`，新增 `wf_business_binding`、`wf_process_variable`、`biz_approval_record` 三表（InnoDB + utf8mb4_0900_ai_ci）；`WorkflowTrackingHttpIT` 4/4 与全量 `*IT` 47/47 验证三表写入、状态流转、变量类型往返、已办分页与权限/错误契约，测试后三表与 Flowable 业务表、9800 段临时 RBAC、日志均为 0 行，Redis `oa:auth:*`/`oa:wf:*` 无残留。
+- 2026-12-24 动态表单定义实测（Task5.1）：Flyway 增量应用 `V5__init_form_definition.sql`，新增 `wf_form_definition` 表（InnoDB + utf8mb4_0900_ai_ci、`schema_json` JSON 列、唯一键 `(form_key, version)`、状态索引与 CHECK 约束、无外键）；`FormDefinitionHttpIT` 4/4 与全量 `*IT` 54/54 验证草稿版本递增、发布归档/幂等/回滚、已发布查询、JSON 规范化落库与错误/权限/审计契约，测试后 `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行，Redis 无残留，容器已 `docker compose down`。

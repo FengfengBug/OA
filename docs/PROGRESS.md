@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task4 工作流引擎
-- 当前子任务：Task4.6
+- 当前阶段：Task5 动态表单与业务单据
+- 当前子任务：Task5.1
 - 状态：已完成待审批
-- 最近更新：2026-12-24 15:18
+- 最近更新：2026-12-24 16:06
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -28,8 +28,9 @@
   - [x] Task4.4 实现工作流运行期查询与抄送：`WorkflowQueryService` + `WorkflowQueryController` 4 个分页查询（待办/已办/我发起/抄送我的，分页、条件过滤、当前用户数据隔离）+ `WorkflowExecutionController` 抄送接口 `POST /instances/{processInstanceId}/cc`（锁/幂等/评论持久化）；待办覆盖委派 `PENDING` 与加签参与人，已办覆盖加签中间同意与委派退回；OpenAPI v0.7.0；无新增 Flyway 迁移；单测 110/110、全量集成 43/43
   - [x] Task4.5 实现 `businessKey` 业务绑定、流程变量快照与审批记录落库：Flyway V4 三表（`wf_business_binding`、`wf_process_variable`、`biz_approval_record`）+ `WorkflowTrackingService` + 实体/Mapper；启动支持可选 `businessType` 并写入绑定/变量/`START` 记录；全部命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）同事务写审批记录并流转绑定状态；我的已办切换为审批记录 SQL 分页；新增 `GET /api/v1/workflow/business-bindings/{businessKey}`（`workflow:binding:query`）；OpenAPI v0.8.0；单测 117/117、全量集成 47/47
   - [x] Task4.6 实现流程图节点状态与流转记录 API：新增 `WorkflowDiagramService` 与 5 个 DTO（`WorkflowDiagram/DiagramNode/DiagramEdge/WorkflowTransitions/TransitionRecord`），`WorkflowTrackingService.listApprovalRecords`；新增 `GET /api/v1/workflow/instances/{processInstanceId}/diagram`（节点 `NOT_STARTED/ACTIVE/COMPLETED/TERMINATED`、访问次数/办理人/耗时、连线 `TAKEN/NOT_TAKEN`/条件表达式/默认分支/流转次数）与 `GET /api/v1/workflow/instances/{processInstanceId}/transitions`（审批时间线与模型节点名解析），共用 `workflow:instance:diagram` 只读权限；OpenAPI v0.9.0；无新增 Flyway 迁移；单测 128/128（新增 `WorkflowDiagramServiceTest` 6 项）、全量集成 50/50（新增 `WorkflowDiagramHttpIT` 3 项）
+  - [x] Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器：Flyway V5 `wf_form_definition`（JSON 列、版本唯一键与状态 CHECK）+ `FormSchemaValidator` 严格校验/规范化 + `FormDefinitionService`（草稿版本递增、发布归档/幂等/回滚、已发布查询）+ `FormDefinitionController` 5 个接口与 `business:form:list/create/publish` 权限、操作日志；OpenAPI v0.10.0；前端动态表单引擎（9 种控件、条件可见性、运行时校验、payload 转换）+ `DynamicFormRenderer.vue` + `api/forms.ts` + `DynamicFormLabView.vue`（`applications/index`、`forms/index`）；单测 147/147（新增 19 项）、全量集成 54/54（新增 `FormDefinitionHttpIT` 4 项）、前端 Vitest 14/14、`type-check` 与 `build` 通过
 - 待执行子任务：
-  - [ ] Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器（具体以路线图与用户批准为准）
+  - [ ] Task5.2 实现请假申请：主子表、年假余额扣减、销假、流程启动（具体以路线图与用户批准为准）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -128,6 +129,11 @@
   - Task4.6：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `WorkflowDiagramHttpIT` **3/3 PASS**（随机端口嵌入式 Tomcat，9900 段临时 RBAC 20 个菜单节点含 `workflow:instance:diagram`，BPMN `oaWfItDiagramFlow` 含排他网关条件分支与默认分支）：初始活动节点/办理人/活动任务与 `flowStart` 已流转；部门同意经 `amount >= 1000` 条件分支到总经理节点（部门与网关完成、三条连线 `TAKEN`、默认分支未流转）；总经理同意流程完成且结束节点到达、流转时间线 `START/APPROVE/APPROVE` 节点名/操作人/文案正确；金额 500 默认分支直达结束且总经理节点未到达；总经理驳回到部门后部门节点 `ACTIVE` 且 `visitCount=2`、新活动任务、原总经理节点 `TERMINATED`、`REJECT` 记录 `targetNodeName=部门审批`；撤回后 `WITHDRAWN` 且部门节点 `TERMINATED`；驳回终止后 `REJECTED` 且总经理节点 `TERMINATED`；无关管理员可查、基础用户 `403/40300`、未认证 `401/40100`、不存在 `404/40400`、超长 ID `400/40001`、删除审批记录后空时间线、只读不写日志、OpenAPI `v0.9.0` 含两条新路径
   - Task4.6：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）→ **50/50 PASS**（`WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；无新增 Flyway 迁移（仍为 V1–V4）；既有 4 个 HTTP IT OpenAPI 断言同步为 `v0.9.0`
   - Task4.6：验证后清理：Flowable 运行/历史/活动/评论表、三张追踪表、9900 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:auth:*` 与 `oa:wf:*` 无残留；`docker compose down` 后 3307/6379/8080 均未监听
+  - Task5.1：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，本次全量单元测试 **147/147 PASS**（`oa-common` 5 + `oa-boot` 142 = 原 123 + 新增 `FormSchemaValidatorTest` 11 + `FormDefinitionServiceTest` 8），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task5.1：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `FormDefinitionHttpIT` **4/4 PASS**（随机端口嵌入式 Tomcat，10000 段临时 RBAC 含 `business:form:list/create/publish`）：草稿创建与 schema 规范化落库、同 key 版本递增、列表过滤/分页与 `version` 倒序；发布归档原 `PUBLISHED`、重复发布幂等、归档版本重新发布回滚、已发布查询与未发布 404；schema 不合法/超 64KB/未知属性/条件循环返回 `400/40000` 不落库且写失败审计 `status=0`；Bean Validation/畸形 JSON `400`；未认证 `401/40100`、无权限 `403/40300` 不写日志、详情/发布不存在 `404/40400`；创建/发布操作日志字段与读接口零日志；OpenAPI `v0.10.0` 含 5 个路径；Flyway V5、`schema_json` JSON 列、唯一索引与 CHECK 约束断言
+  - Task5.1：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`）→ **54/54 PASS**（`FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；Flyway 自动应用 V5；既有 5 个 HTTP IT 的 OpenAPI 断言同步为 `v0.10.0`
+  - Task5.1：前端 `pnpm test` → 2 个文件 **14/14 PASS**（`dynamic-form.spec.ts` 10 项 + `DynamicFormRenderer.spec.ts` 4 项，Vitest 5.1.2 + `@vue/test-utils` 2.6.0 + `happy-dom` 21.0.4）；`pnpm type-check` 通过；`pnpm build` 通过（Vite 8.4.5，`DynamicFormLabView` 分包 JS 44.10 kB / gzip 14.39 kB，CSS 16.06 kB / gzip 2.78 kB）
+  - Task5.1：验证后清理：MySQL 核对 `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行，Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听；命名卷保留（V5 迁移记录与空表保留）
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -177,7 +183,7 @@
   - 本机 MySQL80 为已有实例，后续接入所需账号密码须由用户提供并写入未提交的 `.env`，禁止把真实密码提交到仓库
   - 后端启动依赖数据库：`application.yml` 通过环境变量 `OA_DB_PASSWORD`（可选 `OA_DB_USERNAME` / `OA_DB_URL`）注入密码，仓库不含真实密码；本地联调前需启动 Docker Desktop 并 `docker compose up -d`，再从 `deploy/.env` 注入环境变量运行。`mvnw test` 的 6 个单元测试不依赖数据库，可在无容器时运行
   - Task1.5/Task3.2：Knife4j 文档 `/doc.html`、`/swagger-ui/**`、`/v3/api-docs/**` 已在 Task3.2 的 `SecurityConfig` 白名单中显式放行（开发期公开）；生产前应关闭或加访问控制
-  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V5__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V4（`sys_config` + RBAC 六表 + 登录日志/操作日志两表 + 工作流追踪三表），结构说明见 `docs/ER.md`
+  - Flyway 迁移脚本统一放在 `backend/oa-boot/src/main/resources/db/migration/`，后续数据库变更必须新增 `V6__*.sql` 等脚本，禁止手工改库不入脚本；当前已迁移至 V5（`sys_config` + RBAC 六表 + 登录日志/操作日志两表 + 工作流追踪三表 + 动态表单定义一表），结构说明见 `docs/ER.md`
   - 实际数据库为 MySQL 8.4.13 LTS（Task1.4 已记录），总纲旧文字写 MySQL 8.0；本任务 JDBC/Flyway 在 8.4.13 实测通过
 - Task3.4：数据权限是显式 opt-in（只对标注 `@DataPermission` 的 Mapper 语句生效）；未标注的 Mapper、`JdbcTemplate`、原生 JDBC 不会自动隔离。Task5 业务单据（请假/报销/采购/用印）及后续所有需隔离的列表、详情、导出、修改、删除语句必须标注注解，并确保业务表包含 `created_by`/`dept_id`（或显式指定列名）；服务层创建单据时写入当前用户 ID 与部门 ID
   - Task3.4：单条语句只支持一个 `@DataPermission` 规则（一个物理表）；多表关联仅过滤目标表；纯 XML 且无对应 Java Mapper 方法的语句不会被识别，需要时拆分查询或扩展注册机制
@@ -230,6 +236,74 @@
   - Task4.6：流程图仅展开主流程顶层节点与顺序流，子流程内部/边界事件细节不展开；历史未记录 `sequenceFlow` 时按相邻活动反推（经网关取最短路径），并行分支同时汇入同一节点且网关活动未记录时存在路径判定局限；每实例查询全量历史活动与运行期任务，暂不做缓存/批量聚合
   - Task4.6：读取审批记录/历史流程的流程状态口径与 `WorkflowQueryService` 保持一致（`withdraw` 评论 → `WITHDRAWN`；`deleteReason` 以“驳回”开头 → `REJECTED`）；`workflow:instance:diagram` 权限种子与 Task6.3 前端 SVG 流程图不在本轮范围；OpenAPI 升至 `v0.9.0`，既有 4 个 HTTP IT 断言已同步
   - Task4.6 等待：用户批准继续 Task5.1（不得提前开发动态表单与业务单据）
+  - Task5.1：表单定义为全局资源，不做数据权限过滤；访问控制仅靠 `business:form:list/create/publish`，权限与菜单种子留待 Task10.2；`FormDefinitionHttpIT` 使用 10000 段临时 RBAC 并已清理
+  - Task5.1：表单定义版本行不可变，无删除与原地修改接口；同一 `formKey` 并发创建由 `(form_key, version)` 唯一键保护，冲突返回 `409/40900`；版本上限 9999；发布时旧 `PUBLISHED` 归档，重复发布幂等，已归档版本可重发回滚（当前不校验回滚目标与已发布版本的版本高低）
+  - Task5.1：schema 校验规则在服务端 `FormSchemaValidator` 与前端 `schema.ts`/`visibility.ts`/`validation.ts` 双端实现，必须保持契约一致；只支持 `schemaVersion=1`，未知属性一律拒绝，整体 ≤64KB、最多 60 字段/50 选项、条件组仅单层最多 8 条；`pattern` 仅作正则校验、不执行脚本表达式或任意 HTML；后续扩展字段类型/校验键/操作符需同步改两端与测试
+  - Task5.1：前端动态表单请求后端已发布版本使用 `GET /api/v1/forms/definitions/published/{formKey}`，按 `business:form:list` 控制；`DynamicFormRenderer.vue` 隐藏字段保留内存但不参与校验、不进 payload，必填 `switch` 语义为必须开启，`validation.message` 仅用于格式/范围错误；修改语义时同步 `dynamic-form.spec.ts` 与 `DynamicFormRenderer.spec.ts`
+  - Task5.1：前端新增 Vitest 5.1.2 / `@vue/test-utils` 2.6.0 / `happy-dom` 21.0.4 为 devDependencies，`pnpm-lock.yaml` 已更新；实验室页面仅登记组件白名单 `applications/index` 与别名 `forms/index`，真实路由/侧栏仍需 Task10.2 配置 `sys_menu`（path/component/permission），当前无种子时可作为组件与 API 验证页
+  - Task5.1 等待：用户批准继续 Task5.2（不得提前开发请假申请与业务流程）
+
+---
+
+## Task5.1 执行记录（2026-12-24 16:06）
+
+### 新增/修改文件
+
+- `backend/oa-boot/src/main/resources/db/migration/V5__init_form_definition.sql`（新建）：`wf_form_definition`（JSON 列 `schema_json`、唯一键 `(form_key, version)`、状态索引、CHECK 约束、无外键）
+- `backend/oa-business/src/main/java/com/oa/business/form/entity/FormDefinition.java`、`mapper/FormDefinitionMapper.java`、`service/FormConstants.java`、`dto/FormDefinitionSummary.java`、`dto/FormDefinitionDetail.java`（新建）
+- `backend/oa-business/src/main/java/com/oa/business/form/service/FormSchemaValidator.java`、`FormDefinitionService.java`（新建）：schema 严格校验/规范化；草稿版本递增、分页、详情、已发布查询、发布归档/幂等/回滚
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/form/CreateFormDefinitionRequest.java`、`controller/FormDefinitionController.java`（新建）：`/api/v1/forms/definitions` 5 个接口、`business:form:list/create/publish` 权限与操作日志
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.9.0` → `v0.10.0`
+- `backend/oa-boot/src/test/java/com/oa/business/form/service/FormSchemaValidatorTest.java`（11 项）、`FormDefinitionServiceTest.java`（8 项）（新建）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/FormDefinitionHttpIT.java`（新建，4 项，10000 段临时 RBAC）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java`、`WorkflowExecutionHttpIT.java`、`WorkflowDiagramHttpIT.java`、`WorkflowQueryHttpIT.java`、`WorkflowTrackingHttpIT.java`（修改）：OpenAPI 断言同步 `v0.10.0`
+- 前端 `src/components/dynamic-form/{types,schema,visibility,validation,values,samples,index}.ts`、`DynamicFormRenderer.vue`、`__tests__/dynamic-form.spec.ts`（10 项）、`__tests__/DynamicFormRenderer.spec.ts`（4 项）（新建）
+- 前端 `src/api/forms.ts`、`src/views/DynamicFormLabView.vue`（新建）；`src/api/index.ts`、`src/router/menuRegistry.ts`、`package.json`、`pnpm-lock.yaml`（修改：导出表单 API、登记 `applications/index` 与 `forms/index`、新增 `test` 脚本及 Vitest/@vue/test-utils/happy-dom devDependencies）
+- `docs/DYNAMIC_FORM.md`（新建）；`docs/API.md`（新增 §4.19、§7.11，代码索引与 OpenAPI 版本同步）、`docs/ER.md`（新增 §3.13、V5 基线与验证）、`docs/PROGRESS.md`（修改）
+
+### 关键设计决策
+
+- **表与版本模型**：采用总纲表名 `wf_form_definition`，Flyway V5 独立迁移不改 V1–V4；每次创建产生不可变 `DRAFT` 新版本（`form_key` 内版本号递增，上限 9999）；发布时同 key 原 `PUBLISHED` 归档为 `ARCHIVED`、目标置 `PUBLISHED` 并记 `published_at`；重复发布幂等、已归档版本可重新发布回滚；并发创建冲突由唯一键兜底 `409/40900`。
+- **Schema 严格校验与规范化**：根/字段未知属性白名单拒绝、固定属性顺序输出、补齐默认值；支持 9 种字段、选项类型/重复判定、按类型 `validation`/`defaultValue` 约束、单层条件组（最多 8 条）与 11 个操作符、目标类型兼容性、依赖环检测、整体 ≤65536 字节；不执行脚本/表达式或任意 HTML。
+- **权限与审计**：表单定义为全局资源不做数据权限；读接口 `business:form:list` 不写日志；创建 `business:form:create`、发布 `business:form:publish` 标注 `@OperationLog`（模块 `动态表单`）；权限种子留待 Task10.2。
+- **前端引擎**：`schema.ts` 与后端规则对齐；条件可见性、运行时校验、默认值/外部值合并与数值 payload 转换独立成模块；隐藏字段保留内存但不校验、不进入 payload；`DynamicFormRenderer` 暴露 `validate/reset/getValues/setValues`，支持 9 种控件与双列 `span`；仅消费声明式 JSON。
+- **实验室页**：内置“员工请假申请/设备报修申请”示例，支持 JSON 编辑严格校验实时渲染、payload 预览与后端 API 面板（按权限控制加载已发布/保存草稿/发布）；`menuRegistry.ts` 以 `applications/index` 接入并登记别名 `forms/index`。
+
+### 对外接口
+
+- `POST /api/v1/forms/definitions`（`business:form:create`）→ `Result<FormDefinitionDetail>`：创建草稿版本
+- `GET /api/v1/forms/definitions`（`business:form:list`）→ `Result<PageResult<FormDefinitionSummary>>`：`page/size/formKey/formName/status`，`formKey` 升序、`version` 倒序
+- `GET /api/v1/forms/definitions/{id}`、`GET /api/v1/forms/definitions/published/{formKey}`（`business:form:list`）→ `Result<FormDefinitionDetail>`
+- `POST /api/v1/forms/definitions/{id}/publish`（`business:form:publish`）→ `Result<FormDefinitionDetail>`：发布/回滚归档版本
+- 错误：`400/40000 表单定义不合法：...`、`400/40000 表单状态只支持 DRAFT/PUBLISHED/ARCHIVED`、`400/40001` 参数校验、`401/40100`、`403/40300`、`404/40400`、`409/40900`；OpenAPI `v0.10.0`；Flyway V5。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B clean package
+# 启动 Docker MySQL/Redis 并加载 deploy/.env 与 OA_RUN_MYSQL_IT=true 后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=FormDefinitionHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+cd D:\Project\Java\OA\frontend
+pnpm test
+pnpm type-check
+pnpm build
+# 清理：docker compose down
+```
+
+### 验证结果摘要
+
+- 后端单元测试与打包：`.\mvnw.cmd -B clean package` → 7 模块 BUILD SUCCESS，**147/147 PASS**（`oa-common` 5 + `oa-boot` 142，含新增 `FormSchemaValidatorTest` 11/11、`FormDefinitionServiceTest` 8/8），生成可执行 `oa-boot-0.1.0-SNAPSHOT.jar`
+- 真实环境集成测试：`FormDefinitionHttpIT` **4/4 PASS**；全量 `*IT` **54/54 PASS**（9 个测试类：`FormDefinitionHttpIT` 4 + 既有 8 类 50）；Flyway 自动应用 V5，`schema_json` 为 MySQL JSON 列、唯一索引与 CHECK 生效
+- 前端：`pnpm test` **14/14 PASS**（`dynamic-form.spec.ts` 10 + `DynamicFormRenderer.spec.ts` 4）；`pnpm type-check` 通过；`pnpm build` 通过（`DynamicFormLabView` 懒加载分包 JS 44.10 kB / gzip 14.39 kB，CSS 16.06 kB / gzip 2.78 kB）
+- 清理：MySQL `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均 0 行；Redis `oa:*` 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听，命名卷保留
+
+### 已知风险/待确认
+
+- 已按规则完成 Task5.1 并停止，不提前执行 Task5.2；等待用户回复“批准继续 Task5.2”。
+- 双端 schema 规则须同步维护、表单不可变版本/回滚/无删除、全局资源权限边界、动态表单实验室菜单种子留待 Task10.2 等详见 `docs/DYNAMIC_FORM.md` §7 与顶部“已知风险”。
 
 ---
 
@@ -1728,4 +1802,4 @@ OA/
 
 ## 下一步
 
-- 下一子任务：Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.1”后才可执行）。
+- 下一子任务：Task5.2 实现请假申请：主子表、年假余额扣减、销假、流程启动（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.2”后才可执行）。
