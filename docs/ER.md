@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）+ `V7__init_expense_application.sql`（`biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 3 张报销业务表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
@@ -375,6 +375,66 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 
 唯一键：`uk_biz_leave_apply_detail_slot (apply_id, leave_date, period)`。二级索引：`idx_biz_leave_apply_detail_date (leave_date)`。约束：`chk_biz_leave_apply_detail_period CHECK (period IN ('FULL','AM','PM'))`、`chk_biz_leave_apply_detail_days CHECK ((period = 'FULL' AND days = 1.0) OR (period IN ('AM','PM') AND days = 0.5))`。
 
+### 3.17 `biz_expense_apply` 报销申请主表（Task5.3）
+
+一次报销申请一条主记录；`apply_no` 同时作为 Flowable 流程 `businessKey`。`total_amount` 服务端按明细求和（不接收客户端总金额）；`created_by`、`dept_id` 为数据权限归属列（§4 数据权限拦截器依赖）；`request_id` 支持 `Idempotency-Key` 幂等。`status` 当前由提交初始化为 `RUNNING`，审批回调更新留待 Task5.5；`payment_status` 初始化为 `UNPAID`，打款动作写入 `paid_at`/`paid_by` 留待后续任务。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `apply_no` | VARCHAR(32) | NOT NULL, UNIQUE | 报销单号 `EX-YYYYMMDD-<8位大写十六进制>`，流程 `businessKey` |
+| `applicant_id` / `applicant_name` | BIGINT UNSIGNED / VARCHAR(64) | NOT NULL | 申请人用户 ID 与姓名快照 |
+| `dept_id` / `dept_name` | BIGINT UNSIGNED / VARCHAR(100) | NOT NULL / NULL | 申请人部门 ID（数据权限归属部门列）与名称快照 |
+| `title` / `remark` | VARCHAR(128) / VARCHAR(500) | NOT NULL / NULL | 报销标题/事由（必填）与备注 |
+| `total_amount` | DECIMAL(12,2) | NOT NULL | 明细汇总金额（元）；`> 0` 且 `<= 9999999.99` |
+| `status` | VARCHAR(16) | NOT NULL DEFAULT `'RUNNING'` | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN` |
+| `payment_status` | VARCHAR(16) | NOT NULL DEFAULT `'UNPAID'` | `UNPAID` 未打款 / `PAID` 已打款 |
+| `process_definition_key` | VARCHAR(64) | NOT NULL | 流程定义 key（默认 `expenseFlow`） |
+| `process_instance_id` | VARCHAR(128) | NULL | 流程实例 ID（流程启动成功后写入） |
+| `request_id` | VARCHAR(64) | NULL | 提交幂等键（同创建人唯一） |
+| `paid_at` / `paid_by` | DATETIME / BIGINT UNSIGNED | NULL | 打款时间 / 打款操作人用户 ID（预留） |
+| `deleted` | TINYINT UNSIGNED | NOT NULL DEFAULT 0 | 逻辑删除：0 未删除 / 1 已删除 |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | NOT NULL / NULL | 创建人（数据权限归属人列）/ 最后更新人 |
+| `created_at` / `updated_at` | DATETIME | 默认当前时间 / ON UPDATE | 创建 / 更新时间 |
+
+唯一键：`uk_biz_expense_apply_no (apply_no)`、`uk_biz_expense_apply_requester_request (created_by, request_id)`。二级索引：`idx_biz_expense_apply_applicant (applicant_id, created_at)`、`idx_biz_expense_apply_dept (dept_id, created_at)`、`idx_biz_expense_apply_status (status)`、`idx_biz_expense_apply_payment (payment_status)`、`idx_biz_expense_apply_process (process_instance_id)`。约束：`chk_biz_expense_apply_status`、`chk_biz_expense_apply_payment`、`chk_biz_expense_apply_amount CHECK (total_amount > 0 AND total_amount <= 9999999.99)`、`chk_biz_expense_apply_deleted CHECK (deleted IN (0,1))`。
+
+### 3.18 `biz_expense_item` 报销明细子表（Task5.3）
+
+按提交顺序逐行保存费用明细，与主表一对多；外键 `fk_biz_expense_item_apply` 引用 `biz_expense_apply(id)`，`ON DELETE CASCADE`。金额由服务端按两位小数规范化并汇总；单条服务层上限 `1000000.00`，表级 CHECK 上限 `9999999.99`（与主表汇总上限一致）。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `apply_id` | BIGINT UNSIGNED | NOT NULL, FK → `biz_expense_apply.id` | 所属报销申请主表 ID（CASCADE） |
+| `sort_order` | INT UNSIGNED | NOT NULL DEFAULT 0 | 明细顺序（从 0 开始） |
+| `expense_date` | DATE | NOT NULL | 费用发生日期（服务层校验 2000–2100 且不晚于当天） |
+| `category` | VARCHAR(16) | NOT NULL | `TRAVEL`/`TRANSPORT`/`HOTEL`/`MEAL`/`OFFICE`/`COMMUNICATION`/`OTHER` |
+| `description` | VARCHAR(200) | NOT NULL | 费用说明 |
+| `amount` | DECIMAL(12,2) | NOT NULL | 费用金额（元） |
+| `remark` | VARCHAR(200) | NULL | 明细备注 |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+
+索引：`idx_biz_expense_item_apply (apply_id, sort_order, id)`、`idx_biz_expense_item_date (expense_date)`。约束：`fk_biz_expense_item_apply`（`ON DELETE CASCADE`）、`chk_biz_expense_item_category`（类别枚举）、`chk_biz_expense_item_amount CHECK (amount > 0 AND amount <= 9999999.99)`。
+
+### 3.19 `biz_expense_invoice` 报销发票元数据表（Task5.3）
+
+仅保存发票元数据，二进制内容存 MinIO（对象键 `expense-invoices/yyyy/MM/<32位小写十六进制>.<pdf|jpg|png>`）；上传时 `apply_id = NULL`（仅上传人可见/可删），提交报销时原子绑定到主表；已绑定发票不可删除，下载按所属报销申请数据权限校验。`content_type` 为服务端按魔数识别（忽略客户端声明），`sha256` 为文件摘要小写十六进制。外键 `fk_biz_expense_invoice_apply` 引用 `biz_expense_apply(id)`，`ON DELETE CASCADE`。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK, AUTO_INCREMENT | 主键 |
+| `apply_id` | BIGINT UNSIGNED | NULL, FK → `biz_expense_apply.id` | 绑定后的报销申请 ID；未提交时 `NULL`（CASCADE） |
+| `uploaded_by` | BIGINT UNSIGNED | NOT NULL | 上传人用户 ID（逻辑引用） |
+| `original_name` | VARCHAR(255) | NOT NULL | 原始文件名（去除路径/trim/拒绝控制字符） |
+| `object_key` | VARCHAR(500) | NOT NULL, UNIQUE | MinIO 对象键 |
+| `content_type` | VARCHAR(128) | NOT NULL | `application/pdf` / `image/jpeg` / `image/png` |
+| `size_bytes` | BIGINT UNSIGNED | NOT NULL | 文件字节数（>0） |
+| `sha256` | CHAR(64) | NOT NULL | 文件 SHA-256 小写十六进制（长度 64） |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 上传时间 |
+
+唯一键：`uk_biz_expense_invoice_object_key (object_key)`。索引：`idx_biz_expense_invoice_apply (apply_id)`、`idx_biz_expense_invoice_uploader (uploaded_by, created_at)`。约束：`fk_biz_expense_invoice_apply`（`ON DELETE CASCADE`）、`chk_biz_expense_invoice_size CHECK (size_bytes > 0)`、`chk_biz_expense_invoice_content_type`（三种 MIME）、`chk_biz_expense_invoice_sha256 CHECK (CHAR_LENGTH(sha256) = 64)`。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
@@ -386,11 +446,12 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - **Task4.3 运行期执行（已完成）**：`WorkflowService` 统一启动/同意/驳回/撤回/转办/加签/委派/催办/抄送命令；Task4.5 起启动与全部命令同事务写入 §3.10–3.12 三张追踪表，流程终态同步更新绑定状态与 `finished_at`；“我的已办”查询切换为 `biz_approval_record` SQL 分页。
 - **Task5.1 动态表单定义（已完成）**：新增 §3.13 `wf_form_definition` 表与 `FormDefinitionService`/`FormSchemaValidator`/`FormDefinitionController` 5 个接口；同一 `form_key` 不可变多版本、`DRAFT → PUBLISHED → ARCHIVED` 状态流转与回滚发布；权限 `business:form:list/create/publish`，写操作记 `@OperationLog`，无数据权限与种子数据。前端动态表单渲染器按 `formKey` 读取 `GET /api/v1/forms/definitions/published/{formKey}` 的 `schema` 渲染。详见 `docs/DYNAMIC_FORM.md`。
 - **Task5.2 请假申请（已完成）**：新增 §3.14–§3.16 三张表与 `LeaveDateCalculator`/`LeaveApplicationService`/`LeaveApplicationController` 5 个接口；提交按工作日展开明细写入主子表，年假原子冻结余额并同事务启动 `leaveFlow` 流程（>3 天经部门负责人后流转总经理），`Idempotency-Key` 重放不重复冻结/启动；销假仅本人且 `APPROVED` 可办理，年假原子恢复 `used_days`；列表/详情经 `@DataPermission(table="biz_leave_apply")` 按 `created_by`/`dept_id` 过滤；权限 `business:leave:list/create/cancel`，写操作记 `@OperationLog`，无种子数据。审批回调监听器与余额冻结→已用结算留待 Task5.5；前端发起页留待 Task6.4。详见 `docs/LEAVE.md`。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`）及两张关联表授权记录。
+- **Task5.3 报销申请（已完成）**：新增 §3.17–§3.19 三张表与 `ExpenseAmountCalculator`/`ExpenseInvoiceService`/`ExpenseApplicationService`/`ExpenseApplicationController` 6 个操作（5 个路径）；提交按明细服务端汇总金额写入主子表，先上传发票元数据（MinIO 存对象）再在提交时原子绑定并同事务启动 `expenseFlow` 流程（>5000 经部门负责人后流转财务，否则部门审批后直接结束），`Idempotency-Key` 重放不重复写库/绑定/启动；列表/详情经 `@DataPermission(table="biz_expense_apply")` 按 `created_by`/`dept_id` 过滤，已绑定发票下载按所属报销申请数据权限校验；权限 `business:expense:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调监听器、`payment_status` 打款流转与前端报销页留待后续任务。详见 `docs/EXPENSE.md`。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`、`business:expense:list/create`）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`、`V7__init_expense_application.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
@@ -400,3 +461,4 @@ Task4.1 集成 Flowable 8.0.0（`flowable-spring-boot-starter-process`），应�
 - 2026-12-24 工作流追踪落库实测（Task4.5）：Flyway 增量应用 `V4__init_workflow_tracking.sql`，新增 `wf_business_binding`、`wf_process_variable`、`biz_approval_record` 三表（InnoDB + utf8mb4_0900_ai_ci）；`WorkflowTrackingHttpIT` 4/4 与全量 `*IT` 47/47 验证三表写入、状态流转、变量类型往返、已办分页与权限/错误契约，测试后三表与 Flowable 业务表、9800 段临时 RBAC、日志均为 0 行，Redis `oa:auth:*`/`oa:wf:*` 无残留。
 - 2026-12-24 动态表单定义实测（Task5.1）：Flyway 增量应用 `V5__init_form_definition.sql`，新增 `wf_form_definition` 表（InnoDB + utf8mb4_0900_ai_ci、`schema_json` JSON 列、唯一键 `(form_key, version)`、状态索引与 CHECK 约束、无外键）；`FormDefinitionHttpIT` 4/4 与全量 `*IT` 54/54 验证草稿版本递增、发布归档/幂等/回滚、已发布查询、JSON 规范化落库与错误/权限/审计契约，测试后 `wf_form_definition`、10000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行，Redis 无残留，容器已 `docker compose down`。
 - 2026-12-24 请假申请实测（Task5.2）：Flyway 增量应用 `V6__init_leave_application.sql`，新增 `leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 三张表（InnoDB + utf8mb4_0900_ai_ci、唯一键、明细外键 `ON DELETE CASCADE`、多组 CHECK 约束）；`LeaveApplicationHttpIT` 5/5 与全量 `*IT` 59/59 验证主子表写入、年假冻结/恢复、幂等重放、流程启动回滚与长假分支、数据权限与销假状态机，测试后三表、11000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis 无残留，容器已 `docker compose down`。
+- 2026-12-24 报销申请实测（Task5.3）：Flyway 增量应用 `V7__init_expense_application.sql`，新增 `biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 三张表（InnoDB + utf8mb4_0900_ai_ci、3 个唯一键、2 个 `ON DELETE CASCADE` 外键、9 个 CHECK 约束）；`ExpenseApplicationHttpIT` 6/6 与全量 `*IT`（11 个测试类）65/65 验证主子表写入与金额汇总、真实 MinIO 发票上传/下载/删除、发票原子绑定、幂等重放、流程启动回滚与大额财务分支、数据权限与分页详情；测试后三表、12000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis `oa:*` 无残留，MinIO `expense-invoices/` 对象 0 个（桶保留），容器已 `docker compose down`（3307/6379/9000/9001/8080/5173 均空闲，命名卷保留）。

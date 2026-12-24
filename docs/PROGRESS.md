@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task5 动态表单与业务单据
-- 当前子任务：Task5.2
+- 当前子任务：Task5.3
 - 状态：已完成待审批
-- 最近更新：2026-12-24 16:33
+- 最近更新：2026-12-24 17:01
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -30,8 +30,9 @@
   - [x] Task4.6 实现流程图节点状态与流转记录 API：新增 `WorkflowDiagramService` 与 5 个 DTO（`WorkflowDiagram/DiagramNode/DiagramEdge/WorkflowTransitions/TransitionRecord`），`WorkflowTrackingService.listApprovalRecords`；新增 `GET /api/v1/workflow/instances/{processInstanceId}/diagram`（节点 `NOT_STARTED/ACTIVE/COMPLETED/TERMINATED`、访问次数/办理人/耗时、连线 `TAKEN/NOT_TAKEN`/条件表达式/默认分支/流转次数）与 `GET /api/v1/workflow/instances/{processInstanceId}/transitions`（审批时间线与模型节点名解析），共用 `workflow:instance:diagram` 只读权限；OpenAPI v0.9.0；无新增 Flyway 迁移；单测 128/128（新增 `WorkflowDiagramServiceTest` 6 项）、全量集成 50/50（新增 `WorkflowDiagramHttpIT` 3 项）
   - [x] Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器：Flyway V5 `wf_form_definition`（JSON 列、版本唯一键与状态 CHECK）+ `FormSchemaValidator` 严格校验/规范化 + `FormDefinitionService`（草稿版本递增、发布归档/幂等/回滚、已发布查询）+ `FormDefinitionController` 5 个接口与 `business:form:list/create/publish` 权限、操作日志；OpenAPI v0.10.0；前端动态表单引擎（9 种控件、条件可见性、运行时校验、payload 转换）+ `DynamicFormRenderer.vue` + `api/forms.ts` + `DynamicFormLabView.vue`（`applications/index`、`forms/index`）；单测 147/147（新增 19 项）、全量集成 54/54（新增 `FormDefinitionHttpIT` 4 项）、前端 Vitest 14/14、`type-check` 与 `build` 通过
   - [x] Task5.2 实现请假申请：Flyway V6 三表（`leave_balance` 年假余额、`biz_leave_apply` 主表、`biz_leave_apply_detail` 明细表）+ `LeaveDateCalculator` 工作日/时段/销假计算 + `LeaveApplicationService`（主子表落库、年假原子冻结/恢复、幂等重放、流程启动、销假）+ `LeaveApplicationController` 5 个接口与 `business:leave:list/create/cancel` 权限、数据权限、操作日志 + `leaveFlow` BPMN 模板（≤3 天部门负责人审批，>3 天增加总经理审批）；OpenAPI v0.11.0；单测 168/168（新增 21 项）、全量集成 59/59（新增 `LeaveApplicationHttpIT` 5 项）
+  - [x] Task5.3 实现报销申请：Flyway V7 三表（`biz_expense_apply` 主表、`biz_expense_item` 明细子表、`biz_expense_invoice` 发票元数据）+ `ExpenseAmountCalculator` 金额规范化/汇总 + `ExpenseInvoiceService`（MinIO 上传/下载/删除、扩展名+魔数+大小+数量校验）+ `ExpenseApplicationService`（主子表落库、发票原子绑定、审批人解析、幂等重放、流程启动）+ `ExpenseApplicationController` 6 个操作（5 路径）与 `business:expense:list/create` 权限、数据权限、操作日志 + `expenseFlow` BPMN 模板（部门负责人审批，>5000 增加财务会签）；`MinioProperties`/`MinioExpenseInvoiceStorage`（`io.minio:minio:9.0.4` + `okhttp-jvm:5.5.1`）；OpenAPI v0.12.0；单测 190/190（新增 27 项）、全量集成 65/65（新增 `ExpenseApplicationHttpIT` 6 项，真实 MinIO）
 - 待执行子任务：
-  - [ ] Task5.3（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.3”）
+  - [ ] Task5.4 实现采购/用印申请（金额阈值分支、多级会签）（等待用户回复“批准继续 Task5.4”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -139,6 +140,10 @@
   - Task5.2：真实 MySQL 8.4.13 + Redis 7.4.12 集成测试 `LeaveApplicationHttpIT` **5/5 PASS**（随机端口嵌入式 Tomcat，11000 段临时 RBAC 含 `business:leave:list/create/cancel`，部署前缀 `OA-LV-IT-`）：年假余额初始 `initialized=false`；3 天年假提交生成 3 条 FULL 明细、原子冻结 3 天（可用 2/5）、绑定 `leaveFlow/leaveForm/leave/RUNNING` 与变量快照、`deptApprove` 待办；同幂等键重放不重复冻结/启动、新键余额不足 `400/40000` 不落库并写失败审计、病假不动余额、创建操作日志与只读零日志；流程定义未部署回滚主表/明细/余额/绑定并写失败审计、同键重试成功、2 天病假部门审批后结束、5 天事假带 `gmApprover` 经部门审批流转总经理并结束、Task5.5 前请假单保持 `RUNNING`；`SELF/DEPT/DEPT_AND_CHILD/ALL` 列表与详情隔离、过滤/分页/排序、`401/40100`、`403/40300` 不写日志、Bean Validation `40001` 与领域校验 `40000`、非法状态/关键字/不存在 404；模拟 `APPROVED` 且 `frozen→used` 后仅本人可销假、无可销天数 400、实际结束 `2026-12-29 AM` 取消 1.5 天并恢复 `used_days`、重复销假与 `RUNNING` 销假 `409/40900`、销假操作日志字段；OpenAPI `v0.11.0` 含 5 个路径；Flyway V6 三表/唯一键/外键 CASCADE/CHECK 结构断言
   - Task5.2：全量集成测试（`OA_RUN_MYSQL_IT=true`，`*IT`，10 个测试类）→ **59/59 PASS**（`LeaveApplicationHttpIT` 5 + `FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；既有 6 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.11.0`；Flyway 自动应用 V6
   - Task5.2：验证后清理：MySQL 核对 `biz_leave_apply`/`biz_leave_apply_detail`/`leave_balance`、三张工作流追踪表、Flowable 运行/历史表、11000 段临时 RBAC、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173 均未监听；命名卷保留（V6 迁移记录与空表保留）
+  - Task5.3：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，全量单元测试 **190/190 PASS**（新增 `ExpenseAmountCalculatorTest` 6 + `ExpenseInvoiceServiceTest` 10 + `ExpenseApplicationServiceTest` 11 = 27 项；原有 163 项全部回归）
+  - Task5.3：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 集成测试 `ExpenseApplicationHttpIT` **6/6 PASS**（随机端口嵌入式 Tomcat，12000 段临时 RBAC 含 `business:expense:list/create` 与 `FINANCE` 角色，部署前缀 `OA-EX-IT-`，MinIO 测试桶 `oa-it-test`）：真实 MinIO 发票上传/下载/删除与 PDF/PNG/JPEG 魔数识别、忽略客户端 `Content-Type`、空文件/非法扩展名/魔数不匹配/超 10MB 拒绝、跨用户 404、无权限 403、未认证 401、下载响应头与字节一致、删除后 `NoSuchKey`、上传/删除操作日志；小额两明细汇总 2000.50（忽略客户端伪造 `totalAmount`）绑定两发票、流程绑定 `expenseFlow/expenseForm/expense/RUNNING`、变量快照 `needFinance=false`、`deptApprove` 待办、同键幂等重放、已绑定发票复用 409、他人发票 400、非法日期/类别/三位小数/空明细 400、提交日志；5000.01 解析 `FINANCE` 角色审批人并 `needFinance=true` 经部门审批流转 `financeApprove`，恰好 5000.00 部门审批直接结束，停用财务用户后大额提交 400 不落库；流程未部署提交 404 整体回滚且发票 `apply_id=NULL`/对象保留可复用，部署后同键重试成功；`SELF/DEPT/DEPT_AND_CHILD/ALL` 列表/详情/已绑定发票下载隔离、状态/打款状态/标题/单号/姓名过滤、分页校验、已绑定不可删 409、未绑定仅上传人、只读零日志；OpenAPI `v0.12.0` 5 路径 6 操作与 Flyway V7 三表/唯一键/CASCADE 外键/CHECK 结构断言
+  - Task5.3：全量集成测试（`*IT`，11 个测试类）→ **65/65 PASS**（`ExpenseApplicationHttpIT` 6 + `LeaveApplicationHttpIT` 5 + `FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；既有 7 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.12.0`；Flyway 自动应用 V7
+  - Task5.3：验证后清理：MySQL 核对 `biz_expense_apply`/`biz_expense_item`/`biz_expense_invoice`、三张工作流追踪表、Flowable 运行/历史表（`EX-%`）、12000 段临时 RBAC、`OA-EX-IT-` 部署、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；MinIO `expense-invoices/` 对象 0 个（桶保留）；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听；命名卷 `oa_mysql_data`/`oa_redis_data`/`oa_minio_data` 保留
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -256,6 +261,87 @@
   - Task5.2：OpenAPI 升至 `v0.11.0`，既有 6 个含 OpenAPI 断言的 HTTP IT（`FormDefinitionHttpIT`、`WorkflowDefinitionHttpIT`、`WorkflowExecutionHttpIT`、`WorkflowQueryHttpIT`、`WorkflowDiagramHttpIT`、`WorkflowTrackingHttpIT`）已同步；后续新增接口继续递增版本并同步全部 IT 断言
   - Task5.2：本任务仅后端，未改前端；发起申请动态表单页属 Task6.4，请假前端列表/详情/销假交互也不在 Task5.2 范围；`oa.leave.*` 配置在 `application.yml`（流程 key/formKey/businessType/总经理角色/默认年假额度/天数与跨度上限）
   - Task5.2 等待：用户批准继续 Task5.3（不得提前开发 Task5.3 及后续子任务）
+  - Task5.3：Flyway V7 新增 `biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 三表；`apply_no`（`EX-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，`created_by`/`dept_id` 为数据权限归属列；明细 1–50 条、七类费用类别、`expense_date` 2000–2100 且不晚于当天；单条服务层上限 `1000000.00`、整单汇总上限 `9999999.99`、超过两位小数直接拒绝，总金额由服务端按明细汇总（请求不接收 `totalAmount`）
+  - Task5.3：发票先上传后绑定：`POST /api/v1/expenses/invoices`（multipart 字段 `file`，默认上限 10MB、单用户未绑定上限 50 张）仅接受扩展名 `pdf/jpg/jpeg/png` 且魔数匹配的真实文件，服务端忽略客户端 `Content-Type` 并重新识别；对象键 `expense-invoices/yyyy/MM/<32位小写十六进制>.<pdf|jpg|png>`，元数据存 `biz_expense_invoice`（`sha256` 小写、`object_key` 唯一）；提交时 `invoiceIds` 默认最多 20 张且原子 `UPDATE ... WHERE uploaded_by=? AND apply_id IS NULL AND id IN (...)` 绑定；已绑定不可删，下载按所属报销申请数据权限；仅上传人可删未绑定发票，先条件删元数据再删 MinIO 对象（删除失败抛异常回滚）；元数据插入失败补偿删除已上传对象
+  - Task5.3：MinIO 适配 `MinioExpenseInvoiceStorage` 使用 `io.minio:minio:9.0.4` + 显式 `com.squareup.okhttp3:okhttp-jvm:5.5.1`（okhttp 5.5.1 的 `okhttp` 制品仅为 KMP 元数据，Maven 不解析 Gradle module 元数据，缺 `okhttp-jvm` 会编译报 `okhttp3.MediaType/HttpUrl` 缺失）；`MinioClient` 惰性创建、首次操作确保桶存在；未配置凭据或 MinIO 不可用返回 `500/50000`，应用启动不探测 MinIO；`application.yml` 增加 `spring.servlet.multipart` 12MB/16MB 与 `oa.storage.minio.*`/`oa.expense.*`，`GlobalExceptionHandler` 新增 multipart 三类异常 → `400/40000`
+  - Task5.3：提交流程：插入主表/明细 → 原子绑定发票 → 同事务 `WorkflowService.startProcess("expenseFlow", applyNo, "expenseForm", "expense", variables, Idempotency-Key)` → 回写流程实例；流程模板 `processes/expenseFlow.bpmn20.xml` 默认不自动部署，需通过流程定义管理接口部署；审批人：部门负责人取 `sys_dept.leader_user_id`，`totalAmount > oa.expense.finance-threshold-amount`（默认 `5000.00`）时需财务审批人（启用角色 `FINANCE` 下 ID 最小启用用户），均须启用且非申请人本人；流程变量含 `amount`、`needFinance`（服务端按阈值计算，网关条件 `${needFinance}`）、`title`、`itemCount`、`deptApprover`，需财务时加 `financeApprover`；流程启动失败整体回滚，流程立即结束返回 `409/40900`
+  - Task5.3：当前 `financeApprove` 为**单人财务节点**（非多实例会签）；`biz_expense_apply.status` 审批后不会自动更新、年假/状态回调留 Task5.5，`payment_status` 仅初始化为 `UNPAID`（预留 `paid_at`/`paid_by`），打款动作留后续任务；**审批回调监听器属于 Task5.5**，本任务未实现；`ExpenseApplicationHttpIT` 直接调用 `taskService.complete` 验证网关路由
+  - Task5.3：提交幂等键按 `(created_by, request_id)` 唯一，同键重放返回首次结果（`idempotentReplay=true`，不比较请求体差异）；失败请求不占用幂等键；并发同键由唯一键兜底 `409/40900`；重复键冲突需先插主表以避免产生明细/绑定/流程副作用
+  - Task5.3：报销权限 `business:expense:list`（分页/详情/发票下载，只读不写日志）、`business:expense:create`（提交/上传发票/删除发票；操作日志 `module=报销管理`，`提交报销申请`/`上传发票`/`删除发票`）；列表/详情 `@DataPermission(table="biz_expense_apply")`，不可见详情/发票统一 `404/40400`；`@PreAuthorize` 拒绝不进入切面不写日志；无种子数据，权限与菜单留 Task10.2
+  - Task5.3：OpenAPI 升至 `v0.12.0`，既有 7 个含 OpenAPI 断言的 HTTP IT（`LeaveApplicationHttpIT`、`FormDefinitionHttpIT`、`WorkflowDefinitionHttpIT`、`WorkflowExecutionHttpIT`、`WorkflowQueryHttpIT`、`WorkflowDiagramHttpIT`、`WorkflowTrackingHttpIT`）已同步；后续新增接口继续递增版本并同步全部 IT 断言
+  - Task5.3：本任务仅后端，未改前端；报销前端列表/详情/上传页面留待后续前端任务；MinIO 仅做扩展名+魔数校验，不做病毒扫描/OCR 验真，生产建议独立最小权限服务账号与对象孤儿巡检（当前仅元数据插入失败即时补偿删除）
+  - Task5.3 等待：用户批准继续 Task5.4（不得提前开发 Task5.4 及后续子任务）
+
+---
+
+## Task5.3 执行记录（2026-12-24 17:01）
+
+### 新增/修改文件
+
+- `backend/oa-boot/src/main/resources/db/migration/V7__init_expense_application.sql`（新建）：`biz_expense_apply` 报销主表、`biz_expense_item` 明细子表、`biz_expense_invoice` 发票元数据表（3 唯一键、2 个 `ON DELETE CASCADE` 外键、9 个 CHECK）
+- `backend/oa-boot/src/main/resources/processes/expenseFlow.bpmn20.xml`（新建）：报销审批 BPMN 模板（`expenseFlow`：部门负责人审批 → 排他网关 `${needFinance}` → 财务会签/默认结束）
+- `backend/pom.xml`、`backend/oa-boot/pom.xml`（修改）：新增 `io.minio:minio:9.0.4`、`com.squareup.okhttp3:okhttp-jvm:5.5.1`（dependencyManagement 与 `oa-boot` 显式依赖）
+- `backend/oa-business/src/main/java/com/oa/business/expense/config/ExpenseProperties.java`、`ExpenseConfiguration.java`（新建）：`oa.expense.*` 配置绑定与校验
+- `backend/oa-business/src/main/java/com/oa/business/expense/service/ExpenseConstants.java`、`ExpenseAmountCalculator.java`、`ExpenseInvoiceService.java`、`ExpenseApplicationService.java`（新建）：报销常量、金额规范化/汇总纯函数、发票服务、报销业务编排
+- `backend/oa-business/src/main/java/com/oa/business/expense/spi/ExpenseEmployeeProfile.java`、`ExpenseEmployeeDirectory.java`、`ExpenseInvoiceStorage.java`（新建）：组织目录与对象存储 SPI
+- `backend/oa-business/src/main/java/com/oa/business/expense/dto/`：`ExpenseItemCommand.java`、`ExpenseApplyCommand.java`、`ExpenseInvoiceUploadCommand.java`、`ExpenseItemView.java`、`ExpenseInvoiceView.java`、`ExpenseInvoiceDownload.java`、`ExpenseApplicationSummary.java`、`ExpenseApplicationDetail.java`、`ExpenseSubmitResult.java`（新建）
+- `backend/oa-business/src/main/java/com/oa/business/expense/entity/ExpenseApplication.java`、`ExpenseItem.java`、`ExpenseInvoice.java`、`mapper/ExpenseApplicationMapper.java`、`ExpenseItemMapper.java`、`ExpenseInvoiceMapper.java`（新建）与 `backend/oa-business/src/main/resources/mapper/expense/ExpenseApplicationMapper.xml`（新建）：三表实体、`@DataPermission` 分页/详情、原子绑定/条件删、待提交计数
+- `backend/oa-boot/src/main/java/com/oa/boot/storage/MinioProperties.java`、`MinioConfiguration.java`（新建）与 `backend/oa-boot/src/main/java/com/oa/boot/expense/MinioExpenseInvoiceStorage.java`、`SystemExpenseEmployeeDirectory.java`（新建）：MinIO 配置/惰性客户端适配与系统组织目录实现（部门负责人、`FINANCE` 首个启用用户）
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/expense/ExpenseItemRequest.java`、`CreateExpenseApplicationRequest.java`、`controller/ExpenseApplicationController.java`（新建）：`/api/v1/expenses/**` 6 个操作（5 路径）、Bean Validation（`List<@NotNull @Valid ExpenseItemRequest>` 避免 HV000271 警告）、按钮权限与操作日志
+- `backend/oa-common/src/main/java/com/oa/common/exception/GlobalExceptionHandler.java`（修改）：新增 multipart 三类异常 → `400/40000`
+- `backend/oa-boot/src/main/resources/application.yml`（修改）：`spring.servlet.multipart` 12MB/16MB、`oa.storage.minio.*`、`oa.expense.*`
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.11.0` → `v0.12.0`
+- `backend/oa-boot/src/test/java/com/oa/business/expense/service/ExpenseAmountCalculatorTest.java`（新建，6 项）、`ExpenseInvoiceServiceTest.java`（新建，10 项）、`ExpenseApplicationServiceTest.java`（新建，11 项）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/ExpenseApplicationHttpIT.java`（新建，6 项，12000 段临时 RBAC、部署前缀 `OA-EX-IT-`、MinIO 测试桶 `oa-it-test`）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/LeaveApplicationHttpIT.java`、`FormDefinitionHttpIT.java`、`WorkflowDefinitionHttpIT.java`、`WorkflowExecutionHttpIT.java`、`WorkflowQueryHttpIT.java`、`WorkflowDiagramHttpIT.java`、`WorkflowTrackingHttpIT.java`（修改）：OpenAPI 断言同步 `v0.12.0`
+- `docs/EXPENSE.md`（新建）；`docs/API.md`（新增 §4.21、§7.13，标题/配置/代码索引与 OpenAPI 版本同步）、`docs/ER.md`（新增 §3.17–§3.19、V7 基线与验证）、`docs/PROGRESS.md`（修改）
+
+### 关键设计决策
+
+- **主子表与发票分离**：`biz_expense_apply` 保存单号（`EX-YYYYMMDD-<8位大写十六进制>`，流程 `businessKey`）、申请人/部门快照、汇总金额、状态与打款状态；`biz_expense_item` 按顺序存明细（`ON DELETE CASCADE`）；`biz_expense_invoice` 仅存 MinIO 对象元数据，上传时 `apply_id=NULL`，提交时原子绑定。
+- **金额规则**：服务端按明细规范化两位小数并求和（`setScale(2, UNNECESSARY)`，超过两位小数直接拒绝，不静默舍入）；单条 ≤`1000000.00`、整单 ≤`9999999.99`、>0；请求体不接收客户端总金额。
+- **发票校验与存储**：扩展名仅 `pdf/jpg/jpeg/png` 且魔数必须匹配（PDF `%PDF-`、PNG 8 字节签名、JPEG `FF D8 FF`），忽略客户端 `Content-Type`；默认单张 10MB、未绑定上限 50 张、单次关联默认 20 张；对象键随机 `expense-invoices/yyyy/MM/<32位小写hex>.<ext>`，`sha256` 小写；MinIO SDK `9.0.4` + 显式 `okhttp-jvm:5.5.1`；客户端惰性创建并首次确保桶存在；未配置凭据/不可用统一 `500/50000`。
+- **提交顺序与幂等**：主表 → 明细 → 原子绑定发票（`UPDATE ... WHERE uploaded_by=? AND apply_id IS NULL AND id IN (...)`，影响行数不符 409）→ 同事务启动 `expenseFlow` → 回写实例 ID；任一步失败整体回滚且发票可复用；同幂等键重放返回首次结果（`idempotentReplay=true`，不比较请求体差异）；失败不占用幂等键；并发同键唯一键兜底 `409/40900`。
+- **审批人解析与流程变量**：部门负责人取 `sys_dept.leader_user_id`；`totalAmount > oa.expense.finance-threshold-amount`（默认 `5000.00`）时需要财务，取启用角色 `FINANCE` 下 ID 最小启用用户；均须启用且非申请人本人。网关条件改为 `${needFinance}` 由服务端按阈值计算布尔变量，避免 BPMN 写死阈值与配置漂移；变量 `amount/title/itemCount/deptApprover`，需财务时加 `financeApprover`。
+- **权限/数据权限/审计**：`business:expense:list`（分页/详情/发票下载，只读不写日志）、`business:expense:create`（提交/上传/删除，`@OperationLog` 模块 `报销管理`）；列表/详情 `@DataPermission(table="biz_expense_apply")`；已绑定发票下载按所属报销申请数据权限校验；未绑定发票仅上传人可见/可删；不可见统一 404；无种子数据。
+- **任务边界**：`financeApprove` 当前为单人财务节点（非多实例会签）；审批回调监听器（自动更新 `status`/`payment_status`）属于 Task5.5，本任务未实现；打款动作留后续任务；前端未改。
+
+### 对外接口
+
+- `POST /api/v1/expenses/applications`（`business:expense:create`，可选 `Idempotency-Key`）→ `Result<ExpenseSubmitResult>`：提交报销申请（主子表 + 发票原子绑定 + 流程启动）
+- `GET /api/v1/expenses/applications`（`business:expense:list`）→ `Result<PageResult<ExpenseApplicationSummary>>`：`page/size/status/paymentStatus/keyword`，按 `id` 倒序，数据权限过滤
+- `GET /api/v1/expenses/applications/{id}`（`business:expense:list`）→ `Result<ExpenseApplicationDetail>`：含 `items`/`invoices`，不可见/不存在 `404/40400`
+- `POST /api/v1/expenses/invoices`（`business:expense:create`，`multipart/form-data` 字段 `file`）→ `Result<ExpenseInvoiceView>`：上传发票（默认 10MB，未绑定上限 50 张）
+- `DELETE /api/v1/expenses/invoices/{id}`（`business:expense:create`）→ `Result<Void>`：删除未绑定本人发票，已绑定 `409/40900`
+- `GET /api/v1/expenses/invoices/{id}/download`（`business:expense:list`）→ 文件二进制流（`Content-Type` 服务端识别、`Content-Disposition: attachment`、`Cache-Control: no-store`）
+- 错误：`400/40000` 领域校验（金额/日期/类别/审批人/发票文件/幂等键格式）、`400/40001` 参数校验、`401/40100`、`403/40300`、`404/40400`、`409/40900`、`500/50000`（MinIO 未配置/不可用）；OpenAPI `v0.12.0`；Flyway V7。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B test
+# 启动 MySQL/Redis/MinIO（deploy/.env 提供 MYSQL_*、REDIS_*、MINIO_*，OA_RUN_MYSQL_IT=true）后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=ExpenseAmountCalculatorTest,ExpenseInvoiceServiceTest,ExpenseApplicationServiceTest' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=ExpenseApplicationHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 清理：docker compose --env-file .env down
+```
+
+### 验证结果摘要
+
+- 后端单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，**190/190 PASS**（新增 `ExpenseAmountCalculatorTest` 6/6、`ExpenseInvoiceServiceTest` 10/10、`ExpenseApplicationServiceTest` 11/11，既有 163 项全部回归）
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + MinIO）：`ExpenseApplicationHttpIT` **6/6 PASS**；全量 `*IT`（11 个测试类）**65/65 PASS**（新增 6 + 既有 10 类 59）；Flyway 自动应用 V7，三表/唯一键/CASCADE 外键/CHECK 契约通过
+- 清理：三张报销表、12000 段临时 RBAC、三张工作流追踪表、Flowable 运行/历史表（`EX-%`）、`OA-EX-IT-` 部署、日志表均为 0 行；Redis `oa:*` 0 个；MinIO `expense-invoices/` 对象 0 个（桶保留）；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均空闲，命名卷保留
+
+### 已知风险/待确认
+
+- okhttp 5.5.1 在 Maven 下必须显式引入 `com.squareup.okhttp3:okhttp-jvm:5.5.1`，升级 okhttp/minio 时需复查依赖树与 `MinioClient` 兼容性
+- 应用启动不探测 MinIO，凭据缺失或服务不可用时到实际发票操作才返回 `500/50000`；生产需配置独立最小权限凭据并补充对象孤儿巡检
+- 发票仅做扩展名+魔数校验，不做病毒扫描/OCR 验真；`financeApprove` 当前为单人节点，非多实例会签；审批回调、状态自动更新与打款动作不在本任务范围（留 Task5.5/后续）
+- `biz_expense_item.amount` 表级 CHECK 上限为 `9999999.99`，服务层单条上限为 `1000000.00`；如需调整单条业务上限需同步改服务校验与测试
+- `ExpenseApplicationService` 中“申请人即财务审批人”校验须用 `financeApprover.equals(operatorId)`（`Long` 不能用 `==` 比较值），回归测试已覆盖
 
 ---
 
@@ -1881,7 +1967,8 @@ OA/
 - `AI_EXECUTION_PROMPT.md`：新增第三节“Git 仓库与自动提交（必须遵守）”，后续章节顺延；执行流程、报告格式、开始动作同步补充提交与推送要求；技术栈更新为 Java 25 / Spring Boot 4.2.1 / MyBatis-Plus 3.5.19 / Flowable 8.0.0。
 - `PROJECT_SPEC_AND_ROADMAP.md`：文档头部登记 GitHub 仓库；第 8 节新增第 13 条自动提交规则；第 9、10 节同步自动提交要求；第 4.1/4.2 节、第 8 节第 4 条、Task1.2、Task4.1、第 12 节升级为 2026-12 基线。
 - `docs/BASELINE_VERIFICATION.md`：Task1.5 新增基线接入验证报告（Flyway / MyBatis-Plus / Knife4j / 统一返回 / 全局异常）。
+- Task5.3：新建 `docs/EXPENSE.md`；`docs/API.md` 更新至 `v0.12.0`（新增 §4.21 报销申请与发票、§7.13 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.17–§3.19 三张报销表与 V7 验证；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 
 ## 下一步
 
-- 下一子任务：Task5.3（具体以路线图与用户批准为准；等待用户回复“批准继续 Task5.3”后才可执行）。
+- 下一子任务：Task5.4 实现采购/用印申请（金额阈值分支、多级会签）（等待用户回复“批准继续 Task5.4”后才可执行；不得提前开发）。

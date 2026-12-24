@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.oa.common.api.Result;
@@ -98,6 +101,22 @@ public class GlobalExceptionHandler {
         }
         log.debug("请求参数异常: {}", message);
         return build(ResultCode.BAD_REQUEST, message);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<Void>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        return build(ResultCode.BAD_REQUEST, "上传文件大小超过系统限制");
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<Result<Void>> handleMissingServletRequestPart(MissingServletRequestPartException ex) {
+        return build(ResultCode.BAD_REQUEST, "缺少必填文件字段: " + ex.getRequestPartName());
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<Result<Void>> handleMultipart(MultipartException ex) {
+        log.debug("文件上传请求异常: {}", ex.getMessage());
+        return build(ResultCode.BAD_REQUEST, "文件上传请求格式错误");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
