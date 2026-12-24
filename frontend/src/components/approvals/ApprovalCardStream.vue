@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'toggle-details': [taskId: string]
   'update:activeIndex': [index: number]
+  handle: [taskId: string, index: number]
 }>()
 
 const containerRef = ref<HTMLElement | null>(null)
@@ -98,6 +99,15 @@ watch(
               aria-hidden="true"
             />
             {{ expandedTaskId === entry.item.taskId ? '收起详情' : '查看详情' }}
+          </MagneticButton>
+          <MagneticButton
+            variant="primary"
+            size="sm"
+            :magnetic="false"
+            data-testid="card-handle-button"
+            @click.stop="emit('handle', entry.item.taskId, index)"
+          >
+            办理
           </MagneticButton>
         </template>
       </ApprovalCard>

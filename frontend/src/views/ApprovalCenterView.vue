@@ -18,12 +18,14 @@ import {
 } from '@lucide/vue'
 import {
   ApiError,
+  addSignWorkflowTaskApi,
   approveWorkflowTaskApi,
   createTaskIdempotencyKey,
   listTodoTasksApi,
   rejectWorkflowTaskApi,
+  transferWorkflowTaskApi,
 } from '@/api'
-import type { TodoTaskItem } from '@/api/workflow'
+import type { TodoTaskItem, WorkflowCommandResult } from '@/api/workflow'
 import {
   FluidTabs,
   GlassSurface,
@@ -35,7 +37,9 @@ import type { FluidTabItem } from '@/design-system'
 import { useAuthStore } from '@/stores/auth'
 import ApprovalBatchTable from '@/components/approvals/ApprovalBatchTable.vue'
 import ApprovalCardStream from '@/components/approvals/ApprovalCardStream.vue'
+import ApprovalDrawer from '@/components/approvals/ApprovalDrawer.vue'
 import ApprovalPagination from '@/components/approvals/ApprovalPagination.vue'
+import type { ApprovalActionPayload } from '@/components/approvals/approval-actions'
 import {
   APPROVAL_PAGE_SIZES,
   APPROVAL_VIEW_MODE_KEY,
@@ -94,6 +98,13 @@ const batchModal = reactive<{
 const batchSubmitting = ref(false)
 const batchReport = ref<BatchReport | null>(null)
 
+const drawerOpen = ref(false)
+const drawerTask = ref<TodoTaskItem | null>(null)
+const drawerSubmitting = ref(false)
+const drawerError = ref('')
+let drawerSignature = ''
+let drawerIdempotencyKey = ''
+
 let requestSeq = 0
 let abortController: AbortController | null = null
 let filterTimer: ReturnType<typeof setTimeout> | undefined
@@ -126,7 +137,10 @@ const hasActiveFilters = computed(() => activeFilterCount.value > 0)
 
 const canApprove = computed(() => auth.hasPermission('workflow:task:approve'))
 const canReject = computed(() => auth.hasPermission('workflow:task:reject'))
+const canTransfer = computed(() => auth.hasPermission('workflow:task:transfer'))
+const canAddSign = computed(() => auth.hasPermission('workflow:task:add-sign'))
 const canBatch = computed(() => canApprove.value || canReject.value)
+const currentUserId = computed(() => auth.user?.id ?? null)
 
 const selectedSet = computed(() => new Set(selectedIds.value))
 const selectedTasks = computed(() =>
@@ -346,7 +360,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-  if (batchModal.open || isTypingTarget(event.target)) return
+  if (batchModal.open || drawerOpen.value || isTypingTarget(event.target)) return
   if (loading.value || tasks.value.length === 0) return
 
   const key = event.key
@@ -487,6 +501,161 @@ async function confirmBatch() {
   await loadTodos()
 }
 
+function openApprovalDrawer(taskId: string, index?: number) {
+  if (drawerSubmitting.value) return
+  const target = tasks.value.find((item) => item.taskId === taskId)
+  if (!target) return
+  if (typeof index === 'number' && index >= 0 && index < tasks.value.length) {
+    activeIndex.value = index
+  }
+  drawerTask.value = target
+  drawerError.value = ''
+  drawerSignature = ''
+  drawerIdempotencyKey = ''
+  drawerOpen.value = true
+}
+
+function closeApprovalDrawer() {
+  if (drawerSubmitting.value) return
+  drawerOpen.value = false
+  drawerError.value = ''
+}
+
+function handleDrawerOpenChange(open: boolean) {
+  if (open) {
+    drawerOpen.value = true
+  } else {
+    closeApprovalDrawer()
+  }
+}
+
+function clearDrawerError() {
+  drawerError.value = ''
+}
+
+function describeDrawerSuccess(
+  payload: ApprovalActionPayload,
+  result: WorkflowCommandResult,
+): { title: string; description: string } {
+  const task = drawerTask.value
+  const businessKey = result.businessKey || task?.businessKey || '当前业务'
+  switch (payload.action) {
+    case 'approve': {
+      if (result.status === 'COMPLETED' || result.processEnded) {
+        return {
+          title: '审批已通过，流程完成',
+          description: `业务 ${businessKey} 已全部审批通过。`,
+        }
+      }
+      if (result.status === 'SIGN_PENDING') {
+        return {
+          title: '已同意，等待加签参与人',
+          description: `业务 ${businessKey} 仍有 ${result.pendingUserIds?.length ?? 0} 人待同意。`,
+        }
+      }
+      if (result.status === 'DELEGATE_RESOLVED') {
+        return {
+          title: '已同意，退回原办理人确认',
+          description: `业务 ${businessKey} 的委派任务已退回原办理人。`,
+        }
+      }
+      return {
+        title: '已同意，流程已推进',
+        description: `业务 ${businessKey} 已进入下一节点。`,
+      }
+    }
+    case 'reject': {
+      const targetNode = result.targetNode || payload.targetNode
+      if (targetNode) {
+        return {
+          title: `已驳回至节点 ${targetNode}`,
+          description: `业务 ${businessKey} 已退回该节点重新办理。`,
+        }
+      }
+      return {
+        title: '已驳回，流程已终止',
+        description: `业务 ${businessKey} 的流程实例已终止。`,
+      }
+    }
+    case 'transfer': {
+      const assignee = result.assignee || payload.targetUser
+      return {
+        title: `已转办给用户 ${assignee}`,
+        description: `业务 ${businessKey} 已由目标用户继续办理。`,
+      }
+    }
+    default: {
+      const added = payload.users?.length ?? 0
+      const pending = result.pendingUserIds?.length ?? added
+      return {
+        title: `已加签 ${added} 人`,
+        description: `业务 ${businessKey} 待共同同意 ${pending} 人，全部同意后任务才会推进。`,
+      }
+    }
+  }
+}
+
+async function submitApprovalAction(payload: ApprovalActionPayload) {
+  if (drawerSubmitting.value) return
+  const signature = JSON.stringify(payload)
+  if (signature !== drawerSignature || !drawerIdempotencyKey) {
+    drawerSignature = signature
+    drawerIdempotencyKey = createTaskIdempotencyKey(payload.action)
+  }
+  drawerSubmitting.value = true
+  drawerError.value = ''
+  try {
+    let result: WorkflowCommandResult
+    if (payload.action === 'approve') {
+      result = await approveWorkflowTaskApi(
+        payload.taskId,
+        payload.comment,
+        drawerIdempotencyKey,
+      )
+    } else if (payload.action === 'reject') {
+      result = await rejectWorkflowTaskApi(
+        payload.taskId,
+        payload.comment,
+        drawerIdempotencyKey,
+        payload.targetNode,
+      )
+    } else if (payload.action === 'transfer') {
+      result = await transferWorkflowTaskApi(
+        payload.taskId,
+        payload.targetUser as number,
+        payload.comment,
+        drawerIdempotencyKey,
+      )
+    } else {
+      result = await addSignWorkflowTaskApi(
+        payload.taskId,
+        payload.users as number[],
+        payload.comment,
+        drawerIdempotencyKey,
+      )
+    }
+    const message = describeDrawerSuccess(payload, result)
+    drawerOpen.value = false
+    drawerTask.value = null
+    drawerError.value = ''
+    drawerSignature = ''
+    drawerIdempotencyKey = ''
+    pushToast({
+      id: `approval-drawer-${Date.now()}`,
+      title: message.title,
+      description: message.description,
+      tone: 'success',
+      duration: 4400,
+    })
+    await loadTodos()
+  } catch (error) {
+    drawerError.value =
+      error instanceof ApiError ? error.message : '办理失败，请稍后重试。'
+  } finally {
+    drawerSubmitting.value = false
+  }
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
   void loadTodos()
@@ -505,12 +674,11 @@ onBeforeUnmount(() => {
       <div class="approval-hero__copy">
         <span class="approval-hero__eyebrow">
           <ClipboardCheck :size="15" :stroke-width="1.9" aria-hidden="true" />
-          Task6.1 · 审批中心
+          Task6.2 · 审批中心
         </span>
         <h2>待办审批</h2>
         <p>
-          卡片流用于快速扫视与 J / K 聚焦；切换批量列表可勾选多条集中处理。单条审批抽屉将在
-          Task6.2 接入，当前卡片与列表聚焦展示任务与流程元数据。
+          卡片流用于快速扫视与 J / K 聚焦，点击「办理」可在右侧抽屉完成同意、驳回、转办与加签；切换批量列表可勾选多条集中处理。
         </p>
       </div>
       <div class="approval-hero__stats" aria-label="待办概览">
@@ -811,6 +979,7 @@ onBeforeUnmount(() => {
           :expanded-task-id="expandedTaskId"
           @toggle-details="toggleDetails"
           @update:active-index="setActiveIndex"
+          @handle="openApprovalDrawer"
         />
         <ApprovalBatchTable
           v-else
@@ -821,6 +990,7 @@ onBeforeUnmount(() => {
           :active-index="activeIndex"
           @toggle-details="toggleDetails"
           @update:active-index="setActiveIndex"
+          @handle="openApprovalDrawer"
         />
 
         <ApprovalPagination
@@ -853,7 +1023,7 @@ onBeforeUnmount(() => {
           <div>
             <strong>批量驳回将终止流程实例</strong>
             <p>
-              所选 {{ selectedTasks.length }} 项待办将按“不指定回退节点”的驳回处理，对应流程实例会立即终止，且无法恢复。若需退回中间节点修改，请等待 Task6.2 的单条审批抽屉。
+              所选 {{ selectedTasks.length }} 项待办将按“不指定回退节点”的驳回处理，对应流程实例会立即终止，且无法恢复。若需退回中间节点修改，请改用单条审批抽屉中的「退回节点」。
             </p>
           </div>
         </div>
@@ -922,6 +1092,21 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </SpringModal>
+
+    <ApprovalDrawer
+      :open="drawerOpen"
+      :task="drawerTask"
+      :can-approve="canApprove"
+      :can-reject="canReject"
+      :can-transfer="canTransfer"
+      :can-add-sign="canAddSign"
+      :submitting="drawerSubmitting"
+      :error="drawerError"
+      :current-user-id="currentUserId"
+      @update:open="handleDrawerOpenChange"
+      @submit="submitApprovalAction"
+      @clear-error="clearDrawerError"
+    />
   </div>
 </template>
 

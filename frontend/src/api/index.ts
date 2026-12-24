@@ -20,12 +20,15 @@ export type {
   PageResult,
 } from './forms'
 export {
+  addSignWorkflowTaskApi,
   approveWorkflowTaskApi,
   createTaskIdempotencyKey,
   listTodoTasksApi,
   rejectWorkflowTaskApi,
+  transferWorkflowTaskApi,
 } from './workflow'
 export type {
+  TaskIdempotencyAction,
   TodoTaskItem,
   TodoTaskQuery,
   WorkflowCommandResult,

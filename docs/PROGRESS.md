@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task6 审批中心前端
-- 当前子任务：Task6.1
+- 当前子任务：Task6.2
 - 状态：已完成待审批
-- 最近更新：2026-12-24 20:38
+- 最近更新：2026-12-24 20:59
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -34,8 +34,9 @@
   - [x] Task5.4 实现采购/用印申请：Flyway V8（`wf_process_variable` 类型 CHECK 扩展 `LIST`；`biz_purchase_apply` 采购主表、`biz_purchase_item` 采购明细、`biz_seal_apply` 用印表）+ `PurchaseApplicationService`/`SealApplicationService`（采购数量×单价行金额与汇总、用印六类印章与日期/份数校验、归档编号预留、审批人解析、幂等重放、流程启动）+ `PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（6 路径）与 `business:purchase:list/create`、`business:seal:list/create` 权限、数据权限、操作日志 + `purchaseFlow`/`sealFlow` BPMN（部门负责人 → 财务并行多实例会签全员同意 → 金额严格大于 50000 追加总经理）+ `WorkflowService` 支持 `List<String>` 流程变量 + `FlowableMultiInstanceConfig` 关闭并行多实例异步离开修复会签并发乐观锁；OpenAPI v0.13.0；单测 219/219（新增 31 项）、全量集成 71/71（新增 `PurchaseSealApplicationHttpIT` 6 项）
   - [x] Task5.5 实现审批回调监听器：`WorkflowProcessEndedEvent` 终态事件 + `WorkflowService` 终态同步发布（启动即结束/审批全部通过/驳回终止/撤回，非终态不发布）+ `WorkflowBusinessCallbackListener`（`@EventListener` + `@Transactional(MANDATORY)` 同事务分发）+ 四个业务处理器与条件更新 SQL（请假状态与年假余额结算/释放、报销状态且打款保持 `UNPAID`、采购/用印状态与审批通过归档时间 `archived_at`）；监听器异常整笔审批回滚且失败不占用幂等键，同幂等键可重试；无新增接口/Flyway 迁移（OpenAPI 保持 v0.13.0）；单测 239/239（新增 20 项回调单测并扩展 `WorkflowServiceTest` 至 26 项）、真实 `WorkflowBusinessCallbackHttpIT` 5/5、全量 HTTP IT 62/62、全量集成 76/76
   - [x] Task6.1 实现审批中心前端待办卡片流 + 批量列表模式切换：`ApprovalCenterView.vue` + `ApprovalCardStream`/`ApprovalBatchTable`/`ApprovalDetails`/`ApprovalPagination`/`approval-presenter` + `api/workflow.ts`，`ApprovalCard` 新增 `blur` prop、`ApprovalBatchTable` 新增 `selectable` prop；支持流程类型/业务标识/当前节点筛选（320ms 防抖 + URL 同步 + `AbortController` 防竞态）、卡片流 6 条/页与批量列表 10 条/页分页、J/K/Enter/Esc/X/Space 键盘交互、批量同意/驳回确认弹窗（列出所选任务/意见/危险警示，按序串行调用单条 `approve`/`reject` 并逐条生成 `Idempotency-Key`，部分失败汇总业务标识与原因、结果横幅 + Toast、刷新列表）、视图模式持久化 `oa.approvals.view-mode`、403 只读态/空状态/骨架/错误重试与 390px 移动端适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **37/37 PASS**（新增 23 项）、`build` 通过，真实后端 + Edge headless CDP E2E **48/48 PASS**
+  - [x] Task6.2 实现审批抽屉：新增 `ApprovalDrawer.vue`/`approval-actions.ts`，扩展 `api/workflow.ts`（`targetNode` 透传 + `transfer`/`add-sign` + 幂等键前缀 `web-task-${action}-`），卡片流/批量列表新增「办理」入口；支持同意/驳回（终止流程或退回指定节点）/转办/加签四模式、常用语胶囊（4/4/3/3 条）、意见输入（≤1000 字）、权限与 `suspended`/委派/加签状态阻塞、只读态、前端校验（退回节点、目标用户、加签去重/人数/不能含办理人或自己）、提交中锁定与同 payload 幂等重试、语义 Toast 与列表刷新、桌面悬浮玻璃/≤560px 全屏抽屉；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **48/48 PASS**（7 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **41/41 PASS**
 - 待执行子任务：
-  - [ ] Task6.2 审批抽屉：同意/驳回、常用语胶囊、意见输入、转办/加签（等待用户回复“批准继续 Task6.2”）
+  - [ ] Task6.3 流程时间线与 SVG 玻璃胶囊节点图（等待用户回复“批准继续 Task6.3”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -159,6 +160,10 @@
   - Task6.1：真实后端 + Vite + Edge headless CDP E2E **48/48 PASS**：Hero 标题与统计（待办总数 13、本页催办 1）、卡片流默认 6 条/页且首卡为报销流程/陈晨/催办 ×1、卡片关闭 backdrop blur；列表 10 条/页分页（第 1–10 条 · 共 13 条 → 第 11–13 条）、流程类型筛选 leaveFlow、业务标识输入防抖与 URL 查询参数、purchaseFlow 空状态与重置恢复 13；卡片/列表详情展开与 J/K/Enter/Esc/Space 键盘；批量同意 2 条（弹窗标题/列出所选业务标识/意见写入/成功报告/成功 Toast/选择清空/总数 13→11）；批量驳回 1 条（“终止流程实例”“无法恢复”“不指定回退节点”警示/确认/成功报告/列表移除/总数 11→10）；视图模式持久化与刷新恢复、cards 10 条分页 6+4；reduced-motion 令牌降级（`0.01ms`）；桌面与 390px 卡片/列表无页面横向溢出、移动端卡片单列、表格带 `data-lenis-prevent` 内部滚动；可见 `backdrop-filter` 元素数 5（≤8）；无运行时异常或控制台错误
   - Task6.1：环境插曲：`oa-boot` 旧 jar 缺少 Expense/Purchase/Seal 控制器导致 E2E 初次 `/expenses/applications` 404，已执行 `.\mvnw.cmd -B -DskipTests package` 重新打包（7 模块 BUILD SUCCESS，新 jar 含全部控制器；后端源码无改动）；首次灌入测试 RBAC 时 MySQL 连接默认 latin1 导致中文乱码，已用 `SET NAMES utf8mb4` 修正 RBAC 并清理重建测试数据
   - Task6.1：验证后清理：停止临时后端、Vite 与 Edge 进程；核对 15000 段 `sys_user`/`sys_role`/`sys_dept`/`sys_menu`、`sys_role_menu`/`sys_user_role`、`biz_leave_apply`/`biz_expense_apply`/`ACT_RU_TASK` 均为 0 行，`sys_oper_log`/`sys_login_log` 临时账号记录已删除，Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173/9333 均未监听，命名卷保留；临时目录 `.tmp-task61`（SQL/脚本/日志/截图/Edge profile）已删除
+  - Task6.2：`vue-tsc -b` 通过；`vitest run` 7 个测试文件 **48/48 PASS**（新增 `approval-actions.spec.ts` 3 + `ApprovalDrawer.spec.ts` 6 = 9 项，`ApprovalCenterView.spec.ts` 10→12 项新增卡片办理打开抽屉/同意 409 保留与幂等重试/reject targetNode、transfer、add-sign 参数映射与 Toast，`approval-presenter.spec.ts` 幂等键前缀断言改为 `web-task-${action}-`）；`vite build` 通过（`ApprovalCenterView` 分包 JS 58.88 kB / gzip 18.33 kB）
+  - Task6.2：真实后端（重新打包的 `oa-boot-0.1.0-SNAPSHOT.jar`，JDK 25）+ MySQL 8.4.13 + Redis 7.4.12 + Vite + Edge headless CDP E2E **41/41 PASS**：临时 16000 段 RBAC（5 账号：申请人/审批人/2 名加签同事/只读用户）、部署 `leaveFlow` 并提交 5 条真实请假待办；验证卡片「办理」打开抽屉、同意常用语/意见提交后流程完成且业务单 `APPROVED`、驳回终止警示与业务单 `REJECTED`、转办非法 ID 校验与转办给 16005 后目标待办出现/只读账号抽屉仅提示无办理权限且无表单、加签非法 ID 校验与输入 `16003, 16004 16003` 去重预览 2 人后 `pendingUserIds` 含原办理人共 3 人/卡片标签「加签待 3 人」/Toast「待共同同意 3 人」、4 天请假同意进入 `gmApprove` 后退回 `deptApprove`（空值/当前节点校验、成功 Toast「已驳回至节点 deptApprove」、业务单保持 `RUNNING`、部门待办重新生成）、浅色抽屉模糊层 7/暗色 8（≤8）、390px 抽屉贴边全屏且无横向溢出、reduced-motion `--duration-base=0.01ms`、全程无运行时异常或 console.error；10 张截图存档验证后随临时目录删除
+  - Task6.2：环境/验证备注：临时清理脚本 `cleanup-business.sql` 因 `biz_leave_apply_detail` 外键需先 `SET FOREIGN_KEY_CHECKS=0`，且实际库无 `biz_seal_apply_item` 表（以 `SHOW TABLES` 为准移除）；重跑 E2E 前需停后端清理业务/Flowable 表并重启以避免 Flowable 缓存旧部署；`taskkill /pid <edge> /T /F` 用于回收 Edge 子进程；加签后端 `pendingUserIds` 含原办理人，E2E 断言按真实语义修正为 3 人
+  - Task6.2：验证后清理：停止临时后端、Vite 与 Edge 进程；核对 16000 段 `sys_user`/`sys_role`/`sys_menu`/`sys_dept`/`sys_user_role`/`sys_role_menu`、`biz_leave_apply`/`ACT_RU_TASK`/`ACT_RE_DEPLOYMENT`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/8080/5173/9333 均未监听，命名卷保留；临时目录 `.tmp-task62`（SQL/脚本/日志/截图/Edge profile）已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -310,6 +315,71 @@
   - Task6.1：视图模式持久化键 `oa.approvals.view-mode`（`cards`/`list`，非法值回退 `cards`）；缺少 `workflow:task:approve` 与 `workflow:task:reject` 时 `ApprovalBatchTable` 的 `selectable=false` 禁用全部复选框并展示只读提示，新增审批类按钮权限时需同步该判断
   - Task6.1：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与相关权限种子仍未入库，留 Task10.2；单条审批抽屉、常用语胶囊、转办/加签与流程时间线留待 Task6.2/Task6.3
   - Task6.1 等待：用户批准继续 Task6.2（不得提前开发单条审批抽屉、流程时间线及后续任务）
+  - Task6.2：转办/加签目标当前通过用户 ID 文本输入（后端暂无用户目录搜索接口）；前端校验正整数、非当前办理人、加签不能包含当前操作人自己/当前办理人且去重保序，用户存在性、启用状态、已有参与人/委派/加签阻塞等仍由后端兜底；后续接入用户选择器时保持请求字段 `targetUser: Long` / `users: Long[]` 不变
+  - Task6.2：加签 `pendingUserIds` 为含原办理人在内的全部尚未同意参与人（后端待办查询语义）；列表标签「加签待 N 人」与成功 Toast「待共同同意 N 人」均展示全量待同意人数（实测加签 2 人后为 3 人），修改文案或标签时须保持与 `approval-presenter.ts` 口径一致
+  - Task6.2：抽屉权限/状态阻塞：无权限模式不渲染，`suspended` 阻塞全部提交、`delegationState=PENDING` 阻塞转办/加签、`addSignTask` 阻塞转办，无可用模式仅展示只读提示；后端仍兜底校验，前端不得绕过该阻塞直接调用接口；抽屉打开时审批中心全局 J/K/Enter/Esc/X/Space 快捷键停用
+  - Task6.2：抽屉打开后同屏可见 `backdrop-filter` 实测浅色 7、暗色 8（≤8）；Task6.3 若新增流程时间线玻璃节点图/浮层必须继续统计可见模糊层，保持峰值不超过 8
+  - Task6.2：批量驳回保持不传 `targetNode` 即终止流程，退回指定节点仅在单条审批抽屉提供；批量选择不跨页/筛选保留等 Task6.1 约束未变
+  - Task6.2：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与权限种子仍留 Task10.2；流程时间线与 SVG 节点图留待 Task6.3
+  - Task6.2 等待：用户批准继续 Task6.3（不得提前开发流程时间线及后续任务）
+
+---
+
+## Task6.2 执行记录（2026-12-24 20:59）
+
+### 新增/修改文件
+
+- `frontend/src/components/approvals/ApprovalDrawer.vue`（新建）：右侧审批抽屉（Reka Dialog + motion-v 弹簧动画、桌面悬浮玻璃/≤560px 全屏、滚动锁定、四模式 tablist 与方向键、常用语胶囊、意见计数、驳回终止/退回节点、转办目标、加签用户解析预览、权限与状态阻塞、只读态、提交中锁定与错误提示）
+- `frontend/src/components/approvals/approval-actions.ts`（新建）：`ApprovalAction` / `ApprovalActionPayload` / `ApprovalActionMeta`、`APPROVAL_ACTIONS`、`APPROVAL_ACTION_PHRASES`（同意 4 / 驳回 4 / 转办 3 / 加签 3）、`parsePositiveUserId`、`parseSignUserTokens`、`MAX_COMMENT_LENGTH`、`MAX_TARGET_NODE_LENGTH`、`MAX_ADD_SIGN_USERS`
+- `frontend/src/views/ApprovalCenterView.vue`（修改）：新增转办/加签 API 导入与权限 computed、抽屉状态与任务签名、全局快捷键在抽屉打开时跳过、`describeDrawerSuccess` 语义 Toast、`submitApprovalAction` 同 payload 幂等键复用与失败保留抽屉、模板挂载 `ApprovalDrawer` 并绑定 `handle`
+- `frontend/src/components/approvals/ApprovalCardStream.vue`（修改）：新增 `handle` emit 与主按钮「办理」（`card-handle-button`）
+- `frontend/src/components/approvals/ApprovalBatchTable.vue`（修改）：新增「办理」按钮（`row-handle-button`）与 `handle` emit，操作列样式与列宽调整
+- `frontend/src/api/workflow.ts`、`frontend/src/api/index.ts`（修改）：`TaskIdempotencyAction`；`createTaskIdempotencyKey(action)` 前缀改为 `web-task-${action}-`；`rejectWorkflowTaskApi` 第 4 可选参数透传 `targetNode`；新增 `transferWorkflowTaskApi`、`addSignWorkflowTaskApi` 并导出
+- `frontend/src/components/approvals/__tests__/approval-actions.spec.ts`（新建 3 项）、`ApprovalDrawer.spec.ts`（新建 6 项，mock `motion-v` 避免 happy-dom 动画取消 AbortError）、`ApprovalCenterView.spec.ts`（10→12 项）、`approval-presenter.spec.ts`（幂等键断言更新）
+- `docs/APPROVAL_CENTER.md`（重写扩展 Task6.2 抽屉章节）、`docs/API.md`（§4.16.1 Task6.2 前端接入说明、§7.17 验证与范围记录）、`docs/PROGRESS.md` 更新状态/验证/风险/执行记录；后端源码、接口、权限与 Flyway 均未改动
+
+### 关键设计决策
+
+- **范围控制**：仅在既有单条审批接口之上实现前端抽屉，不新增后端接口/DTO/Flyway，不提前开发 Task6.3 时间线。
+- **模式与阻塞**：四种模式按按钮权限过滤；`suspended` 阻塞全部、`delegationState=PENDING` 阻塞转办/加签、`addSignTask` 阻塞转办；无可用模式展示只读提示且不渲染表单；默认优先同意，其次首个可执行模式。
+- **驳回与转办校验**：驳回默认终止流程并展示不可恢复警示；退回节点必填、≤128、不能等于当前节点并透传 `targetNode`；转办目标必须为正整数且不能是当前办理人。
+- **加签解析与口径**：支持空格/中英文逗号/分号/顿号分隔、去重保序、预览无效片段；最多 20 人且不能包含操作人自己或当前办理人；后端 `pendingUserIds` 含原办理人，成功 Toast 与列表标签展示全量待同意人数。
+- **幂等与错误处理**：同一 payload 重试沿用同一 `web-task-${action}-` 幂等键，payload 变化或成功后重置；提交中禁用输入与关闭（Esc/遮罩/关闭按钮均拦截）；失败保留抽屉并显示服务端错误，修改输入触发 `clear-error`。
+- **视觉与可访问性**：桌面右侧悬浮玻璃抽屉、≤560px 全屏；滚动锁定与 `data-lenis-prevent`；模式切换使用 `role=tablist` 与方向键；浅色/暗色与 reduced-motion 降级均已实测。
+
+### 对外接口（复用既有接口，无后端改动）
+
+- `GET /api/v1/workflow/tasks/todo`：读取待办与状态标记（`suspended`、`delegationState`、`addSignTask`、`pendingUserIds`、`assigneeId`）。
+- `POST /api/v1/workflow/tasks/{taskId}/approve`：同意，body `{comment?}`。
+- `POST /api/v1/workflow/tasks/{taskId}/reject`：驳回，body `{comment?, targetNode?}`；不传 `targetNode` 终止流程，传入即退回指定用户任务节点。
+- `POST /api/v1/workflow/tasks/{taskId}/transfer`：转办，body `{targetUser, comment?}`。
+- `POST /api/v1/workflow/tasks/{taskId}/add-sign`：加签，body `{users, comment?}`。
+- 以上命令均带 `Idempotency-Key`；OpenAPI 保持 `v0.13.0`，无新增权限标识、无新增 Flyway 迁移。
+
+### 验证命令（PowerShell）
+
+```powershell
+cd D:\Project\Java\OA\frontend
+.\node_modules\.bin\vue-tsc.CMD -b
+.\node_modules\.bin\vitest.CMD run
+.\node_modules\.bin\vite.CMD build
+```
+
+- E2E 使用真实 MySQL 8.4.13 + Redis 7.4.12 + `oa-boot-0.1.0-SNAPSHOT.jar` + Vite dev server + Edge headless CDP，临时 16000 段 RBAC、`leaveFlow` 部署与 5 条请假待办均在验证后清理。
+
+### 验证结果摘要
+
+- 前端类型检查与构建：`vue-tsc -b` 通过；Vitest 7 个测试文件 **48/48 PASS**；`vite build` 通过（`ApprovalCenterView` 分包 JS 58.88 kB / gzip 18.33 kB）。
+- 真实环境 E2E：**41/41 PASS**（同意/驳回终止/转办/只读抽屉/加签/退回节点、浅色/暗色/390px/模糊层预算/reduced-motion/无控制台错误），覆盖见顶部“验证记录”。
+- 清理：16000 段临时 RBAC、业务表、Flowable 运行/历史/部署表、日志表与 Redis `oa:*` 均为 0；临时后端/Vite/Edge 已停止；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲；`.tmp-task62` 已删除。
+
+### 已知风险/待确认
+
+- 转办/加签目标通过用户 ID 文本输入，后续接入用户选择器需保持请求结构与后端校验兜底
+- 加签 `pendingUserIds` 含原办理人，标签/Toast 按全量待同意人数展示
+- 抽屉打开时可见模糊层实测 7/8（≤8），Task6.3 节点图与浮层须继续控制预算
+- 流程时间线与 SVG 玻璃胶囊节点图未实现，等待用户批准继续 Task6.3
+- `approvals/index` 菜单与按钮权限种子仍留 Task10.2，本地验收依赖临时 RBAC 数据（已清理）
 
 ---
 

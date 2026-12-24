@@ -8,6 +8,7 @@ import { ApiError } from '@/api'
 import { useToast } from '@/design-system'
 import { useAuthStore } from '@/stores/auth'
 import ApprovalCenterView from '@/views/ApprovalCenterView.vue'
+import ApprovalDrawer from '@/components/approvals/ApprovalDrawer.vue'
 import { APPROVAL_VIEW_MODE_KEY } from '@/components/approvals/approval-presenter'
 import { makeTodo } from './fixtures'
 
@@ -15,7 +16,25 @@ const mocks = vi.hoisted(() => ({
   listTodoTasksApi: vi.fn(),
   approveWorkflowTaskApi: vi.fn(),
   rejectWorkflowTaskApi: vi.fn(),
+  transferWorkflowTaskApi: vi.fn(),
+  addSignWorkflowTaskApi: vi.fn(),
   keySeq: 0,
+}))
+
+vi.mock('motion-v', () => ({
+  motion: {
+    div: {
+      name: 'MotionDivStub',
+      inheritAttrs: false,
+      props: {
+        initial: { type: null, default: undefined },
+        animate: { type: null, default: undefined },
+        transition: { type: null, default: undefined },
+      },
+      template: '<div v-bind="$attrs"><slot /></div>',
+    },
+  },
+  useReducedMotion: () => ({ value: true }),
 }))
 
 vi.mock('@/api', () => {
@@ -34,8 +53,9 @@ vi.mock('@/api', () => {
     listTodoTasksApi: mocks.listTodoTasksApi,
     approveWorkflowTaskApi: mocks.approveWorkflowTaskApi,
     rejectWorkflowTaskApi: mocks.rejectWorkflowTaskApi,
-    createTaskIdempotencyKey: (action: 'approve' | 'reject') =>
-      `web-batch-${action}-${++mocks.keySeq}`,
+    transferWorkflowTaskApi: mocks.transferWorkflowTaskApi,
+    addSignWorkflowTaskApi: mocks.addSignWorkflowTaskApi,
+    createTaskIdempotencyKey: (action: string) => `web-task-${action}-${++mocks.keySeq}`,
   }
 })
 
@@ -87,9 +107,11 @@ const MagneticButtonStub = defineComponent({
   props: {
     disabled: Boolean,
     loading: Boolean,
+    type: { type: String, default: 'button' },
   },
+  emits: ['click'],
   template:
-    '<button type="button" v-bind="$attrs" :disabled="disabled || loading"><slot /></button>',
+    '<button v-bind="$attrs" :type="type" :disabled="disabled || loading" @click="$emit(\'click\', $event)"><slot /></button>',
 })
 
 const originalScrollIntoView = Element.prototype.scrollIntoView
@@ -158,6 +180,8 @@ beforeEach(() => {
   mocks.listTodoTasksApi.mockImplementation(defaultListImpl)
   mocks.approveWorkflowTaskApi.mockResolvedValue({})
   mocks.rejectWorkflowTaskApi.mockResolvedValue({})
+  mocks.transferWorkflowTaskApi.mockResolvedValue({})
+  mocks.addSignWorkflowTaskApi.mockResolvedValue({})
 })
 
 afterEach(() => {
@@ -383,12 +407,12 @@ describe('ApprovalCenterView', () => {
     expect(mocks.approveWorkflowTaskApi.mock.calls[0]).toEqual([
       't-1-1',
       '资料齐全',
-      'web-batch-approve-1',
+      'web-task-approve-1',
     ])
     expect(mocks.approveWorkflowTaskApi.mock.calls[1]).toEqual([
       't-1-2',
       '资料齐全',
-      'web-batch-approve-2',
+      'web-task-approve-2',
     ])
     expect(mocks.rejectWorkflowTaskApi).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="batch-report"]').text()).toContain('成功 2 项')
@@ -434,7 +458,7 @@ describe('ApprovalCenterView', () => {
     expect(mocks.rejectWorkflowTaskApi.mock.calls[0]).toEqual([
       't-1-1',
       undefined,
-      'web-batch-reject-1',
+      'web-task-reject-1',
     ])
     expect(mocks.approveWorkflowTaskApi).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="batch-report"]').text()).toContain('批量驳回完成')
@@ -448,5 +472,146 @@ describe('ApprovalCenterView', () => {
     expect(wrapper.text()).toContain('缺少批量审批按钮权限')
     const checkbox = wrapper.find('[data-testid="batch-row-check-t-1-1"]')
     expect((checkbox.element as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('点击卡片办理打开审批抽屉：同意提交携带幂等键与意见并关闭刷新，错误保留抽屉并展示原因', async () => {
+    mocks.approveWorkflowTaskApi
+      .mockResolvedValueOnce({
+        action: 'approve',
+        businessKey: 'LV-2026-1-1',
+        status: 'APPROVED',
+        processEnded: false,
+      })
+      .mockRejectedValueOnce(new ApiError('任务已被其他审批人处理', 409))
+    const wrapper = await mountView()
+    const cardHandle = wrapper.findAll('[data-testid="card-handle-button"]')[0]!
+    await cardHandle.trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(ApprovalDrawer).props('open')).toBe(true)
+    expect(wrapper.findComponent(ApprovalDrawer).props('task')).toMatchObject({
+      taskId: 't-1-1',
+      businessKey: 'LV-2026-1-1',
+    })
+
+    const drawer = wrapper.findComponent(ApprovalDrawer)
+    drawer.vm.$emit('submit', {
+      action: 'approve',
+      taskId: 't-1-1',
+      comment: '资料齐全，同意。',
+    })
+    await flushPromises()
+    expect(mocks.approveWorkflowTaskApi).toHaveBeenCalledWith(
+      't-1-1',
+      '资料齐全，同意。',
+      'web-task-approve-1',
+    )
+    expect(wrapper.findComponent(ApprovalDrawer).props('open')).toBe(false)
+    expect(mocks.listTodoTasksApi.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(useToast().toasts.value.at(-1)).toMatchObject({
+      title: '已同意，流程已推进',
+      tone: 'success',
+    })
+
+    // 再次打开并模拟服务端 409：抽屉保持打开并展示错误，重试沿用相同幂等键
+    await wrapper.findAll('[data-testid="card-handle-button"]')[0]!.trigger('click')
+    await flushPromises()
+    drawer.vm.$emit('submit', { action: 'approve', taskId: 't-1-1' })
+    await flushPromises()
+    expect(mocks.approveWorkflowTaskApi).toHaveBeenLastCalledWith(
+      't-1-1',
+      undefined,
+      'web-task-approve-2',
+    )
+    expect(wrapper.findComponent(ApprovalDrawer).props('open')).toBe(true)
+    expect(wrapper.findComponent(ApprovalDrawer).props('error')).toBe('任务已被其他审批人处理')
+
+    // 相同 payload 重试沿用同一幂等键
+    drawer.vm.$emit('submit', { action: 'approve', taskId: 't-1-1' })
+    await flushPromises()
+    expect(mocks.approveWorkflowTaskApi).toHaveBeenLastCalledWith(
+      't-1-1',
+      undefined,
+      'web-task-approve-2',
+    )
+  })
+
+  it('抽屉支持驳回退回节点、转办与加签接口映射，并在成功后给出对应通知', async () => {
+    const wrapper = await mountView({
+      permissions: [
+        'workflow:task:todo',
+        'workflow:task:approve',
+        'workflow:task:reject',
+        'workflow:task:transfer',
+        'workflow:task:add-sign',
+      ],
+    })
+    await wrapper.findAll('[data-testid="card-handle-button"]')[0]!.trigger('click')
+    await flushPromises()
+    const drawer = wrapper.findComponent(ApprovalDrawer)
+
+    mocks.rejectWorkflowTaskApi.mockResolvedValueOnce({
+      action: 'reject',
+      businessKey: 'LV-2026-1-1',
+      status: 'REJECTED_TO_NODE',
+      targetNode: 'deptApprove',
+    })
+    drawer.vm.$emit('submit', {
+      action: 'reject',
+      taskId: 't-1-1',
+      targetNode: 'deptApprove',
+      comment: '请补充材料',
+    })
+    await flushPromises()
+    expect(mocks.rejectWorkflowTaskApi).toHaveBeenCalledWith(
+      't-1-1',
+      '请补充材料',
+      'web-task-reject-1',
+      'deptApprove',
+    )
+    expect(useToast().toasts.value.at(-1)?.title).toBe('已驳回至节点 deptApprove')
+
+    await wrapper.findAll('[data-testid="card-handle-button"]')[0]!.trigger('click')
+    await flushPromises()
+    mocks.transferWorkflowTaskApi.mockResolvedValueOnce({
+      action: 'transfer',
+      businessKey: 'LV-2026-1-1',
+      assignee: '16003',
+    })
+    drawer.vm.$emit('submit', {
+      action: 'transfer',
+      taskId: 't-1-1',
+      targetUser: 16003,
+      comment: '出差期间请代为处理',
+    })
+    await flushPromises()
+    expect(mocks.transferWorkflowTaskApi).toHaveBeenCalledWith(
+      't-1-1',
+      16003,
+      '出差期间请代为处理',
+      'web-task-transfer-2',
+    )
+    expect(useToast().toasts.value.at(-1)?.title).toBe('已转办给用户 16003')
+
+    await wrapper.findAll('[data-testid="card-handle-button"]')[0]!.trigger('click')
+    await flushPromises()
+    mocks.addSignWorkflowTaskApi.mockResolvedValueOnce({
+      action: 'add-sign',
+      businessKey: 'LV-2026-1-1',
+      pendingUserIds: ['16003', '16004'],
+    })
+    drawer.vm.$emit('submit', {
+      action: 'add-sign',
+      taskId: 't-1-1',
+      users: [16003, 16004],
+    })
+    await flushPromises()
+    expect(mocks.addSignWorkflowTaskApi).toHaveBeenCalledWith(
+      't-1-1',
+      [16003, 16004],
+      undefined,
+      'web-task-add-sign-3',
+    )
+    expect(useToast().toasts.value.at(-1)?.title).toBe('已加签 2 人')
+    expect(useToast().toasts.value.at(-1)?.description).toContain('待共同同意 2 人')
   })
 })

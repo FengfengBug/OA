@@ -66,11 +66,13 @@ function randomToken(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+export type TaskIdempotencyAction = 'approve' | 'reject' | 'transfer' | 'add-sign'
+
 /**
  * 生成符合后端校验规则的幂等键：1~64 位字母、数字、点、下划线、冒号或短横线。
  */
-export function createTaskIdempotencyKey(action: 'approve' | 'reject'): string {
-  let key = `web-batch-${action}-${randomToken()}`
+export function createTaskIdempotencyKey(action: TaskIdempotencyAction): string {
+  let key = `web-task-${action}-${randomToken()}`
   if (key.length > MAX_IDEMPOTENCY_KEY_LENGTH || !IDEMPOTENCY_KEY_PATTERN.test(key)) {
     key = key.replace(/[^A-Za-z0-9._:-]/g, '-').slice(0, MAX_IDEMPOTENCY_KEY_LENGTH)
   }
@@ -127,13 +129,54 @@ export function rejectWorkflowTaskApi(
   taskId: string,
   comment?: string,
   idempotencyKey?: string,
+  targetNode?: string,
 ): Promise<WorkflowCommandResult> {
   const normalized = normalizeComment(comment)
+  const target = targetNode?.trim()
+  const body: Record<string, string> = {}
+  if (normalized) body.comment = normalized
+  if (target) body.targetNode = target
   return apiRequest<WorkflowCommandResult>(
     `/workflow/tasks/${encodeURIComponent(taskId)}/reject`,
     {
       method: 'POST',
-      body: normalized ? { comment: normalized } : {},
+      body,
+      ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+    },
+  )
+}
+
+/** 转办当前待办任务给目标用户；目标用户须为启用用户且不能是当前办理人。 */
+export function transferWorkflowTaskApi(
+  taskId: string,
+  targetUser: number,
+  comment?: string,
+  idempotencyKey?: string,
+): Promise<WorkflowCommandResult> {
+  const normalized = normalizeComment(comment)
+  return apiRequest<WorkflowCommandResult>(
+    `/workflow/tasks/${encodeURIComponent(taskId)}/transfer`,
+    {
+      method: 'POST',
+      body: normalized ? { targetUser, comment: normalized } : { targetUser },
+      ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+    },
+  )
+}
+
+/** 给当前待办任务加签共同办理人；全部参与人同意后任务才会完成。 */
+export function addSignWorkflowTaskApi(
+  taskId: string,
+  users: number[],
+  comment?: string,
+  idempotencyKey?: string,
+): Promise<WorkflowCommandResult> {
+  const normalized = normalizeComment(comment)
+  return apiRequest<WorkflowCommandResult>(
+    `/workflow/tasks/${encodeURIComponent(taskId)}/add-sign`,
+    {
+      method: 'POST',
+      body: normalized ? { users, comment: normalized } : { users },
       ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
     },
   )

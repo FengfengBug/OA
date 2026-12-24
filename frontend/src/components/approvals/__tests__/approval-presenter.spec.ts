@@ -133,11 +133,11 @@ describe('approval-presenter', () => {
 
   it('生成符合后端约束的幂等键且每次唯一', () => {
     const keys = new Set<string>()
+    const actions = ['approve', 'reject', 'transfer', 'add-sign'] as const
     for (let i = 0; i < 40; i += 1) {
-      const key = createTaskIdempotencyKey(i % 2 === 0 ? 'approve' : 'reject')
-      expect(key.startsWith(i % 2 === 0 ? 'web-batch-approve-' : 'web-batch-reject-')).toBe(
-        true,
-      )
+      const action = actions[i % actions.length]!
+      const key = createTaskIdempotencyKey(action)
+      expect(key.startsWith(`web-task-${action}-`)).toBe(true)
       expect(key.length).toBeLessThanOrEqual(64)
       expect(key).toMatch(/^[A-Za-z0-9._:-]+$/)
       keys.add(key)

@@ -26,6 +26,7 @@ const emit = defineEmits<{
   'update:selectedIds': [ids: string[]]
   'toggle-details': [taskId: string]
   'update:activeIndex': [index: number]
+  handle: [taskId: string, index: number]
 }>()
 
 const headerCheckboxRef = ref<HTMLInputElement | null>(null)
@@ -178,24 +179,35 @@ function handleRowClick(index: number, taskId: string, event: MouseEvent) {
                 </div>
               </td>
               <td class="batch-table__col-action">
-                <button
-                  type="button"
-                  class="batch-table__details-btn"
-                  :aria-expanded="expandedTaskId === row.item.taskId"
-                  :aria-controls="`approval-row-details-${row.item.taskId}`"
-                  :aria-label="`${expandedTaskId === row.item.taskId ? '收起' : '展开'}待办详情：${row.item.taskName}`"
-                  data-testid="row-details-toggle"
-                  @click.stop="toggleDetails(index, row.item.taskId)"
-                >
-                  <ChevronDown
-                    :size="15"
-                    :stroke-width="1.9"
-                    class="batch-table__chevron"
-                    :class="{ 'is-rotated': expandedTaskId === row.item.taskId }"
-                    aria-hidden="true"
-                  />
-                  {{ expandedTaskId === row.item.taskId ? '收起' : '详情' }}
-                </button>
+                <div class="batch-table__row-actions">
+                  <button
+                    type="button"
+                    class="batch-table__handle-btn"
+                    :aria-label="`办理待办：${row.item.taskName}`"
+                    data-testid="row-handle-button"
+                    @click.stop="emit('handle', row.item.taskId, index)"
+                  >
+                    办理
+                  </button>
+                  <button
+                    type="button"
+                    class="batch-table__details-btn"
+                    :aria-expanded="expandedTaskId === row.item.taskId"
+                    :aria-controls="`approval-row-details-${row.item.taskId}`"
+                    :aria-label="`${expandedTaskId === row.item.taskId ? '收起' : '展开'}待办详情：${row.item.taskName}`"
+                    data-testid="row-details-toggle"
+                    @click.stop="toggleDetails(index, row.item.taskId)"
+                  >
+                    <ChevronDown
+                      :size="15"
+                      :stroke-width="1.9"
+                      class="batch-table__chevron"
+                      :class="{ 'is-rotated': expandedTaskId === row.item.taskId }"
+                      aria-hidden="true"
+                    />
+                    {{ expandedTaskId === row.item.taskId ? '收起' : '详情' }}
+                  </button>
+                </div>
               </td>
             </tr>
             <tr
@@ -231,7 +243,7 @@ function handleRowClick(index: number, taskId: string, event: MouseEvent) {
 
 .batch-table__table {
   width: 100%;
-  min-width: 920px;
+  min-width: 1000px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--font-size-base);
@@ -287,8 +299,8 @@ function handleRowClick(index: number, taskId: string, event: MouseEvent) {
 }
 
 .batch-table__col-action {
-  width: 112px;
-  min-width: 112px;
+  width: 172px;
+  min-width: 172px;
   text-align: right !important;
   white-space: nowrap;
 }
@@ -424,7 +436,8 @@ function handleRowClick(index: number, taskId: string, event: MouseEvent) {
   color: var(--text-quaternary);
 }
 
-.batch-table__details-btn {
+.batch-table__details-btn,
+.batch-table__handle-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -444,6 +457,25 @@ function handleRowClick(index: number, taskId: string, event: MouseEvent) {
   color: var(--text-primary);
   background: var(--surface-control-hover);
   border-color: var(--border-strong);
+}
+
+.batch-table__row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.batch-table__handle-btn {
+  border-color: var(--border-accent);
+  background: var(--accent-blue-soft);
+  color: var(--accent-blue-ink);
+}
+
+.batch-table__handle-btn:hover {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: var(--text-on-accent);
 }
 
 .batch-table__chevron {
@@ -467,6 +499,7 @@ function handleRowClick(index: number, taskId: string, event: MouseEvent) {
 @media (prefers-reduced-motion: reduce) {
   .batch-table__row,
   .batch-table__details-btn,
+  .batch-table__handle-btn,
   .batch-table__chevron {
     transition: none;
   }
