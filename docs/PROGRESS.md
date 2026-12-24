@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task5 动态表单与业务单据
-- 当前子任务：Task5.3
+- 当前子任务：Task5.4
 - 状态：已完成待审批
-- 最近更新：2026-12-24 17:01
+- 最近更新：2026-12-24 17:40
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -31,8 +31,9 @@
   - [x] Task5.1 实现 `form_definition` JSON 与前端动态表单渲染器：Flyway V5 `wf_form_definition`（JSON 列、版本唯一键与状态 CHECK）+ `FormSchemaValidator` 严格校验/规范化 + `FormDefinitionService`（草稿版本递增、发布归档/幂等/回滚、已发布查询）+ `FormDefinitionController` 5 个接口与 `business:form:list/create/publish` 权限、操作日志；OpenAPI v0.10.0；前端动态表单引擎（9 种控件、条件可见性、运行时校验、payload 转换）+ `DynamicFormRenderer.vue` + `api/forms.ts` + `DynamicFormLabView.vue`（`applications/index`、`forms/index`）；单测 147/147（新增 19 项）、全量集成 54/54（新增 `FormDefinitionHttpIT` 4 项）、前端 Vitest 14/14、`type-check` 与 `build` 通过
   - [x] Task5.2 实现请假申请：Flyway V6 三表（`leave_balance` 年假余额、`biz_leave_apply` 主表、`biz_leave_apply_detail` 明细表）+ `LeaveDateCalculator` 工作日/时段/销假计算 + `LeaveApplicationService`（主子表落库、年假原子冻结/恢复、幂等重放、流程启动、销假）+ `LeaveApplicationController` 5 个接口与 `business:leave:list/create/cancel` 权限、数据权限、操作日志 + `leaveFlow` BPMN 模板（≤3 天部门负责人审批，>3 天增加总经理审批）；OpenAPI v0.11.0；单测 168/168（新增 21 项）、全量集成 59/59（新增 `LeaveApplicationHttpIT` 5 项）
   - [x] Task5.3 实现报销申请：Flyway V7 三表（`biz_expense_apply` 主表、`biz_expense_item` 明细子表、`biz_expense_invoice` 发票元数据）+ `ExpenseAmountCalculator` 金额规范化/汇总 + `ExpenseInvoiceService`（MinIO 上传/下载/删除、扩展名+魔数+大小+数量校验）+ `ExpenseApplicationService`（主子表落库、发票原子绑定、审批人解析、幂等重放、流程启动）+ `ExpenseApplicationController` 6 个操作（5 路径）与 `business:expense:list/create` 权限、数据权限、操作日志 + `expenseFlow` BPMN 模板（部门负责人审批，>5000 增加财务会签）；`MinioProperties`/`MinioExpenseInvoiceStorage`（`io.minio:minio:9.0.4` + `okhttp-jvm:5.5.1`）；OpenAPI v0.12.0；单测 190/190（新增 27 项）、全量集成 65/65（新增 `ExpenseApplicationHttpIT` 6 项，真实 MinIO）
+  - [x] Task5.4 实现采购/用印申请：Flyway V8（`wf_process_variable` 类型 CHECK 扩展 `LIST`；`biz_purchase_apply` 采购主表、`biz_purchase_item` 采购明细、`biz_seal_apply` 用印表）+ `PurchaseApplicationService`/`SealApplicationService`（采购数量×单价行金额与汇总、用印六类印章与日期/份数校验、归档编号预留、审批人解析、幂等重放、流程启动）+ `PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（6 路径）与 `business:purchase:list/create`、`business:seal:list/create` 权限、数据权限、操作日志 + `purchaseFlow`/`sealFlow` BPMN（部门负责人 → 财务并行多实例会签全员同意 → 金额严格大于 50000 追加总经理）+ `WorkflowService` 支持 `List<String>` 流程变量 + `FlowableMultiInstanceConfig` 关闭并行多实例异步离开修复会签并发乐观锁；OpenAPI v0.13.0；单测 219/219（新增 31 项）、全量集成 71/71（新增 `PurchaseSealApplicationHttpIT` 6 项）
 - 待执行子任务：
-  - [ ] Task5.4 实现采购/用印申请（金额阈值分支、多级会签）（等待用户回复“批准继续 Task5.4”）
+  - [ ] Task5.5 实现审批回调监听器，自动更新业务状态与余额（等待用户回复“批准继续 Task5.5”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -144,6 +145,10 @@
   - Task5.3：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 集成测试 `ExpenseApplicationHttpIT` **6/6 PASS**（随机端口嵌入式 Tomcat，12000 段临时 RBAC 含 `business:expense:list/create` 与 `FINANCE` 角色，部署前缀 `OA-EX-IT-`，MinIO 测试桶 `oa-it-test`）：真实 MinIO 发票上传/下载/删除与 PDF/PNG/JPEG 魔数识别、忽略客户端 `Content-Type`、空文件/非法扩展名/魔数不匹配/超 10MB 拒绝、跨用户 404、无权限 403、未认证 401、下载响应头与字节一致、删除后 `NoSuchKey`、上传/删除操作日志；小额两明细汇总 2000.50（忽略客户端伪造 `totalAmount`）绑定两发票、流程绑定 `expenseFlow/expenseForm/expense/RUNNING`、变量快照 `needFinance=false`、`deptApprove` 待办、同键幂等重放、已绑定发票复用 409、他人发票 400、非法日期/类别/三位小数/空明细 400、提交日志；5000.01 解析 `FINANCE` 角色审批人并 `needFinance=true` 经部门审批流转 `financeApprove`，恰好 5000.00 部门审批直接结束，停用财务用户后大额提交 400 不落库；流程未部署提交 404 整体回滚且发票 `apply_id=NULL`/对象保留可复用，部署后同键重试成功；`SELF/DEPT/DEPT_AND_CHILD/ALL` 列表/详情/已绑定发票下载隔离、状态/打款状态/标题/单号/姓名过滤、分页校验、已绑定不可删 409、未绑定仅上传人、只读零日志；OpenAPI `v0.12.0` 5 路径 6 操作与 Flyway V7 三表/唯一键/CASCADE 外键/CHECK 结构断言
   - Task5.3：全量集成测试（`*IT`，11 个测试类）→ **65/65 PASS**（`ExpenseApplicationHttpIT` 6 + `LeaveApplicationHttpIT` 5 + `FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；既有 7 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.12.0`；Flyway 自动应用 V7
   - Task5.3：验证后清理：MySQL 核对 `biz_expense_apply`/`biz_expense_item`/`biz_expense_invoice`、三张工作流追踪表、Flowable 运行/历史表（`EX-%`）、12000 段临时 RBAC、`OA-EX-IT-` 部署、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；MinIO `expense-invoices/` 对象 0 个（桶保留）；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听；命名卷 `oa_mysql_data`/`oa_redis_data`/`oa_minio_data` 保留
+  - Task5.4：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，全量单元测试 **219/219 PASS**（新增 `PurchaseAmountCalculatorTest` 6 + `PurchaseApplicationServiceTest` 12 + `SealApplicationServiceTest` 9 + `FlowableMultiInstanceConfigTest` 2，并补充 LIST 变量相关断言；原 190 项全部回归）
+  - Task5.4：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 集成测试 `PurchaseSealApplicationHttpIT` **6/6 PASS**（随机端口嵌入式 Tomcat，13000 段临时 RBAC 含 `business:purchase:list/create`、`business:seal:list/create`、部门负责人、`FINANCE` 角色两名财务与 `GM` 角色，部署前缀 `OA-PS-IT-`）：采购两明细汇总/行金额/归档编号 `ARC-PO-`、LIST 变量快照、幂等重放、校验与操作日志；采购 50000.01 经部门审批后两名财务依次会签（全部同意才推进）→ 总经理 → 结束，恰好 50000.00 财务会签后直接结束，财务人数不足 400 不落库；用印低额/高额/空合同金额分支、归档编号 `ARC-SL-`、幂等、六类印章/日期/份数/金额校验；流程未部署 404 时采购主表/明细与用印主表整体回滚、部署后同键重试成功；`SELF/DEPT/DEPT_AND_CHILD/ALL` 列表/详情隔离、状态/类型/关键字过滤、403/401/404、只读零日志；OpenAPI `v0.13.0` 6 路径与 Flyway V8 三表/6 唯一键/8 唯一键列/1 CASCADE 外键/11 CHECK/`LIST` 约束断言
+  - Task5.4：全量集成测试（`*IT`，12 个测试类）→ **71/71 PASS**（`PurchaseSealApplicationHttpIT` 6 + `ExpenseApplicationHttpIT` 6 + `LeaveApplicationHttpIT` 5 + `FormDefinitionHttpIT` 4 + `WorkflowDiagramHttpIT` 3 + `WorkflowTrackingHttpIT` 4 + `WorkflowQueryHttpIT` 5 + `WorkflowExecutionHttpIT` 7 + `WorkflowDefinitionHttpIT` 7 + `DataPermissionMysqlIT` 12 + `PermissionHttpIT` 10 + `FlowableIntegrationIT` 2）；`*HttpIT` 10 类 57/57；既有 8 个含 OpenAPI 断言的 HTTP IT 同步断言 `v0.13.0`；`WorkflowExecutionHttpIT` 旧列表变量拒绝断言同步改为 Map 不支持类型；Flyway 自动应用 V8
+  - Task5.4：验证后清理：MySQL 核对 `biz_purchase_apply`/`biz_purchase_item`/`biz_seal_apply`、三张工作流追踪表、Flowable 运行/历史表（`PO-%`/`SL-%`）、13000 段临时 RBAC、`OA-PS-IT-` 部署、`sys_oper_log`、`sys_login_log` 均为 0 行；Redis `oa:*` 键 0 个；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均未监听；命名卷保留（V8 迁移记录与空表保留）
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -271,6 +276,96 @@
   - Task5.3：OpenAPI 升至 `v0.12.0`，既有 7 个含 OpenAPI 断言的 HTTP IT（`LeaveApplicationHttpIT`、`FormDefinitionHttpIT`、`WorkflowDefinitionHttpIT`、`WorkflowExecutionHttpIT`、`WorkflowQueryHttpIT`、`WorkflowDiagramHttpIT`、`WorkflowTrackingHttpIT`）已同步；后续新增接口继续递增版本并同步全部 IT 断言
   - Task5.3：本任务仅后端，未改前端；报销前端列表/详情/上传页面留待后续前端任务；MinIO 仅做扩展名+魔数校验，不做病毒扫描/OCR 验真，生产建议独立最小权限服务账号与对象孤儿巡检（当前仅元数据插入失败即时补偿删除）
   - Task5.3 等待：用户批准继续 Task5.4（不得提前开发 Task5.4 及后续子任务）
+  - Task5.4：Flyway V8 新增 `biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 三表（6 个唯一键、1 个 `ON DELETE CASCADE` 外键、11 个表级 CHECK），并重建 `chk_wf_process_variable_type` 允许 `LIST`；`apply_no`（`PO-YYYYMMDD-<8位大写十六进制>` / `SL-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，`archive_no`（`ARC-` + `apply_no`）在提交时预留且唯一，`archived_at` 留待 Task5.5 归档；`created_by`/`dept_id` 为数据权限归属列
+  - Task5.4：采购金额只信明细：请求不接收行金额或总金额，`PurchaseAmountCalculator` 逐行按 `quantity × unitPrice` 精确两位计算（超过两位小数直接拒绝），单行 ≤`1000000.00`、整单 ≤`9999999.99`，明细 1–50 条；用印 `contractAmount` 可空按 `0.00`，范围 0–`9999999.99`，`useDate` 不得早于今天，`copies` 1–100，六类印章 `OFFICIAL/CONTRACT/FINANCE/LEGAL/HR/OTHER`
+  - Task5.4：采购/用印统一走「部门负责人 → 财务多实例会签全员同意 → 金额严格大于阈值（默认 `50000.00`）追加总经理」流程：`financeApprovers` 为启用角色 `FINANCE` 全部启用用户剔除申请人后按 ID 升序取前 `max-countersign-users`（默认 20），不足 `min-countersign-users`（默认 2）返回 `400` 不落库；部门负责人/总经理与申请人相同直接 `400`；`highAmount` 由服务端按配置阈值计算后写入流程变量
+  - Task5.4：`WorkflowService` 新增 `List<String>` 变量支持（非空、最多 20 项、每项 ≤128 且不含逗号/换行），`WorkflowProcessVariable` 新增 `TYPE_LIST="LIST"`，`WorkflowTrackingService` 以英文逗号快照/还原；旧「列表变量不支持」断言已改为不支持类型（Map）断言
+  - Task5.4：**Flowable 8 并行多实例异步离开竞态修复**：默认 `parallelMultiInstanceAsyncLeave=true` 会在非最后一位会签人同意时异步完成多实例，下一位会签人紧接审批触发 `FlowableOptimisticLockingException`（`409/40900 流程状态已被其他操作变更`）；新增 `FlowableMultiInstanceConfig` 调用 `setParallelMultiInstanceAsyncLeave(false)` 使每个实例同步落库，两份 BPMN 显式 `completionCondition=${nrOfCompletedInstances == nrOfInstances}`；`FlowableMultiInstanceConfigTest` 2 项与 `PurchaseSealApplicationHttpIT` 连续会签已验证
+  - Task5.4：提交流程均同事务启动并回写 `process_instance_id`，流程未部署/启动失败整体回滚（采购主表/明细、用印主表），失败不占用 `Idempotency-Key`；幂等键按 `(created_by, request_id)` 唯一，重放返回 `idempotentReplay=true` 不重复启动流程；并发同键 `409/40900`
+  - Task5.4：权限 `business:purchase:list/create` 与 `business:seal:list/create`；列表/详情 `@DataPermission(table="biz_purchase_apply"/"biz_seal_apply")`，不可见统一 `404/40400`；写操作 `@OperationLog`（模块 `采购管理`/`用印管理`），只读零日志；无种子数据，菜单权限留 Task10.2；**审批回调监听器仍属 Task5.5**，本任务未实现，审批后单据状态保持 `RUNNING`
+  - Task5.4：OpenAPI 升至 `v0.13.0`，全部 8 个含 OpenAPI 断言的 HTTP IT 已同步；`WorkflowExecutionHttpIT` 的旧列表变量拒绝断言同步更新为新错误文案（Map 类型被拒绝）；后续新增接口继续递增版本并同步全部 IT 断言
+  - Task5.4：本任务仅后端，未改前端；`purchaseFlow`/`sealFlow` 默认不自动部署，需经流程定义管理接口部署；采购/用印前端列表与详情页面留待后续前端任务
+  - Task5.4 等待：用户批准继续 Task5.5（不得提前开发 Task5.5 及后续子任务）
+
+---
+
+## Task5.4 执行记录（2026-12-24 17:40）
+
+### 新增/修改文件
+
+- `backend/oa-boot/src/main/resources/db/migration/V8__init_purchase_and_seal_application.sql`（新建）：先重建 `chk_wf_process_variable_type` 允许 `LIST`；新建 `biz_purchase_apply`（采购主表）、`biz_purchase_item`（采购明细子表，`ON DELETE CASCADE`）、`biz_seal_apply`（用印申请表），共 6 个唯一键、1 个级联外键、11 个表级 CHECK
+- `backend/oa-boot/src/main/resources/processes/purchaseFlow.bpmn20.xml`、`sealFlow.bpmn20.xml`（新建）：采购/用印审批模板（部门负责人 → 财务并行多实例会签全员同意 → `${highAmount}` 网关决定总经理审批或直接结束；默认不自动部署）
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowService.java`（修改）：支持 `List<String>` 流程变量（`MAX_LIST_VARIABLE_ITEMS=20`、`MAX_LIST_ITEM_LENGTH=128`，元素非空且不含逗号/换行），错误文案更新
+- `backend/oa-workflow/src/main/java/com/oa/workflow/entity/WorkflowProcessVariable.java`（修改）：新增 `TYPE_LIST="LIST"`
+- `backend/oa-workflow/src/main/java/com/oa/workflow/service/WorkflowTrackingService.java`（修改）：`LIST` 变量快照/还原（英文逗号分隔）
+- `backend/oa-workflow/src/main/java/com/oa/workflow/config/FlowableMultiInstanceConfig.java`（新建）：`EngineConfigurationConfigurer<SpringProcessEngineConfiguration>` 关闭 `parallelMultiInstanceAsyncLeave`，修复财务会签连续审批的乐观锁并发冲突
+- `backend/oa-business/src/main/java/com/oa/business/procurement/config/PurchaseProperties.java`、`SealProperties.java`、`ProcurementConfiguration.java`（新建）：`oa.purchase.*` / `oa.seal.*` 配置绑定与启动校验
+- `backend/oa-business/src/main/java/com/oa/business/procurement/spi/ProcurementEmployeeDirectory.java`、`ProcurementEmployeeProfile.java`（新建）：组织目录 SPI（启用员工/部门负责人/按角色查启用用户列表与首个启用用户）
+- `backend/oa-business/src/main/java/com/oa/business/procurement/support/ProcurementSupport.java`、`ProcurementApprovers.java`（新建）：文本规范化/错误工具、部门负责人/财务多实例会签集合/总经理解析
+- `backend/oa-business/src/main/java/com/oa/business/procurement/purchase/**`（新建）：`PurchaseConstants`、`PurchaseAmountCalculator`、`PurchaseApplicationService`、请求/视图 DTO（`PurchaseItemCommand`、`PurchaseApplyCommand`、`PurchaseItemView`、`PurchaseApplicationSummary`、`PurchaseApplicationDetail`、`PurchaseSubmitResult`）、实体 `PurchaseApplication`/`PurchaseItem`、Mapper 接口与 `resources/mapper/purchase/PurchaseApplicationMapper.xml`
+- `backend/oa-business/src/main/java/com/oa/business/procurement/seal/**`（新建）：`SealConstants`、`SealAmountCalculator`、`SealApplicationService`、请求/视图 DTO（`SealApplyCommand`、`SealApplicationSummary`、`SealApplicationDetail`、`SealSubmitResult`）、实体 `SealApplication`、Mapper 接口与 `resources/mapper/seal/SealApplicationMapper.xml`
+- `backend/oa-system/src/main/java/com/oa/system/mapper/SysRoleMapper.java`（修改）：新增 `selectActiveUserIdsByRoleCode`（按启用角色查询全部启用用户 ID）
+- `backend/oa-boot/src/main/java/com/oa/boot/procurement/SystemProcurementEmployeeDirectory.java`（新建）：组织目录 SPI 系统实现
+- `backend/oa-boot/src/main/java/com/oa/boot/dto/purchase/PurchaseItemRequest.java`、`CreatePurchaseApplicationRequest.java`、`dto/seal/CreateSealApplicationRequest.java`（新建）：请求 DTO 与 Bean Validation
+- `backend/oa-boot/src/main/java/com/oa/boot/controller/PurchaseApplicationController.java`、`SealApplicationController.java`（新建）：`/api/v1/purchases/**` 与 `/api/v1/seals/**` 各 3 个操作（共 6 路径），按钮权限与操作日志
+- `backend/oa-boot/src/main/resources/application.yml`（修改）：新增 `oa.purchase.*`、`oa.seal.*` 配置
+- `backend/oa-boot/src/main/java/com/oa/boot/config/OpenApiConfig.java`（修改）：OpenAPI 版本 `v0.12.0` → `v0.13.0`
+- `backend/oa-boot/src/test/java/com/oa/business/procurement/service/PurchaseAmountCalculatorTest.java`（新建，6 项）、`PurchaseApplicationServiceTest.java`（新建，12 项）、`SealApplicationServiceTest.java`（新建，9 项）、`com/oa/workflow/config/FlowableMultiInstanceConfigTest.java`（新建，2 项）
+- `backend/oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java`、`WorkflowTrackingServiceTest.java`（修改）：补充 `List<String>` 变量校验、快照/还原断言
+- `backend/oa-boot/src/test/java/com/oa/boot/it/PurchaseSealApplicationHttpIT.java`（新建，6 项，13000–13099 段临时 RBAC、部署前缀 `OA-PS-IT-`）
+- `backend/oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java`（修改）：旧的「列表变量不支持」断言改为 Map 等不支持类型返回 `400/40000` + 新错误文案
+- 8 个既有 HTTP IT（`ExpenseApplicationHttpIT`、`FormDefinitionHttpIT`、`LeaveApplicationHttpIT`、`WorkflowDiagramHttpIT`、`WorkflowTrackingHttpIT`、`WorkflowDefinitionHttpIT`、`WorkflowQueryHttpIT`、`WorkflowExecutionHttpIT`，修改）：OpenAPI 断言同步 `v0.13.0`
+- `docs/PROCUREMENT.md`（新建）；`docs/API.md`（新增 §4.22、§4.23、§7.14 与配置/代码索引同步）、`docs/ER.md`（新增 §3.20–§3.23、§4/§5 同步）、`docs/FLOWABLE.md`（新增 §14）、`docs/PROGRESS.md`（修改）
+
+### 关键设计决策
+
+- **采购主子表 + 服务端金额**：`biz_purchase_apply` 存汇总金额、单号 `PO-yyyyMMdd-<8位大写hex>` 与归档编号 `ARC-PO-yyyyMMdd-<8位大写hex>`；`biz_purchase_item` 按顺序存明细（`sort_order`）。请求不接收行金额/总金额，`PurchaseAmountCalculator` 逐行按「数量 × 单价」精确两位计算并 `setScale(2, UNNECESSARY)`（超过两位小数直接拒绝），单行 ≤`1000000.00`、整单 ≤`9999999.99`。
+- **用印单表**：`biz_seal_apply` 单号 `SL-yyyyMMdd-<8位大写hex>`、归档编号 `ARC-SL-yyyyMMdd-<8位大写hex>`；`sealType` trim 转大写限六类；`useDate` 2000–2100 且不早于今天；`copies` 1–100；`contractAmount` 可空按 `0.00`。
+- **金额阈值统一分支**：采购按 `totalAmount`、用印按 `contractAmount` 与各自配置阈值（默认 `50000.00`）比较，严格大于才置 `highAmount=true` 并在流程变量追加 `gmApprover`；恰好等于阈值不进入总经理审批。
+- **财务多实例会签**：`ProcurementApprovers.resolveFinanceCountersign` 取启用角色 `FINANCE` 下全部启用用户，剔除申请人、去重、按用户 ID 升序，最少 2 人、最多取前 20 人；BPMN `financeCountersign` 为并行多实例（`flowable:collection="${financeApprovers}"`、`flowable:elementVariable="financeApprover"`、`assignee="${financeApprover}"`、`completionCondition=${nrOfCompletedInstances == nrOfInstances}`），全部同意才推进。
+- **归档编号预留**：`archive_no` 在提交时生成（`ARC-` + `apply_no`）并单独唯一键保护，`archived_at` 留空；后续 Task5.5 审批通过归档时写入时间，不需要再生成编号。
+- **流程变量扩展 LIST**：为传递多实例审批人集合，`WorkflowService` 扩展 `List<String>` 变量（元素非空、≤20 项、每项 ≤128 且不含逗号/换行）；`WorkflowTrackingService` 以英文逗号拼接快照并还原；V8 同步扩展 `chk_wf_process_variable_type`。
+- **Flowable 8 并行多实例同步离开**：实测发现默认 `parallelMultiInstanceAsyncLeave=true` 在非最后一位会签人同意时投递 `parallel-multi-instance-complete` 异步作业，下一位会签人紧接提交时触发 `FlowableOptimisticLockingException`（`409/40900`）；新增 `FlowableMultiInstanceConfig` 调用 `setParallelMultiInstanceAsyncLeave(false)`，使每个实例在审批事务内同步落库，并保留显式全员完成条件。
+- **提交顺序与幂等**：采购「主表 → 明细 → 启动流程 → 回写实例」、用印「主表 → 启动流程 → 回写实例」在同一事务；`Idempotency-Key` 先查 `(created_by, request_id)` 已成功记录，重放返回首次详情且 `idempotentReplay=true`，失败不占用键，并发同键由唯一键兜底 `409/40900`；流程启动失败（未部署 404、挂起 409）整体回滚。
+- **权限/数据权限/审计**：`business:purchase:list/create`、`business:seal:list/create`；列表/详情 `@DataPermission(table="biz_purchase_apply"/"biz_seal_apply")`；写操作 `@OperationLog`（`采购管理`/`用印管理`，`提交采购申请`/`提交用印申请`）；只读不写日志；无种子数据。
+- **任务边界**：审批结果回调监听器（自动更新 `status`、写入 `archived_at`、年假/余额结算等）属于 Task5.5，本任务未实现；采购/用印前端页面不在本轮范围。
+
+### 对外接口
+
+- `POST /api/v1/purchases/applications`（`business:purchase:create`，可选 `Idempotency-Key`）→ `Result<PurchaseSubmitResult>`：提交采购申请（主子表 + 归档编号 + 多级会签流程）
+- `GET /api/v1/purchases/applications`（`business:purchase:list`）→ `Result<PageResult<PurchaseApplicationSummary>>`：`page/size/status/keyword`，按 `id` 倒序，数据权限过滤
+- `GET /api/v1/purchases/applications/{id}`（`business:purchase:list`）→ `Result<PurchaseApplicationDetail>`：含 `items`，不可见/不存在 `404/40400`
+- `POST /api/v1/seals/applications`（`business:seal:create`，可选 `Idempotency-Key`）→ `Result<SealSubmitResult>`：提交用印申请
+- `GET /api/v1/seals/applications`（`business:seal:list`）→ `Result<PageResult<SealApplicationSummary>>`：`page/size/status/sealType/keyword`，按 `id` 倒序，数据权限过滤
+- `GET /api/v1/seals/applications/{id}`（`business:seal:list`）→ `Result<SealApplicationDetail>`：不可见/不存在 `404/40400`
+- 错误：`400/40000` 领域校验（金额/日期/类型/份数/审批人不足或本人冲突/幂等键格式）、`400/40001` 参数校验、`401/40100`、`403/40300`、`404/40400`、`409/40900`（幂等键并发冲突、流程未产生审批任务）；OpenAPI `v0.13.0`；Flyway V8。
+
+### 验证命令（PowerShell）
+
+```powershell
+$env:JAVA_HOME = 'D:\Tools\Java\jdk-25.0.5.1+2'
+cd D:\Project\Java\OA\backend
+.\mvnw.cmd -B test
+# 启动 MySQL/Redis/MinIO（deploy/.env 提供 MYSQL_*、REDIS_*、MINIO_*，OA_RUN_MYSQL_IT=true）后：
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=PurchaseSealApplicationHttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*HttpIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 清理：docker compose --env-file .env down
+```
+
+### 验证结果摘要
+
+- 后端单元测试：`.\mvnw.cmd -B test` → 7 模块 BUILD SUCCESS，**219/219 PASS**（新增 `PurchaseAmountCalculatorTest` 6、`PurchaseApplicationServiceTest` 12、`SealApplicationServiceTest` 9、`FlowableMultiInstanceConfigTest` 2，并补充 LIST 变量相关断言；既有测试全部回归）
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + MinIO）：`PurchaseSealApplicationHttpIT` **6/6 PASS**；`*HttpIT`（10 个测试类）**57/57 PASS**；全量 `*IT`（12 个测试类）**71/71 PASS**（含 `DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2）；Flyway 自动应用 V8，三表/唯一键/CASCADE 外键/CHECK 与 `LIST` 约束契约通过
+- 清理：采购/用印三表、13000 段临时 RBAC、三张工作流追踪表、Flowable 运行/历史表（`PO-%`/`SL-%`）、`OA-PS-IT-` 部署、日志表均为 0 行；Redis `oa:*` 0 个；`docker compose down` 后 3307/6379/9000/9001/8080/5173 均空闲，命名卷保留
+
+### 已知风险/待确认
+
+- Flowable 8 默认并行多实例异步离开在连续会签场景存在乐观锁并发冲突，已通过 `FlowableMultiInstanceConfig` 全局关闭 `parallelMultiInstanceAsyncLeave` 解决；若未来引入高吞吐并行多实例或调整该配置，必须重跑会签顺序用例与 `FlowableMultiInstanceConfigTest`
+- `archive_no` 在提交时预留但 `archived_at` 本任务为空；审批结果回调监听器、状态自动更新与归档动作仍属 Task5.5，当前审批通过后单据保持 `RUNNING`
+- 财务会签依赖启用角色 `FINANCE` 下至少 2 名有效用户且不含申请人；上限默认 20 人（按用户 ID 升序截断），超限不会报错但多余财务人员不参与会签，生产需按组织规模调整配置
+- 审批人与申请人冲突（部门负责人/总经理）直接 `400` 拒绝；如企业存在“本人就是部门负责人”场景，需在组织配置中调整部门负责人或后续任务扩展自动上溯规则
+- 采购明细单行上限 `1000000.00`、整单上限 `9999999.99`，表级 CHECK 与服务层一致；调整阈值/人数配置需同步 `application.yml` 与测试断言；前端页面留待后续任务
 
 ---
 
@@ -1968,7 +2063,8 @@ OA/
 - `PROJECT_SPEC_AND_ROADMAP.md`：文档头部登记 GitHub 仓库；第 8 节新增第 13 条自动提交规则；第 9、10 节同步自动提交要求；第 4.1/4.2 节、第 8 节第 4 条、Task1.2、Task4.1、第 12 节升级为 2026-12 基线。
 - `docs/BASELINE_VERIFICATION.md`：Task1.5 新增基线接入验证报告（Flyway / MyBatis-Plus / Knife4j / 统一返回 / 全局异常）。
 - Task5.3：新建 `docs/EXPENSE.md`；`docs/API.md` 更新至 `v0.12.0`（新增 §4.21 报销申请与发票、§7.13 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.17–§3.19 三张报销表与 V7 验证；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
+- Task5.4：新建 `docs/PROCUREMENT.md`；`docs/API.md` 更新至 `v0.13.0`（新增 §4.22 采购申请、§4.23 用印申请、§7.14 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.20–§3.23 三张采购/用印表与 LIST 约束扩展、V8 验证；`docs/FLOWABLE.md` 新增 §14（LIST 变量与并行多实例同步离开修复）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 
 ## 下一步
 
-- 下一子任务：Task5.4 实现采购/用印申请（金额阈值分支、多级会签）（等待用户回复“批准继续 Task5.4”后才可执行；不得提前开发）。
+- 下一子任务：Task5.5 实现审批回调监听器，自动更新业务状态与余额（等待用户回复“批准继续 Task5.5”后才可执行；不得提前开发）。

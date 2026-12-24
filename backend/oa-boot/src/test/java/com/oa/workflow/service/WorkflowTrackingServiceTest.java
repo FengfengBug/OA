@@ -58,6 +58,7 @@ class WorkflowTrackingServiceTest {
         variables.put("urgent", true);
         variables.put("reason", "年假");
         variables.put("initiatorUserId", "9700");
+        variables.put("financeApprovers", List.of("9704", "9706"));
         Instant startedAt = Instant.parse("2026-12-24T06:00:00Z");
         WorkflowTrackingService.StartBindingCommand command = new WorkflowTrackingService.StartBindingCommand(
                 "LEAVE-2026-001", "leave", "leaveForm", "leaveFlow:1:def",
@@ -83,7 +84,7 @@ class WorkflowTrackingServiceTest {
 
         ArgumentCaptor<WorkflowProcessVariable> variableCaptor =
                 ArgumentCaptor.forClass(WorkflowProcessVariable.class);
-        verify(variableMapper, times(6)).insert(variableCaptor.capture());
+        verify(variableMapper, times(7)).insert(variableCaptor.capture());
         Map<String, WorkflowProcessVariable> byKey = new LinkedHashMap<>();
         for (WorkflowProcessVariable row : variableCaptor.getAllValues()) {
             byKey.put(row.getVariableKey(), row);
@@ -102,6 +103,8 @@ class WorkflowTrackingServiceTest {
         assertEquals("年假", byKey.get("reason").getValueText());
         assertEquals("STRING", byKey.get("initiatorUserId").getVariableType());
         assertEquals("9700", byKey.get("initiatorUserId").getValueText());
+        assertEquals("LIST", byKey.get("financeApprovers").getVariableType());
+        assertEquals("9704,9706", byKey.get("financeApprovers").getValueText());
 
         ArgumentCaptor<BizApprovalRecord> recordCaptor = ArgumentCaptor.forClass(BizApprovalRecord.class);
         verify(approvalRecordMapper).insert(recordCaptor.capture());
@@ -170,13 +173,14 @@ class WorkflowTrackingServiceTest {
     }
 
     @Test
-    void listVariablesDecodesStringBooleanIntegerAndDecimal() {
+    void listVariablesDecodesStringBooleanIntegerDecimalAndList() {
         WorkflowProcessVariable text = variable("reason", "STRING", "年假");
         WorkflowProcessVariable bool = variable("urgent", "BOOLEAN", "true");
         WorkflowProcessVariable days = variable("days", "NUMBER", "5");
         WorkflowProcessVariable amount = variable("amount", "NUMBER", "1200.5");
         WorkflowProcessVariable big = variable("big", "NUMBER", "123456789012345678901234567890");
-        when(variableMapper.selectList(any())).thenReturn(List.of(amount, bool, days, big, text));
+        WorkflowProcessVariable list = variable("financeApprovers", "LIST", "9704,9706");
+        when(variableMapper.selectList(any())).thenReturn(List.of(amount, bool, days, big, text, list));
 
         Map<String, Object> result = service.listVariables("proc-1");
 
@@ -185,7 +189,8 @@ class WorkflowTrackingServiceTest {
         assertEquals(5L, result.get("days"));
         assertEquals(new BigDecimal("1200.5"), result.get("amount"));
         assertEquals(new BigDecimal("123456789012345678901234567890"), result.get("big"));
-        assertEquals(5, result.size());
+        assertEquals(List.of("9704", "9706"), result.get("financeApprovers"));
+        assertEquals(6, result.size());
     }
 
     @Test

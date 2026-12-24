@@ -18,6 +18,7 @@ public class WorkflowProcessVariable {
     public static final String TYPE_STRING = "STRING";
     public static final String TYPE_BOOLEAN = "BOOLEAN";
     public static final String TYPE_NUMBER = "NUMBER";
+    public static final String TYPE_LIST = "LIST";
 
     @TableId(type = IdType.AUTO)
     private Long id;

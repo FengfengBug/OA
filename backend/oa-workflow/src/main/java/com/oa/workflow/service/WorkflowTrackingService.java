@@ -252,6 +252,26 @@ public class WorkflowTrackingService {
         if (value instanceof Boolean bool) {
             return new EncodedValue(WorkflowProcessVariable.TYPE_BOOLEAN, Boolean.toString(bool));
         }
+        if (value instanceof List<?> list) {
+            if (list.isEmpty()) {
+                throw new IllegalArgumentException("流程变量列表不能为空: " + key);
+            }
+            List<String> items = new ArrayList<>(list.size());
+            for (Object item : list) {
+                if (!(item instanceof String text) || text.isBlank()) {
+                    throw new IllegalArgumentException("不支持的流程变量列表元素类型: " + key);
+                }
+                if (text.indexOf(',') >= 0 || text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
+                    throw new IllegalArgumentException("流程变量列表元素不能包含逗号或换行: " + key);
+                }
+                items.add(text);
+            }
+            String text = String.join(",", items);
+            if (text.length() > MAX_VALUE_TEXT_LENGTH) {
+                throw new IllegalArgumentException("流程变量列表长度超过快照上限: " + key);
+            }
+            return new EncodedValue(WorkflowProcessVariable.TYPE_LIST, text);
+        }
         if (value instanceof Number number) {
             String text = formatNumber(key, number);
             if (text.length() > MAX_VALUE_TEXT_LENGTH) {
@@ -294,6 +314,12 @@ public class WorkflowTrackingService {
         }
         if (WorkflowProcessVariable.TYPE_NUMBER.equals(type)) {
             return parseNumber(text);
+        }
+        if (WorkflowProcessVariable.TYPE_LIST.equals(type)) {
+            if (text.isEmpty()) {
+                return List.of();
+            }
+            return List.of(text.split(",", -1));
         }
         return text;
     }

@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、请假与报销业务 API 文档（Task3.2–Task5.3）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、请假、报销、采购与用印业务 API 文档（Task3.2–Task5.4）
 
 - 更新日期：2026-12-24
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -80,6 +80,12 @@ OPTIONS /**
 | `OA_MINIO_BUCKET` | `oa.storage.minio.bucket` | `oa-files` | MinIO 桶名（3–63 位小写字母/数字/点/短横线） |
 | `OA_EXPENSE_PROCESS_KEY` / `OA_EXPENSE_FORM_KEY` / `OA_EXPENSE_BUSINESS_TYPE` | `oa.expense.*` | `expenseFlow` / `expenseForm` / `expense` | 报销流程定义 key、表单标识、业务类型 |
 | `OA_EXPENSE_FINANCE_ROLE_CODE` / `OA_EXPENSE_FINANCE_THRESHOLD` | `oa.expense.*` | `FINANCE` / `5000.00` | 财务审批人角色与财务会签金额阈值（严格大于） |
+| `OA_PURCHASE_PROCESS_KEY` / `OA_PURCHASE_FORM_KEY` / `OA_PURCHASE_BUSINESS_TYPE` | `oa.purchase.*` | `purchaseFlow` / `purchaseForm` / `purchase` | Task5.4 采购流程定义 key、表单标识、业务类型 |
+| `OA_PURCHASE_FINANCE_ROLE_CODE` / `OA_PURCHASE_GM_ROLE_CODE` / `OA_PURCHASE_HIGH_AMOUNT_THRESHOLD` | `oa.purchase.*` | `FINANCE` / `GM` / `50000.00` | 财务会签角色、总经理角色与大额采购阈值（严格大于） |
+| `OA_PURCHASE_MIN_COUNTERSIGN_USERS` / `OA_PURCHASE_MAX_COUNTERSIGN_USERS` / `OA_PURCHASE_MAX_ITEMS` | `oa.purchase.*` | `2` / `20` / `50` | 财务会签最少/最多有效人数与单次明细上限 |
+| `OA_SEAL_PROCESS_KEY` / `OA_SEAL_FORM_KEY` / `OA_SEAL_BUSINESS_TYPE` | `oa.seal.*` | `sealFlow` / `sealForm` / `seal` | Task5.4 用印流程定义 key、表单标识、业务类型 |
+| `OA_SEAL_FINANCE_ROLE_CODE` / `OA_SEAL_GM_ROLE_CODE` / `OA_SEAL_HIGH_AMOUNT_THRESHOLD` | `oa.seal.*` | `FINANCE` / `GM` / `50000.00` | 财务会签角色、总经理角色与大额用印阈值（严格大于合同金额） |
+| `OA_SEAL_MIN_COUNTERSIGN_USERS` / `OA_SEAL_MAX_COUNTERSIGN_USERS` / `OA_SEAL_MAX_COPIES` | `oa.seal.*` | `2` / `20` / `100` | 财务会签最少/最多有效人数与单次用印最多份数 |
 
 `deploy/.env.example` 已补充 `OA_JWT_SECRET` 占位符。本地启动后端前需同时启动 `mysql`、`redis` 与 `minio`（Task5.3 起报销发票依赖 MinIO）：
 
@@ -786,7 +792,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.16 工作流运行期查询与抄送（Task4.4）
 
-由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后为 `v0.11.0`；Task5.3 新增报销申请与发票接口后当前版本 `v0.12.0`（见 §4.17、§4.18、§4.19、§4.20、§4.21）。
+由 `oa-workflow` 的 `WorkflowQueryService` 提供只读查询（`WorkflowQueryController` 暴露 4 个分页查询接口），抄送写命令复用 `WorkflowService.cc`（`WorkflowExecutionController` 暴露）；不暴露 Flowable REST。Task4.4 时 OpenAPI 版本 `v0.7.0`；Task4.5 新增绑定查询后为 `v0.8.0`；Task4.6 新增流程图与流转记录查询后为 `v0.9.0`；Task5.1 新增表单定义接口后为 `v0.10.0`；Task5.2 新增请假申请接口后为 `v0.11.0`；Task5.3 新增报销申请与发票接口后为 `v0.12.0`；Task5.4 新增采购与用印申请接口后当前版本 `v0.13.0`（见 §4.17、§4.18、§4.19、§4.20、§4.21、§4.22、§4.23）。
 
 **接口总览**
 
@@ -945,7 +951,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.17 工作流业务绑定、流程变量与审批记录（Task4.5）
 
-由 `oa-workflow` 的 `WorkflowTrackingService` 负责落库与查询：启动流程写入业务绑定、流程变量快照与 `START` 审批记录；全部运行期命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）按动作写入 `biz_approval_record` 并在流程进入终态时更新 `wf_business_binding.process_status/finished_at`（均与 Flowable 命令同事务）。Task4.5 时 OpenAPI 版本 `v0.8.0`（Task4.6 后为 `v0.9.0`，Task5.1 后为 `v0.10.0`，Task5.2 后为 `v0.11.0`，Task5.3 后当前版本 `v0.12.0`）；新增 Flyway `V4__init_workflow_tracking.sql`（三张表：`wf_business_binding`、`wf_process_variable`、`biz_approval_record`，详见 `docs/ER.md` §3.10–3.12 与 `docs/FLOWABLE.md` §12）。
+由 `oa-workflow` 的 `WorkflowTrackingService` 负责落库与查询：启动流程写入业务绑定、流程变量快照与 `START` 审批记录；全部运行期命令（同意/驳回/撤回/转办/加签/委派/催办/抄送）按动作写入 `biz_approval_record` 并在流程进入终态时更新 `wf_business_binding.process_status/finished_at`（均与 Flowable 命令同事务）。Task4.5 时 OpenAPI 版本 `v0.8.0`（Task4.6 后为 `v0.9.0`，Task5.1 后为 `v0.10.0`，Task5.2 后为 `v0.11.0`，Task5.3 后为 `v0.12.0`，Task5.4 后当前版本 `v0.13.0`）；新增 Flyway `V4__init_workflow_tracking.sql`（三张表：`wf_business_binding`、`wf_process_variable`、`biz_approval_record`，详见 `docs/ER.md` §3.10–3.12 与 `docs/FLOWABLE.md` §12）。
 
 **审批记录动作与结果状态**
 
@@ -1114,7 +1120,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 
 ### 4.19 动态表单定义（Task5.1）
 
-由 `oa-business` 的 `FormDefinitionService` 与 `FormSchemaValidator` 提供表单定义 JSON 的校验、规范化、版本管理与查询，`FormDefinitionController` 暴露 5 个接口。存储表为 Flyway `V5__init_form_definition.sql` 创建的 `wf_form_definition`（MySQL `JSON` 列，详见 `docs/ER.md` §3.13 与 `docs/DYNAMIC_FORM.md`）。OpenAPI 版本 `v0.10.0`（Task5.2 后为 `v0.11.0`，Task5.3 后为 `v0.12.0`）。
+由 `oa-business` 的 `FormDefinitionService` 与 `FormSchemaValidator` 提供表单定义 JSON 的校验、规范化、版本管理与查询，`FormDefinitionController` 暴露 5 个接口。存储表为 Flyway `V5__init_form_definition.sql` 创建的 `wf_form_definition`（MySQL `JSON` 列，详见 `docs/ER.md` §3.13 与 `docs/DYNAMIC_FORM.md`）。OpenAPI 版本 `v0.10.0`（Task5.2 后为 `v0.11.0`，Task5.3 后为 `v0.12.0`，Task5.4 后当前版本 `v0.13.0`）。
 
 - 权限：查询类接口（列表/详情/已发布版本）需要 `business:form:list`；创建草稿需要 `business:form:create`；发布需要 `business:form:publish`。
 - 审计：创建草稿写操作日志 `module=动态表单`、`operation=创建表单定义草稿`、`type=CREATE`；发布写 `operation=发布表单定义`、`type=UPDATE`；全部读接口不写 `sys_oper_log`。schema 校验失败时仍记录失败操作日志（`status=0`，`error_msg` 含 `表单定义不合法` 前缀）。
@@ -1506,6 +1512,220 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | 发票已关联报销申请或并发绑定冲突 / 重复提交幂等键冲突 / 流程未产生审批任务 / 已绑定发票删除 | 409 | 40900 | 见 §4.21.1、§4.21.5 |
 | MinIO 未配置凭据或访问失败 | 500 | 50000 | `发票存储服务暂不可用，请稍后重试` / `对象存储未配置访问凭据，请联系管理员` |
 
+### 4.22 采购申请（Task5.4）
+
+由 `oa-business` 的 `PurchaseApplicationService`、`PurchaseAmountCalculator`、`ProcurementApprovers`、`ProcurementSupport` 提供采购申请主子表、明细「数量 × 单价」金额计算与汇总、审批人解析、归档编号预留与流程启动，`PurchaseApplicationController` 暴露 3 个操作（3 个路径）。存储表为 Flyway `V8__init_purchase_and_seal_application.sql` 创建的 `biz_purchase_apply`、`biz_purchase_item`（详见 `docs/ER.md` §3.20–§3.21 与 `docs/PROCUREMENT.md`）；流程模板 `processes/purchaseFlow.bpmn20.xml`（不自动部署）。OpenAPI 版本 `v0.13.0`。
+
+- 权限：列表/详情需要 `business:purchase:list`（只读不写日志）；提交需要 `business:purchase:create`。
+- 审计（`module=采购管理`）：提交采购申请 `operation=提交采购申请`、`type=CREATE`；失败请求记录 `status=0` 与 `error_msg`，读接口不写审计。
+- 数据权限：列表/详情经 `@DataPermission(table = "biz_purchase_apply")` 按当前用户数据范围过滤；详情不可见或不存在统一 `404/40400 采购申请不存在: <id>`。
+- 范围：无种子数据（`business:purchase:*` 菜单/按钮留待 Task10.2）；本任务不包含审批结果回调监听器（Task5.5）与前端页面。
+
+#### 4.22.1 提交采购申请
+
+`POST /api/v1/purchases/applications`，权限 `business:purchase:create`，需要 Bearer 访问令牌。可选请求头 `Idempotency-Key`（1–64 位字母、数字、`.`、`_`、`:`、`-`）。
+
+请求体 `CreatePurchaseApplicationRequest`：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `title` | string | 是 | NotBlank，≤128 | 采购标题/事由（trim 保存） |
+| `remark` | string | 否 | ≤500；空白保存为 `null` | 采购备注 |
+| `items` | array | 是 | 1–50 条（容器上限 50，同步 `oa.purchase.max-items`）；每条 `@Valid` | 采购明细；行金额与总金额由服务端计算，**请求不接收行金额或总金额** |
+
+`items[]`（`PurchaseItemRequest`）：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `itemName` | string | 是 | NotBlank，trim 后 ≤128 | 物品名称 |
+| `specification` | string | 否 | ≤128；空白保存为 `null` | 规格型号 |
+| `unit` | string | 是 | NotBlank，trim 后 ≤16 | 计量单位（如 台/套/箱） |
+| `quantity` | number | 是 | `>0`，最多 5 位整数、2 位小数（上限 `99999.99`） | 数量；超过两位小数直接拒绝 |
+| `unitPrice` | number | 是 | `>0`，最多 6 位整数、2 位小数（上限 `999999.99`） | 单价（元）；超过两位小数直接拒绝 |
+| `remark` | string | 否 | ≤200；空白保存为 `null` | 明细备注 |
+
+返回 `Result<PurchaseSubmitResult>`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `idempotentReplay` | boolean | `true` 表示同一操作人相同 `Idempotency-Key` 重放，未重复写库/启动流程 |
+| `application` | object | `PurchaseApplicationDetail`（见 §4.22.3） |
+
+**提交行为**
+
+- 生成采购单号 `applyNo`（`PO-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，同时生成归档编号 `archiveNo`（`ARC-PO-YYYYMMDD-<8位大写十六进制>`，即 `ARC-` + 单号）并预留，均受唯一键保护；`archivedAt` 本任务为空，留待审批回调归档写入。
+- 明细逐条计算行金额 `quantity × unitPrice`（`setScale(2, UNNECESSARY)`），行金额必须 `>0` 且 `≤1000000.00`；整单 `totalAmount` 为各行之和，上限 `9999999.99`；主表写入申请人/部门快照、`created_by`、`dept_id`，`status=RUNNING`。
+- 审批人解析：申请人须为启用用户且所属部门可用；部门负责人取 `sys_dept.leader_user_id`（启用且非申请人本人）；财务会签集合取启用角色 `FINANCE` 下全部启用用户、剔除申请人、去重并按用户 ID 升序取前 `max-countersign-users`（默认 20）人，不足 `min-countersign-users`（默认 2）人报错；`totalAmount > oa.purchase.high-amount-threshold`（默认 `50000.00`）时再解析启用角色 `GM` 下 ID 最小的启用用户（非申请人本人）。缺失或冲突返回 `400/40000`。
+- 同一事务先插入主表（并发同幂等键唯一键冲突 `409/40900 采购申请正在提交或幂等键冲突，请稍后重试`）→ 插入明细 → 调用 `WorkflowService.startProcess(purchaseFlow, applyNo, purchaseForm, purchase, variables, Idempotency-Key)` 启动流程 → 回写流程实例 ID；任一步失败整体回滚。流程变量含 `amount`、`highAmount`、`title`、`itemCount`、`deptApprover`、`financeApprovers`（字符串列表，`wf_process_variable` 以 `LIST` 类型保存）、`financeApproverCount`，`highAmount=true` 时增加 `gmApprover`。
+- 流程模板 `processes/purchaseFlow.bpmn20.xml`：`start → deptApprove（部门负责人审批）→ financeCountersign（财务会签，并行多实例 collection=${financeApprovers}，elementVariable=financeApprover，全部同意才完成）→ amountGateway（默认 flowNormalEnd）→ ${highAmount} 时 gmApprove（总经理审批）→ end`。流程定义不自动部署，缺失/挂起按流程服务错误返回（404/409）并整体回滚；流程意外立即结束返回 `409/40900 采购流程未产生审批任务，请检查流程定义配置`。
+- 相同操作人同一 `Idempotency-Key` 重复提交返回首次详情并标记 `idempotentReplay=true`（不比较请求体差异）；失败请求不占用幂等键。
+
+#### 4.22.2 分页查询采购申请
+
+`GET /api/v1/purchases/applications`，权限 `business:purchase:list`，需要 Bearer 访问令牌；按当前用户数据权限范围过滤。
+
+| 参数 | 位置 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `page` | query | 否 | ≥1，默认 1 | 页码（越界 `400/40001`） |
+| `size` | query | 否 | 1–100，默认 20 | 每页条数 |
+| `status` | query | 否 | ≤16；不区分大小写 | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN`，非法值 `400/40000` |
+| `keyword` | query | 否 | trim 后 ≤64 | 单号/归档编号/申请人姓名/标题模糊匹配 |
+
+排序：`id` 倒序。返回 `PageResult<PurchaseApplicationSummary>`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | number | 采购申请 ID |
+| `applyNo` / `archiveNo` | string | 采购单号 / 归档编号 |
+| `applicantId` / `applicantName` | number / string | 申请人用户 ID / 姓名快照 |
+| `deptId` / `deptName` | number / string | 申请人部门 ID / 名称快照（`deptName` 可为 `null`） |
+| `title` | string | 采购标题/事由 |
+| `totalAmount` | number | 明细汇总金额（两位小数） |
+| `status` | string | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN` |
+| `processInstanceId` | string | 流程实例 ID（可为 `null`） |
+| `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
+
+#### 4.22.3 查询采购申请详情
+
+`GET /api/v1/purchases/applications/{id}`，权限 `business:purchase:list`，需要 Bearer 访问令牌；路径参数 `id` 必须大于 0。返回数据权限范围内的 `PurchaseApplicationDetail`；不存在或不可见统一 `404/40400 采购申请不存在: <id>`。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` / `applyNo` / `archiveNo` | number / string | 主键 / 采购单号 / 归档编号 |
+| `applicantId` / `applicantName` | number / string | 申请人用户 ID / 姓名快照 |
+| `deptId` / `deptName` | number / string | 部门 ID / 名称快照（`deptName` 可为 `null`） |
+| `title` / `remark` | string | 标题 / 备注（`remark` 可为 `null`） |
+| `totalAmount` | number | 明细汇总金额 |
+| `status` | string | 审批状态 |
+| `processDefinitionKey` / `processInstanceId` | string | 流程定义 key（默认 `purchaseFlow`）/ 流程实例 ID（可为 `null`） |
+| `archivedAt` | ISO-8601 | 归档时间（本任务为 `null`） |
+| `createdBy` / `updatedBy` | number | 创建人 / 最后更新人（`updatedBy` 可为 `null`） |
+| `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
+| `items` | array | 采购明细 `PurchaseItemView`：`id`、`itemName`、`specification`、`unit`、`quantity`、`unitPrice`、`amount`、`remark`，按 `sort_order` 升序 |
+
+#### 4.22.4 采购错误口径
+
+| 场景 | HTTP | code | 消息 |
+|---|---|---|---|
+| 请求体缺字段 / 空白必填 / 超长 / 明细为空或超过 50 条 / 数量或单价格式非法 / 分页非法 | 400 | 40001 | Bean Validation 参数校验明细 |
+| 请求体 JSON 畸形或路径 ID 非数字 / 路径 ID ≤0 | 400 | 40000 | `请求体格式错误或无法解析` / `参数类型错误: id` / `采购申请 ID 必须大于 0` |
+| 标题/备注/明细字段超长、行金额超 `1000000.00`、总金额超 `9999999.99`、金额非有限数或非正 | 400 | 40000 | 对应领域校验消息（见 `docs/PROCUREMENT.md` §3.1） |
+| 部门未配置有效负责人 / 申请人为部门负责人 / 财务会签人数不足 / 无有效总经理 / 申请人为总经理 | 400 | 40000 | `所属部门未配置有效负责人，无法发起采购流程` / `申请人不能同时作为部门审批人，请联系管理员配置部门负责人` / `未找到足够的财务会签审批人（角色 FINANCE，至少需要 2 名有效用户且不含申请人）` / `未找到有效的总经理审批人（角色 GM），大额采购申请无法发起流程` / `申请人不能同时作为总经理审批人` |
+| 幂等键格式非法 | 400 | 40000 | `幂等键格式不合法：仅支持 1~64 位字母、数字、点、下划线、冒号或短横线` |
+| 当前用户不存在/停用/部门不可用 | 401 | 40100 | `当前用户不存在、已停用或所属部门不可用` |
+| 未认证 / 当前用户失效 | 401 | 40100 | `未登录或登录已过期` 等 |
+| 无按钮权限 | 403 | 40300 | `无权访问该资源` |
+| 采购申请不存在或不在数据权限范围 | 404 | 40400 | `采购申请不存在: <id>` |
+| 重复提交幂等键冲突 / 流程未产生审批任务 | 409 | 40900 | `采购申请正在提交或幂等键冲突，请稍后重试` / `采购流程未产生审批任务，请检查流程定义配置` |
+
+### 4.23 用印申请（Task5.4）
+
+由 `oa-business` 的 `SealApplicationService`、`SealAmountCalculator` 及共用 `ProcurementApprovers` 提供用印申请提交（六类印章、合同金额阈值分支、财务多实例会签、归档编号预留、流程启动）与分页/详情查询，`SealApplicationController` 暴露 3 个操作（3 个路径）。存储表为 Flyway `V8__init_purchase_and_seal_application.sql` 创建的 `biz_seal_apply`（详见 `docs/ER.md` §3.22 与 `docs/PROCUREMENT.md`）；流程模板 `processes/sealFlow.bpmn20.xml`（不自动部署）。OpenAPI 版本 `v0.13.0`。
+
+- 权限：列表/详情需要 `business:seal:list`（只读不写日志）；提交需要 `business:seal:create`。
+- 审计（`module=用印管理`）：提交用印申请 `operation=提交用印申请`、`type=CREATE`；失败请求记录 `status=0` 与 `error_msg`，读接口不写审计。
+- 数据权限：列表/详情经 `@DataPermission(table = "biz_seal_apply")` 按当前用户数据范围过滤；详情不可见或不存在统一 `404/40400 用印申请不存在: <id>`。
+- 范围：无种子数据（`business:seal:*` 菜单/按钮留待 Task10.2）；本任务不包含审批结果回调/归档时间写入（Task5.5）与前端页面。
+
+#### 4.23.1 提交用印申请
+
+`POST /api/v1/seals/applications`，权限 `business:seal:create`，需要 Bearer 访问令牌。可选请求头 `Idempotency-Key`（1–64 位字母、数字、`.`、`_`、`:`、`-`）。
+
+请求体 `CreateSealApplicationRequest`：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `title` | string | 是 | NotBlank，≤128 | 用印标题/事由（trim 保存） |
+| `sealType` | string | 是 | NotBlank，≤16；trim 后转大写 | `OFFICIAL` 公章 / `CONTRACT` 合同章 / `FINANCE` 财务章 / `LEGAL` 法人章 / `HR` 人事章 / `OTHER` 其他 |
+| `documentName` | string | 是 | NotBlank，trim 后 ≤128 | 用印文件名称 |
+| `copies` | number | 是 | 1–100（同步 `oa.seal.max-copies`） | 用印份数 |
+| `useDate` | date | 是 | 非 null（`yyyy-MM-dd`），年份 2000–2100 且不得早于提交当天 | 用印日期 |
+| `contractAmount` | number | 否 | ≥0，最多 7 位整数、2 位小数（上限 `9999999.99`）；空白按 `0.00` | 涉及合同/文件金额（元） |
+| `counterparty` | string | 否 | ≤128；空白保存为 `null` | 合同相对方/文件接收方 |
+| `remark` | string | 否 | ≤500；空白保存为 `null` | 用印备注 |
+
+返回 `Result<SealSubmitResult>`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `idempotentReplay` | boolean | `true` 表示同一操作人相同 `Idempotency-Key` 重放，未重复写库/启动流程 |
+| `application` | object | `SealApplicationDetail`（见 §4.23.3） |
+
+**提交行为**
+
+- 生成用印单号 `applyNo`（`SL-YYYYMMDD-<8位大写十六进制>`）作为流程 `businessKey`，同时生成归档编号 `archiveNo`（`ARC-SL-YYYYMMDD-<8位大写十六进制>`，即 `ARC-` + 单号）并预留，均受唯一键保护；`archivedAt` 本任务为空，留待审批回调归档写入。
+- 金额阈值：`highAmount = contractAmount > oa.seal.high-amount-threshold`（默认 `50000.00`，严格大于；空合同金额按 `0.00` 为低额）；主表写入申请人/部门快照、`created_by`、`dept_id`，`status=RUNNING`。
+- 审批人解析：部门负责人取 `sys_dept.leader_user_id`（启用且非申请人本人）；财务会签集合取启用角色 `FINANCE` 下全部启用用户剔除申请人后按用户 ID 升序取前 `max-countersign-users`（默认 20）人，不足 `min-countersign-users`（默认 2）人报错；大额时再解析启用角色 `GM` 下 ID 最小的启用用户（非申请人本人）。缺失或冲突返回 `400/40000`。
+- 同一事务插入主表（并发同幂等键唯一键冲突 `409/40900 用印申请正在提交或幂等键冲突，请稍后重试`）→ 调用 `WorkflowService.startProcess(sealFlow, applyNo, sealForm, seal, variables, Idempotency-Key)` 启动流程 → 回写流程实例 ID；任一步失败整体回滚。流程变量含 `amount`、`highAmount`、`title`、`sealType`、`documentName`、`copies`、`deptApprover`、`financeApprovers`（字符串列表，`wf_process_variable` 以 `LIST` 类型保存）、`financeApproverCount`，`highAmount=true` 时增加 `gmApprover`。
+- 流程模板 `processes/sealFlow.bpmn20.xml`：`start → deptApprove → financeCountersign（并行多实例，collection=${financeApprovers}，全部同意才完成）→ amountGateway（默认 flowNormalEnd）→ ${highAmount} 时 gmApprove → end`。流程定义不自动部署，缺失/挂起按流程服务错误返回（404/409）并整体回滚；流程意外立即结束返回 `409/40900 用印流程未产生审批任务，请检查流程定义配置`。
+- 相同操作人同一 `Idempotency-Key` 重复提交返回首次详情并标记 `idempotentReplay=true`（不比较请求体差异）；失败请求不占用幂等键。
+
+#### 4.23.2 分页查询用印申请
+
+`GET /api/v1/seals/applications`，权限 `business:seal:list`，需要 Bearer 访问令牌；按当前用户数据权限范围过滤。
+
+| 参数 | 位置 | 必填 | 校验 | 说明 |
+|---|---|---|---|---|
+| `page` | query | 否 | ≥1，默认 1 | 页码（越界 `400/40001`） |
+| `size` | query | 否 | 1–100，默认 20 | 每页条数 |
+| `status` | query | 否 | ≤16；不区分大小写 | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN`，非法值 `400/40000` |
+| `sealType` | query | 否 | ≤16；不区分大小写 | 六类印章类型之一，非法值 `400/40000` |
+| `keyword` | query | 否 | trim 后 ≤64 | 单号/归档编号/申请人姓名/标题/文件名称模糊匹配 |
+
+排序：`id` 倒序。返回 `PageResult<SealApplicationSummary>`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | number | 用印申请 ID |
+| `applyNo` / `archiveNo` | string | 用印单号 / 归档编号 |
+| `applicantId` / `applicantName` | number / string | 申请人用户 ID / 姓名快照 |
+| `deptId` / `deptName` | number / string | 申请人部门 ID / 名称快照（`deptName` 可为 `null`） |
+| `title` | string | 用印标题/事由 |
+| `sealType` | string | 印章类型 |
+| `documentName` | string | 用印文件名称 |
+| `copies` | number | 用印份数 |
+| `contractAmount` | number | 涉及合同/文件金额（两位小数） |
+| `status` | string | `RUNNING`/`APPROVED`/`REJECTED`/`WITHDRAWN` |
+| `processInstanceId` | string | 流程实例 ID（可为 `null`） |
+| `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
+
+#### 4.23.3 查询用印申请详情
+
+`GET /api/v1/seals/applications/{id}`，权限 `business:seal:list`，需要 Bearer 访问令牌；路径参数 `id` 必须大于 0。返回数据权限范围内的 `SealApplicationDetail`；不存在或不可见统一 `404/40400 用印申请不存在: <id>`。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` / `applyNo` / `archiveNo` | number / string | 主键 / 用印单号 / 归档编号 |
+| `applicantId` / `applicantName` | number / string | 申请人用户 ID / 姓名快照 |
+| `deptId` / `deptName` | number / string | 部门 ID / 名称快照（`deptName` 可为 `null`） |
+| `title` / `sealType` | string | 标题 / 印章类型 |
+| `documentName` / `copies` | string / number | 用印文件名称 / 份数 |
+| `useDate` | date | 用印日期（`yyyy-MM-dd`） |
+| `contractAmount` | number | 涉及合同/文件金额（两位小数） |
+| `counterparty` / `remark` | string | 合同相对方 / 备注（均可为 `null`） |
+| `status` | string | 审批状态 |
+| `processDefinitionKey` / `processInstanceId` | string | 流程定义 key（默认 `sealFlow`）/ 流程实例 ID（可为 `null`） |
+| `archivedAt` | ISO-8601 | 归档时间（本任务为 `null`） |
+| `createdBy` / `updatedBy` | number | 创建人 / 最后更新人（`updatedBy` 可为 `null`） |
+| `createdAt` / `updatedAt` | ISO-8601 | 创建 / 更新时间 |
+
+#### 4.23.4 用印错误口径
+
+| 场景 | HTTP | code | 消息 |
+|---|---|---|---|
+| 请求体缺字段 / 空白必填 / 超长 / 份数或金额格式非法 / 分页非法 | 400 | 40001 | Bean Validation 参数校验明细 |
+| 请求体 JSON 畸形或路径 ID 非数字 / 路径 ID ≤0 | 400 | 40000 | `请求体格式错误或无法解析` / `参数类型错误: id` / `用印申请 ID 必须大于 0` |
+| 用印类型非法 | 400 | 40000 | `用印类型只支持 OFFICIAL/CONTRACT/FINANCE/LEGAL/HR/OTHER` |
+| 用印日期早于今天 / 年份不在 2000–2100 | 400 | 40000 | `用印日期不能早于今天` / `用印日期年份必须在 2000~2100 之间` |
+| 份数超过上限 / 合同金额为负或超过 `9999999.99` | 400 | 40000 | `用印份数必须在 1~100 之间` / 合同金额规范化校验消息 |
+| 部门未配置有效负责人 / 申请人为部门负责人 / 财务会签人数不足 / 无有效总经理 / 申请人为总经理 | 400 | 40000 | `所属部门未配置有效负责人，无法发起用印流程` / `申请人不能同时作为部门审批人，请联系管理员配置部门负责人` / `未找到足够的财务会签审批人（角色 FINANCE，至少需要 2 名有效用户且不含申请人）` / `未找到有效的总经理审批人（角色 GM），大额用印申请无法发起流程` / `申请人不能同时作为总经理审批人` |
+| 幂等键格式非法 | 400 | 40000 | `幂等键格式不合法：仅支持 1~64 位字母、数字、点、下划线、冒号或短横线` |
+| 当前用户不存在/停用/部门不可用 | 401 | 40100 | `当前用户不存在、已停用或所属部门不可用` |
+| 未认证 / 当前用户失效 | 401 | 40100 | `未登录或登录已过期` 等 |
+| 无按钮权限 | 403 | 40300 | `无权访问该资源` |
+| 用印申请不存在或不在数据权限范围 | 404 | 40400 | `用印申请不存在: <id>` |
+| 重复提交幂等键冲突 / 流程未产生审批任务 | 409 | 40900 | `用印申请正在提交或幂等键冲突，请稍后重试` / `用印流程未产生审批任务，请检查流程定义配置` |
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -1545,7 +1765,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-workflow/.../service/ProcessDefinitionService.java` | 流程定义部署（BPMN XML/事务回滚）、分页/版本查询、挂起/启用幂等状态机 |
 | `oa-workflow/.../dto/ProcessDefinitionItem.java`、`ProcessDefinitionDeployResponse.java` | 流程定义视图与部署结果响应 DTO |
 | `oa-boot/.../dto/workflow/DeployProcessRequest.java`、`controller/WorkflowDefinitionController.java` | `/api/v1/workflow/definitions/**` 接口、参数校验、按钮权限与操作日志注解 |
-| `oa-workflow/.../service/WorkflowService.java`、`WorkflowConstants.java` | 统一工作流运行期服务：启动、同意、驳回、撤回、转办、加签、催办、委派、抄送；Redis 幂等/互斥封装调用、变量校验、Flowable 异常映射、评论/局部变量/身份链接写入；Task4.5 起启动与全部命令同事务调用 `WorkflowTrackingService` 写绑定/变量/审批记录；常量含 `COMMENT_CC_PREFIX="cc:"`、`MAX_CC_USERS=20`、`MAX_BUSINESS_TYPE_LENGTH=64`、动作/状态常量 |
+| `oa-workflow/.../service/WorkflowService.java`、`WorkflowConstants.java` | 统一工作流运行期服务：启动、同意、驳回、撤回、转办、加签、催办、委派、抄送；Redis 幂等/互斥封装调用、变量校验（Task5.4 起支持 `List<String>` 列表变量，最多 20 项、每项 ≤128 且不含逗号/换行）、Flowable 异常映射、评论/局部变量/身份链接写入；Task4.5 起启动与全部命令同事务调用 `WorkflowTrackingService` 写绑定/变量/审批记录；常量含 `COMMENT_CC_PREFIX="cc:"`、`MAX_CC_USERS=20`、`MAX_BUSINESS_TYPE_LENGTH=64`、`MAX_LIST_VARIABLE_ITEMS=20`、`MAX_LIST_ITEM_LENGTH=128`、动作/状态常量 |
 | `oa-workflow/.../service/WorkflowTrackingService.java` | Task4.5 追踪落库服务：`recordStart`（绑定 + 变量快照 + `START` 记录）、`recordAction`（全部动作审批记录）、`updateProcessStatus`、`findLatestBindingByBusinessAndForm` / `findBinding`、`listVariables`（类型还原）、`listApprovalRecords`（按实例时间升序读取全部审批记录，Task4.6 新增）、`pageDoneRecords`（审批记录 SQL 分页）与时间换算 |
 | `oa-workflow/.../entity/WorkflowBusinessBinding.java`、`WorkflowProcessVariable.java`、`BizApprovalRecord.java`、`mapper/WorkflowBusinessBindingMapper.java`、`WorkflowProcessVariableMapper.java`、`BizApprovalRecordMapper.java` | Task4.5 三张追踪表实体与 MyBatis-Plus Mapper |
 | `oa-workflow/.../service/WorkflowDiagramService.java` | Task4.6 流程图与流转记录只读服务：读取 BPMN 主流程模型、历史活动实例与运行期任务/执行实例，构建 `WorkflowDiagram`（节点状态/访问次数/办理人/耗时与连线 `TAKEN/NOT_TAKEN`、条件表达式、默认分支）；`getTransitions` 读取审批记录并按模型解析节点/驳回目标名称；流程状态派生口径与查询服务一致 |
@@ -1562,10 +1782,10 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/src/test/java/com/oa/workflow/service/WorkflowServiceTest.java` | `WorkflowService` 单元测试（26 项：启动/变量/重载、同意普通/委派/加签、驳回终止/目标节点、撤回权限、转办、委派、加签、催办、抄送、幂等重放、锁冲突、乐观锁映射，Task4.5 起验证绑定/变量/审批记录写入与三参重载绑定解析） |
 | `oa-boot/src/test/java/com/oa/workflow/service/WorkflowTrackingServiceTest.java` | `WorkflowTrackingService` 单元测试（6 项：绑定/变量/START 写入、结束命令、字段映射与截断、变量类型编解码、最新/历史绑定查询、非法变量值拒绝） |
 | `oa-boot/src/test/java/com/oa/workflow/service/WorkflowDiagramServiceTest.java` | Task4.6 `WorkflowDiagramService` 单元测试（6 项：运行中节点/连线状态与活动任务；顺序流历史优先与撤回终止判定；经网关默认分支回退推导；流转时间线 START/节点名/驳回目标解析；模型不可用降级任务名；404/参数校验） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java` | 工作流执行真实 HTTP 集成测试（7 项：启动/同意/完成/幂等/重启；驳回终止与退回节点；撤回；转办/委派；加签共同同意/参与人驳回；催办冷却；权限/校验/审计/OpenAPI `v0.12.0`，含 Flowable 表与三张追踪表零残留校验） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowQueryHttpIT.java` | 工作流查询与抄送真实 HTTP 集成测试（5 项：待办口径含加签/委派与过滤分页；已办含加签同意/委派退回/驳回；我发起的含 `finished` 与状态派生；抄送写入/抄送我的/自然与请求幂等/已结束拒绝；权限、参数校验、只读不写操作日志与 OpenAPI `v0.12.0`） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowTrackingHttpIT.java` | Task4.5 追踪落库真实 HTTP 集成测试（4 项：启动绑定/变量快照/START 记录与 `businessType` 回退/超长；全动作审批记录、默认文案、绑定状态流转、幂等与失败不重复写；已办由 `biz_approval_record` 分页并排除非审批动作；多次发起绑定历史、404/400/401/403、只读不写日志与 OpenAPI `v0.12.0`） |
-| `oa-boot/src/test/java/com/oa/boot/it/WorkflowDiagramHttpIT.java` | Task4.6 流程图与流转记录真实 HTTP 集成测试（3 项：运行中→条件分支→完成全流程节点/连线状态与时间线；默认分支、驳回回退、撤回与驳回终止；权限 401/403、404/400、旧流程空时间线、只读不写日志与 OpenAPI `v0.12.0`） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowExecutionHttpIT.java` | 工作流执行真实 HTTP 集成测试（7 项：启动/同意/完成/幂等/重启；驳回终止与退回节点；撤回；转办/委派；加签共同同意/参与人驳回；催办冷却；权限/校验/审计/OpenAPI `v0.13.0`，含 Flowable 表与三张追踪表零残留校验） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowQueryHttpIT.java` | 工作流查询与抄送真实 HTTP 集成测试（5 项：待办口径含加签/委派与过滤分页；已办含加签同意/委派退回/驳回；我发起的含 `finished` 与状态派生；抄送写入/抄送我的/自然与请求幂等/已结束拒绝；权限、参数校验、只读不写操作日志与 OpenAPI `v0.13.0`） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowTrackingHttpIT.java` | Task4.5 追踪落库真实 HTTP 集成测试（4 项：启动绑定/变量快照/START 记录与 `businessType` 回退/超长；全动作审批记录、默认文案、绑定状态流转、幂等与失败不重复写；已办由 `biz_approval_record` 分页并排除非审批动作；多次发起绑定历史、404/400/401/403、只读不写日志与 OpenAPI `v0.13.0`） |
+| `oa-boot/src/test/java/com/oa/boot/it/WorkflowDiagramHttpIT.java` | Task4.6 流程图与流转记录真实 HTTP 集成测试（3 项：运行中→条件分支→完成全流程节点/连线状态与时间线；默认分支、驳回回退、撤回与驳回终止；权限 401/403、404/400、旧流程空时间线、只读不写日志与 OpenAPI `v0.13.0`） |
 | `oa-boot/src/test/java/com/oa/workflow/service/ProcessDefinitionServiceTest.java` | 流程定义服务单元测试（20 项：校验、分页过滤、部署映射/回滚兜底、版本、启停幂等/冲突） |
 | `oa-boot/src/test/java/com/oa/boot/it/WorkflowDefinitionHttpIT.java` | 流程定义真实 HTTP 集成测试（7 项：版本/分页、启停与实例、非法/XXE/空定义拒绝、404/校验、权限、审计、OpenAPI） |
 | `oa-common/.../log/OperationLog.java`、`OperationType.java` | 操作日志注解与操作类型枚举 |
@@ -1589,7 +1809,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-business/.../form/dto/FormDefinitionSummary.java`、`FormDefinitionDetail.java` | 表单定义列表摘要（不含完整 schema）与详情（含规范化 schema）响应 DTO |
 | `oa-boot/.../dto/form/CreateFormDefinitionRequest.java`、`controller/FormDefinitionController.java` | Task5.1 `/api/v1/forms/definitions/**` 5 个接口、请求校验、按钮权限（`business:form:list/create/publish`）与操作日志 |
 | `oa-boot/src/test/java/com/oa/business/form/service/FormSchemaValidatorTest.java`、`FormDefinitionServiceTest.java` | Task5.1 表单定义单元测试（11 + 8 项：schema 白名单/规范化/条件/默认值/循环与 64KB；版本/分页/发布归档/幂等/回滚/错误分支） |
-| `oa-boot/src/test/java/com/oa/boot/it/FormDefinitionHttpIT.java` | Task5.1 表单定义真实 HTTP 集成测试（4 项：草稿与版本递增、发布归档回滚、失败审计、401/403/404/400、OpenAPI `v0.12.0`、Flyway V5/JSON 列/唯一索引/CHECK，含 10000 段临时 RBAC 与全部测试数据清理） |
+| `oa-boot/src/test/java/com/oa/boot/it/FormDefinitionHttpIT.java` | Task5.1 表单定义真实 HTTP 集成测试（4 项：草稿与版本递增、发布归档回滚、失败审计、401/403/404/400、OpenAPI `v0.13.0`、Flyway V5/JSON 列/唯一索引/CHECK，含 10000 段临时 RBAC 与全部测试数据清理） |
 | `backend/oa-boot/src/main/resources/db/migration/V6__init_leave_application.sql` | Flyway V6：`leave_balance` 年假余额、`biz_leave_apply` 请假申请主表、`biz_leave_apply_detail` 明细表（唯一键、外键 CASCADE、CHECK 约束） |
 | `backend/oa-boot/src/main/resources/processes/leaveFlow.bpmn20.xml` | Task5.2 请假流程 BPMN 模板（`leaveFlow`：部门负责人审批，`days > 3` 条件分支到总经理审批，否则直接结束；默认不自动部署） |
 | `oa-business/.../leave/service/LeaveDateCalculator.java`、`LeaveConstants.java` | Task5.2 请假日期计算纯函数（工作日展开、时段截断、销假已用天数计算）与请假状态/类型/时段常量 |
@@ -1601,7 +1821,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/.../dto/leave/CreateLeaveApplicationRequest.java`、`CancelLeaveApplicationRequest.java`、`controller/LeaveApplicationController.java` | Task5.2 `/api/v1/leave/**` 5 个接口、Bean Validation、按钮权限（`business:leave:list/create/cancel`）与操作日志 |
 | `oa-system/.../mapper/SysRoleMapper.java` | 新增 `selectFirstActiveUserIdByRoleCode`：按启用角色编码查询首个启用用户 ID（用于总经理审批人解析） |
 | `oa-boot/src/test/java/com/oa/business/leave/service/LeaveDateCalculatorTest.java`、`LeaveApplicationServiceTest.java` | Task5.2 请假单元测试（7 + 14 项：日期展开/销假边界与默认时段；业务校验/年假冻结/幂等/审批人/回滚/销假状态与余额恢复） |
-| `oa-boot/src/test/java/com/oa/boot/it/LeaveApplicationHttpIT.java` | Task5.2 请假真实 HTTP 集成测试（5 项：提交年假冻结/重放/余额不足/审计；流程失败回滚与长假总经理分支；数据权限与权限/校验；销假恢复与状态冲突；OpenAPI `v0.12.0`/Flyway V6 结构契约，含 11000 段临时 RBAC 与全部测试数据清理） |
+| `oa-boot/src/test/java/com/oa/boot/it/LeaveApplicationHttpIT.java` | Task5.2 请假真实 HTTP 集成测试（5 项：提交年假冻结/重放/余额不足/审计；流程失败回滚与长假总经理分支；数据权限与权限/校验；销假恢复与状态冲突；OpenAPI `v0.13.0`/Flyway V6 结构契约，含 11000 段临时 RBAC 与全部测试数据清理） |
 | `backend/oa-boot/src/main/resources/db/migration/V7__init_expense_application.sql` | Flyway V7：`biz_expense_apply` 报销申请主表、`biz_expense_item` 明细子表、`biz_expense_invoice` 发票元数据表（唯一键、外键 CASCADE、CHECK 约束） |
 | `backend/oa-boot/src/main/resources/processes/expenseFlow.bpmn20.xml` | Task5.3 报销流程 BPMN 模板（`expenseFlow`：部门负责人审批，`${needFinance}` 条件分支到财务会签，否则直接结束；默认不自动部署） |
 | `oa-business/.../expense/config/ExpenseProperties.java`、`ExpenseConfiguration.java`、`service/ExpenseConstants.java`、`ExpenseAmountCalculator.java` | Task5.3 `oa.expense.*` 配置绑定与校验、报销状态/打款/类别常量、明细金额规范化与汇总纯函数 |
@@ -1613,7 +1833,16 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 | `oa-boot/.../dto/expense/ExpenseItemRequest.java`、`CreateExpenseApplicationRequest.java`、`controller/ExpenseApplicationController.java` | Task5.3 `/api/v1/expenses/**` 6 个操作（5 路径）、Bean Validation、按钮权限（`business:expense:list/create`）与操作日志 |
 | `oa-common/.../exception/GlobalExceptionHandler.java` | Task5.3 新增 multipart 异常映射：`MaxUploadSizeExceededException`、`MissingServletRequestPartException`、`MultipartException` → `400/40000` |
 | `oa-boot/src/test/java/com/oa/business/expense/service/ExpenseAmountCalculatorTest.java`、`ExpenseInvoiceServiceTest.java`、`ExpenseApplicationServiceTest.java` | Task5.3 报销单元测试（6 + 10 + 11 项：金额规则、发票校验/补偿/删除/下载权限、报销提交/汇总/审批人/幂等/回滚/分页详情） |
-| `oa-boot/src/test/java/com/oa/boot/it/ExpenseApplicationHttpIT.java` | Task5.3 报销真实 HTTP 集成测试（6 项：真实 MinIO 上传/下载/删除与审计；小额提交汇总绑定与幂等；大额财务分支与审批人；流程失败回滚与发票复用；数据权限与过滤分页；OpenAPI `v0.12.0`/Flyway V7 结构契约，含 12000 段临时 RBAC、MinIO 测试桶 `oa-it-test` 与全部测试数据清理） |
+| `oa-boot/src/test/java/com/oa/boot/it/ExpenseApplicationHttpIT.java` | Task5.3 报销真实 HTTP 集成测试（6 项：真实 MinIO 上传/下载/删除与审计；小额提交汇总绑定与幂等；大额财务分支与审批人；流程失败回滚与发票复用；数据权限与过滤分页；OpenAPI `v0.13.0`/Flyway V7 结构契约，含 12000 段临时 RBAC、MinIO 测试桶 `oa-it-test` 与全部测试数据清理） |
+| `backend/oa-boot/src/main/resources/db/migration/V8__init_purchase_and_seal_application.sql` | Flyway V8：`wf_process_variable` 类型 CHECK 扩展 `LIST`；`biz_purchase_apply` 采购申请主表、`biz_purchase_item` 采购明细子表、`biz_seal_apply` 用印申请表（唯一键、1 个 CASCADE 外键、11 个表级 CHECK） |
+| `backend/oa-boot/src/main/resources/processes/purchaseFlow.bpmn20.xml`、`sealFlow.bpmn20.xml` | Task5.4 采购/用印流程 BPMN 模板：部门负责人审批 → 财务会签并行多实例（`${financeApprovers}` 集合，全员同意）→ `${highAmount}` 分支到总经理审批或默认结束；默认不自动部署 |
+| `oa-workflow/.../config/FlowableMultiInstanceConfig.java` | Task5.4 关闭并行多实例异步离开（`setParallelMultiInstanceAsyncLeave(false)`），消除非最后一位会签人连续同意时的乐观锁并发冲突 |
+| `oa-business/.../procurement/config/PurchaseProperties.java`、`SealProperties.java`、`ProcurementConfiguration.java`、`spi/ProcurementEmployeeDirectory.java`、`ProcurementEmployeeProfile.java`、`support/ProcurementSupport.java`、`ProcurementApprovers.java` | Task5.4 `oa.purchase.*`/`oa.seal.*` 配置绑定与校验、组织目录 SPI、公共规范化工具与审批人解析（部门负责人/财务多实例会签集合/总经理） |
+| `oa-business/.../procurement/purchase/**`、`oa-business/.../procurement/seal/**`、`oa-business/src/main/resources/mapper/purchase/PurchaseApplicationMapper.xml`、`mapper/seal/SealApplicationMapper.xml` | Task5.4 采购主子表与用印实体/Mapper/XML/DTO/服务：金额计算纯函数、主子表写入、归档编号预留、幂等重放、流程启动、数据权限分页与详情 |
+| `oa-boot/.../procurement/SystemProcurementEmployeeDirectory.java`、`dto/purchase/CreatePurchaseApplicationRequest.java`、`PurchaseItemRequest.java`、`dto/seal/CreateSealApplicationRequest.java`、`controller/PurchaseApplicationController.java`、`SealApplicationController.java` | Task5.4 `/api/v1/purchases/**` 与 `/api/v1/seals/**` 6 个操作（6 路径）、Bean Validation、按钮权限（`business:purchase:list/create`、`business:seal:list/create`）与操作日志 |
+| `oa-system/.../mapper/SysRoleMapper.java` | 新增 `selectActiveUserIdsByRoleCode`：按启用角色编码查询全部启用用户 ID（财务多实例会签审批人集合） |
+| `oa-boot/src/test/java/com/oa/business/procurement/service/PurchaseAmountCalculatorTest.java`、`PurchaseApplicationServiceTest.java`、`SealApplicationServiceTest.java`、`com/oa/workflow/config/FlowableMultiInstanceConfigTest.java` | Task5.4 单元测试（6 + 12 + 9 + 2 项：金额/审批人/幂等/校验/流程分支、用印规则与阈值、并行多实例同步离开配置） |
+| `oa-boot/src/test/java/com/oa/boot/it/PurchaseSealApplicationHttpIT.java` | Task5.4 采购/用印真实 HTTP 集成测试（6 项：采购主子表汇总与幂等、大额财务两人会签+总经理与恰好阈值跳过、用印低额/高额/空合同金额与归档编号、流程失败回滚与同键重试、数据权限与过滤分页、OpenAPI `v0.13.0`/Flyway V8 结构契约，含 13000 段临时 RBAC 与全部测试数据清理） |
 | 前端 `src/components/dynamic-form/types.ts`、`schema.ts`、`visibility.ts`、`validation.ts`、`values.ts`、`samples.ts`、`DynamicFormRenderer.vue`、`index.ts` | Task5.1 前端动态表单引擎：9 种控件渲染、严格 schema 校验/规范化、11 种条件操作符、运行时校验、值转换与提交 payload、内置示例 |
 | 前端 `src/components/dynamic-form/__tests__/dynamic-form.spec.ts`、`DynamicFormRenderer.spec.ts` | Task5.1 前端 Vitest 测试（10 + 4 项：引擎规则与组件渲染/条件显示/校验提交/暴露方法） |
 | 前端 `src/api/forms.ts`、`src/views/DynamicFormLabView.vue`、`src/router/menuRegistry.ts` | Task5.1 表单定义 HTTP 客户端、动态表单实验室页面与 `applications/index` / `forms/index` 白名单登记 |

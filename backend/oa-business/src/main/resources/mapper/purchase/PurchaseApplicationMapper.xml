@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.business.procurement.purchase.mapper.PurchaseApplicationMapper">
+
+    <sql id="BaseColumns">
+        id, apply_no, archive_no, applicant_id, applicant_name, dept_id, dept_name, title, remark,
+        total_amount, status, process_definition_key, process_instance_id, request_id, archived_at,
+        deleted, created_by, updated_by, created_at, updated_at
+    </sql>
+
+    <select id="selectScopedPage" resultType="com.oa.business.procurement.purchase.entity.PurchaseApplication">
+        SELECT <include refid="BaseColumns"/>
+        FROM biz_purchase_apply
+        WHERE deleted = 0
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                apply_no LIKE CONCAT('%', #{keyword}, '%')
+                OR archive_no LIKE CONCAT('%', #{keyword}, '%')
+                OR applicant_name LIKE CONCAT('%', #{keyword}, '%')
+                OR title LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        ORDER BY id DESC
+    </select>
+
+    <select id="selectScopedById" resultType="com.oa.business.procurement.purchase.entity.PurchaseApplication">
+        SELECT <include refid="BaseColumns"/>
+        FROM biz_purchase_apply
+        WHERE id = #{id}
+          AND deleted = 0
+    </select>
+
+    <select id="selectByRequesterAndRequestId" resultType="com.oa.business.procurement.purchase.entity.PurchaseApplication">
+        SELECT <include refid="BaseColumns"/>
+        FROM biz_purchase_apply
+        WHERE created_by = #{requesterId}
+          AND request_id = #{requestId}
+          AND deleted = 0
+    </select>
+
+</mapper>

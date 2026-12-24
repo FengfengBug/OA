@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://oa.local/workflow/seal">
+  <process id="sealFlow" name="用印申请审批流程" isExecutable="true">
+    <startEvent id="start" name="提交用印申请"/>
+    <sequenceFlow id="flowStartToDept" sourceRef="start" targetRef="deptApprove"/>
+    <userTask id="deptApprove" name="部门负责人审批" flowable:assignee="${deptApprover}"/>
+    <sequenceFlow id="flowDeptToCountersign" sourceRef="deptApprove" targetRef="financeCountersign"/>
+    <userTask id="financeCountersign" name="财务会签" flowable:assignee="${financeApprover}">
+      <multiInstanceLoopCharacteristics isSequential="false"
+                                        flowable:collection="${financeApprovers}"
+                                        flowable:elementVariable="financeApprover">
+        <completionCondition xsi:type="tFormalExpression"><![CDATA[${nrOfCompletedInstances == nrOfInstances}]]></completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <sequenceFlow id="flowCountersignToGateway" sourceRef="financeCountersign" targetRef="amountGateway"/>
+    <exclusiveGateway id="amountGateway" name="是否为大额用印" default="flowNormalEnd"/>
+    <sequenceFlow id="flowHighAmount" sourceRef="amountGateway" targetRef="gmApprove">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${highAmount}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowNormalEnd" sourceRef="amountGateway" targetRef="end"/>
+    <userTask id="gmApprove" name="总经理审批" flowable:assignee="${gmApprover}"/>
+    <sequenceFlow id="flowGmEnd" sourceRef="gmApprove" targetRef="end"/>
+    <endEvent id="end" name="流程结束"/>
+  </process>
+</definitions>

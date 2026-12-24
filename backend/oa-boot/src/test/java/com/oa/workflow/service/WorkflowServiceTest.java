@@ -140,6 +140,7 @@ class WorkflowServiceTest {
         variables.put("days", 5);
         variables.put("amount", 6000);
         variables.put("deptApprover", "9701");
+        variables.put("financeApprovers", List.of("9704", "9706"));
 
         WorkflowCommandResult result = service.startProcess(PROCESS_KEY, BUSINESS_KEY, "leaveForm", "leave", variables, null);
 
@@ -168,6 +169,7 @@ class WorkflowServiceTest {
         assertEquals(5, written.get("days"));
         assertEquals(6000, written.get("amount"));
         assertEquals("9701", written.get("deptApprover"));
+        assertEquals(List.of("9704", "9706"), written.get("financeApprovers"));
 
         WorkflowCommandResult replay = service.startProcess(PROCESS_KEY, BUSINESS_KEY, "leaveForm", "leave", variables, null);
         assertTrue(replay.idempotentReplay());
@@ -194,6 +196,7 @@ class WorkflowServiceTest {
         assertEquals("leaveForm", tracking.variables().get("formKey"));
         assertEquals(5, tracking.variables().get("days"));
         assertEquals(6000, tracking.variables().get("amount"));
+        assertEquals(List.of("9704", "9706"), tracking.variables().get("financeApprovers"));
         assertNull(tracking.finishedAt());
     }
 
@@ -308,7 +311,38 @@ class WorkflowServiceTest {
         nested.put("extra", Map.of("a", 1));
         BusinessException typeEx = assertThrows(BusinessException.class,
                 () -> service.startProcess(PROCESS_KEY, BUSINESS_KEY, null, nested, null));
-        assertTrue(typeEx.getMessage().contains("仅支持字符串、布尔值或数字"));
+        assertTrue(typeEx.getMessage().contains("仅支持字符串、布尔值、数字或字符串列表"));
+
+        Map<String, Object> emptyList = new HashMap<>();
+        emptyList.put("approvers", List.of());
+        BusinessException emptyEx = assertThrows(BusinessException.class,
+                () -> service.startProcess(PROCESS_KEY, BUSINESS_KEY, null, emptyList, null));
+        assertTrue(emptyEx.getMessage().contains("列表不能为空"));
+
+        Map<String, Object> nonStringList = new HashMap<>();
+        nonStringList.put("approvers", List.of(1, 2));
+        BusinessException elementEx = assertThrows(BusinessException.class,
+                () -> service.startProcess(PROCESS_KEY, BUSINESS_KEY, null, nonStringList, null));
+        assertTrue(elementEx.getMessage().contains("列表元素必须为非空字符串"));
+
+        Map<String, Object> blankElement = new HashMap<>();
+        blankElement.put("approvers", List.of("9701", " "));
+        BusinessException blankEx = assertThrows(BusinessException.class,
+                () -> service.startProcess(PROCESS_KEY, BUSINESS_KEY, null, blankElement, null));
+        assertTrue(blankEx.getMessage().contains("列表元素必须为非空字符串"));
+
+        Map<String, Object> commaElement = new HashMap<>();
+        commaElement.put("approvers", List.of("9701,9702"));
+        BusinessException commaEx = assertThrows(BusinessException.class,
+                () -> service.startProcess(PROCESS_KEY, BUSINESS_KEY, null, commaElement, null));
+        assertTrue(commaEx.getMessage().contains("列表元素不能包含逗号或换行"));
+
+        Map<String, Object> tooManyItems = new HashMap<>();
+        tooManyItems.put("approvers", java.util.Collections.nCopies(
+                WorkflowService.MAX_LIST_VARIABLE_ITEMS + 1, "9701"));
+        BusinessException sizeEx = assertThrows(BusinessException.class,
+                () -> service.startProcess(PROCESS_KEY, BUSINESS_KEY, null, tooManyItems, null));
+        assertTrue(sizeEx.getMessage().contains("列表元素数量不能超过"));
 
         Map<String, Object> tooLong = new HashMap<>();
         tooLong.put("reason", "x".repeat(WorkflowService.MAX_STRING_VARIABLE_LENGTH + 1));

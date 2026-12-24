@@ -87,6 +87,8 @@ public class WorkflowService {
     public static final int MAX_VARIABLES = 50;
     public static final int MAX_VARIABLE_KEY_LENGTH = 64;
     public static final int MAX_STRING_VARIABLE_LENGTH = 2000;
+    public static final int MAX_LIST_VARIABLE_ITEMS = 20;
+    public static final int MAX_LIST_ITEM_LENGTH = 128;
     public static final int MAX_ADD_SIGN_USERS = 20;
     public static final int MAX_CC_USERS = 20;
 
@@ -1317,6 +1319,10 @@ public class WorkflowService {
         if (value instanceof Boolean) {
             return;
         }
+        if (value instanceof List<?> list) {
+            validateListVariable(key, list);
+            return;
+        }
         if (value instanceof Float number && !Float.isFinite(number)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "流程变量 " + key + " 必须为有限数字");
         }
@@ -1330,7 +1336,35 @@ public class WorkflowService {
             return;
         }
         throw new BusinessException(ResultCode.BAD_REQUEST,
-                "流程变量 " + key + " 仅支持字符串、布尔值或数字");
+                "流程变量 " + key + " 仅支持字符串、布尔值、数字或字符串列表");
+    }
+
+    /**
+     * 校验字符串列表变量（多实例会签的审批人集合等）：非空、元素均为非空字符串且不含逗号/换行，
+     * 以便流程变量快照以逗号分隔文本持久化。
+     */
+    private void validateListVariable(String key, List<?> list) {
+        if (list.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "流程变量 " + key + " 的列表不能为空");
+        }
+        if (list.size() > MAX_LIST_VARIABLE_ITEMS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "流程变量 " + key + " 的列表元素数量不能超过 " + MAX_LIST_VARIABLE_ITEMS);
+        }
+        for (Object item : list) {
+            if (!(item instanceof String text) || text.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "流程变量 " + key + " 的列表元素必须为非空字符串");
+            }
+            if (text.length() > MAX_LIST_ITEM_LENGTH) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "流程变量 " + key + " 的列表元素长度不能超过 " + MAX_LIST_ITEM_LENGTH);
+            }
+            if (text.indexOf(',') >= 0 || text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "流程变量 " + key + " 的列表元素不能包含逗号或换行");
+            }
+        }
     }
 
     private String normalizeRequestId(String requestId) {

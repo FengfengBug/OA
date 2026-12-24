@@ -406,3 +406,25 @@ Flowable 8.0.0 标准 process starter 表分类（InnoDB，Flowable 官方 MySQL
 - 流程图接口每次查询当前实例全部历史活动实例与运行期任务/执行，适用于单实例详情页；暂未提供跨实例批量聚合或缓存。
 - `workflow:instance:diagram` 权限种子与 Task6.3 前端流程时间线/SVG 玻璃胶囊节点图不在本轮范围；不提供图片/坐标布局数据（前端按 BPMN 拓扑或固定坐标自行排布，`nodes/edges` 已包含完整拓扑与状态）。
 - 本轮不提前开发 Task5.1，等待用户批准继续。
+
+## 14. 并行多实例会签与 LIST 变量支持（Task5.4）
+
+### 14.1 `List<String>` 流程变量
+
+- `WorkflowService.validateVariableValue` 在传入 `List<?>` 时校验：列表非空、最多 `MAX_LIST_VARIABLE_ITEMS=20` 项、每项必须为非空字符串、长度 ≤`MAX_LIST_ITEM_LENGTH=128`、不含英文逗号与 `\r`/`\n`；不支持的值类型错误文案更新为「仅支持字符串、布尔值、数字或字符串列表」。
+- `WorkflowProcessVariable` 新增 `TYPE_LIST="LIST"`；`WorkflowTrackingService` 快照时将 `List<String>` 以英文逗号拼接写入 `wf_process_variable.value_text`，读取时还原为 `List<String>`；Flyway V8 重建 `chk_wf_process_variable_type` 允许 `LIST`。
+- 用途：采购/用印流程的 `financeApprovers`（字符串用户 ID 列表）作为并行多实例集合；`WorkflowExecutionHttpIT` 中旧的「列表变量不支持」断言同步改为「Map 等不支持类型返回 400 + 新错误文案」。
+
+### 14.2 财务会签并行多实例
+
+- `processes/purchaseFlow.bpmn20.xml`、`processes/sealFlow.bpmn20.xml` 的 `financeCountersign` 用户任务声明：
+  `multiInstanceLoopCharacteristics isSequential="false" flowable:collection="${financeApprovers}" flowable:elementVariable="financeApprover"`，`assignee="${financeApprover}"`，显式 `completionCondition` 为 `${nrOfCompletedInstances == nrOfInstances}`（全员同意才推进；任一实例驳回按 Flowable 语义终止并回退/结束）。
+- 审批人集合由 `ProcurementApprovers.resolveFinanceCountersign` 生成：启用角色 `FINANCE` 下全部启用用户，剔除申请人、去重、按用户 ID 升序，最少 `min-countersign-users`（默认 2）、最多取前 `max-countersign-users`（默认 20）人。
+
+### 14.3 并行多实例异步离开竞态与修复（关键）
+
+- **现象**：`PurchaseSealApplicationHttpIT` 中两位财务会签人依次同意，第 2 人同意时返回 `409/40900 流程状态已被其他操作变更`（低额分支在完成会签后直接结束流程时必现；高额分支转总经理时先前未触发）。
+- **根因**：Flowable 8 默认 `parallelMultiInstanceAsyncLeave=true`。非最后一位会签人同意时，引擎不直接同步完成多实例，而是投递 `parallel-multi-instance-complete` 异步作业，由异步执行器更新多实例计数与执行记录；下一次审批请求（下一位会签人同意）在异步作业尚未提交时读到旧执行版本，与异步作业并发更新冲突触发 `FlowableOptimisticLockingException`。通过临时开启 Flowable SQL DEBUG 日志确认异步作业与任务完成并发。
+- **修复**：新增 `oa-workflow/.../config/FlowableMultiInstanceConfig.java`，注册 `EngineConfigurationConfigurer<SpringProcessEngineConfiguration>`（bean 名 `parallelMultiInstanceSyncLeaveConfigurer`），调用 `setParallelMultiInstanceAsyncLeave(false)`，使每个并行实例在审批事务内同步落库，会签推进不再依赖异步作业。
+- **验证**：`FlowableMultiInstanceConfigTest` 2 项（Flowable 8 默认值为 `true`，应用 configurer 后为 `false` 且 bean 生效）；`PurchaseSealApplicationHttpIT` 连续两人会签 6/6 通过；全量 `*IT` 回归通过。
+- **边界**：该配置对所有并行多实例生效（当前仅采购/用印财务会签使用）；若未来使用并行多实例并依赖异步离开提升吞吐，需要单独评估并回归会签顺序用例。

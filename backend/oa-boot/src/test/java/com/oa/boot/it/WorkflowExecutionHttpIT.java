@@ -1010,14 +1010,15 @@ class WorkflowExecutionHttpIT {
         assertThat(nullValue.statusCode()).isEqualTo(400);
         assertThat(json(nullValue).path("message").asString()).isEqualTo("流程变量 badNull 的值不能为空");
 
-        Map<String, Object> listVars = new LinkedHashMap<>();
-        listVars.put("deptApprover", "9701");
-        listVars.put("gmApprover", "9703");
-        listVars.put("badList", List.of("a"));
-        HttpResponse<String> listValue = post(INSTANCES_PATH, starter.accessToken(),
-                jsonMapper.writeValueAsString(startBody("WE-IT-VAL-LIST-" + UUID.randomUUID(), null, listVars)), null);
-        assertThat(listValue.statusCode()).isEqualTo(400);
-        assertThat(json(listValue).path("message").asString()).isEqualTo("流程变量 badList 仅支持字符串、布尔值或数字");
+        Map<String, Object> unsupportedVars = new LinkedHashMap<>();
+        unsupportedVars.put("deptApprover", "9701");
+        unsupportedVars.put("gmApprover", "9703");
+        unsupportedVars.put("badObject", Map.of("nested", "x"));
+        HttpResponse<String> unsupportedValue = post(INSTANCES_PATH, starter.accessToken(),
+                jsonMapper.writeValueAsString(startBody("WE-IT-VAL-MAP-" + UUID.randomUUID(), null, unsupportedVars)), null);
+        assertThat(unsupportedValue.statusCode()).isEqualTo(400);
+        assertThat(json(unsupportedValue).path("message").asString())
+                .isEqualTo("流程变量 badObject 仅支持字符串、布尔值、数字或字符串列表");
 
         // 不存在的流程定义
         Map<String, Object> unknownBody = new LinkedHashMap<>();
@@ -1107,7 +1108,7 @@ class WorkflowExecutionHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.12.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.13.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(INSTANCES_PATH)).isTrue();
         assertThat(paths.has(INSTANCES_PATH + "/{processInstanceId}/withdraw")).isTrue();
