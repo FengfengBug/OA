@@ -200,4 +200,75 @@ describe('DynamicFormRenderer', () => {
     expect(expose(wrapper).getValues()).toEqual({ level: 2, score: 88.5, remark: '符合预期' })
     expect(wrapper.find('.df-field__error').exists()).toBe(false)
   })
+
+  it('fieldKeys 渐进披露仅渲染并校验当前步骤字段，同时保留完整值与跨步骤条件联动', async () => {
+    const schema = validateAndNormalizeFormSchema({
+      schemaVersion: 1,
+      title: '渐进步骤表单',
+      columns: 1,
+      fields: [
+        {
+          key: 'mode',
+          label: '模式',
+          type: 'select',
+          required: true,
+          options: [
+            { label: '展开', value: 'show' },
+            { label: '收起', value: 'hide' },
+          ],
+          defaultValue: 'show',
+        },
+        { key: 'title', label: '标题', type: 'text', required: true },
+        {
+          key: 'detail',
+          label: '条件详情',
+          type: 'text',
+          required: true,
+          visibleWhen: { field: 'mode', operator: 'eq', value: 'show' },
+        },
+      ],
+    })
+    const wrapper = mount(DynamicFormRenderer, {
+      props: { schema, fieldKeys: ['mode'], hideHeader: true },
+    })
+
+    expect(wrapper.find('.df__header').exists()).toBe(false)
+    expect(wrapper.find('[data-field="mode"]').exists()).toBe(true)
+    expect(wrapper.find('[data-field="title"]').exists()).toBe(false)
+    expect(wrapper.find('[data-field="detail"]').exists()).toBe(false)
+    expect(expose(wrapper).validate()).toBe(true)
+
+    // 切到第二步：跨步骤条件按第一步的 mode 值展开 detail
+    await wrapper.setProps({ fieldKeys: ['title', 'detail'] })
+    expect(wrapper.find('[data-field="mode"]').exists()).toBe(false)
+    expect(wrapper.find('[data-field="title"]').exists()).toBe(true)
+    expect(wrapper.find('[data-field="detail"]').exists()).toBe(true)
+
+    expect(expose(wrapper).validate()).toBe(false)
+    await nextTick()
+    expect(wrapper.find('[data-field="title"] .df-field__error').text()).toBe('请填写标题')
+    expect(wrapper.find('[data-field="detail"] .df-field__error').text()).toBe('请填写条件详情')
+
+    await wrapper.find('[data-field="title"] input').setValue('跨步骤标题')
+    await wrapper.find('[data-field="detail"] input').setValue('条件详情内容')
+    expect(expose(wrapper).validate()).toBe(true)
+    expect(expose(wrapper).getValues()).toEqual({
+      mode: 'show',
+      title: '跨步骤标题',
+      detail: '条件详情内容',
+    })
+
+    // 回到第一步修改条件值：内部完整值保留，detail 隐藏后不再进入 payload
+    await wrapper.setProps({ fieldKeys: ['mode'] })
+    await wrapper.find('[data-field="mode"] select').setValue('1')
+    expect(wrapper.find('[data-field="title"]').exists()).toBe(false)
+    expect(expose(wrapper).getValues()).toEqual({ mode: 'hide', title: '跨步骤标题' })
+
+    await wrapper.setProps({ fieldKeys: ['title', 'detail'] })
+    expect(wrapper.find('[data-field="detail"]').exists()).toBe(false)
+    expect((wrapper.find('[data-field="title"] input').element as HTMLInputElement).value).toBe(
+      '跨步骤标题',
+    )
+    expect(expose(wrapper).validate()).toBe(true)
+  })
 })

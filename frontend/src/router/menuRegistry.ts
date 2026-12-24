@@ -22,7 +22,7 @@ const MENU_VIEWS: Record<string, MenuViewDefinition> = {
     component: () => import('@/views/ApprovalCenterView.vue'),
   },
   'applications/index': {
-    component: () => import('@/views/DynamicFormLabView.vue'),
+    component: () => import('@/views/ApplicationStartView.vue'),
   },
   'forms/index': {
     component: () => import('@/views/DynamicFormLabView.vue'),

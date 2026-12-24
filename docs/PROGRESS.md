@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task6 审批中心前端
-- 当前子任务：Task6.3
+- 当前子任务：Task6.4
 - 状态：已完成待审批
-- 最近更新：2026-12-24 21:43
+- 最近更新：2026-12-24 22:17
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -36,8 +36,9 @@
   - [x] Task6.1 实现审批中心前端待办卡片流 + 批量列表模式切换：`ApprovalCenterView.vue` + `ApprovalCardStream`/`ApprovalBatchTable`/`ApprovalDetails`/`ApprovalPagination`/`approval-presenter` + `api/workflow.ts`，`ApprovalCard` 新增 `blur` prop、`ApprovalBatchTable` 新增 `selectable` prop；支持流程类型/业务标识/当前节点筛选（320ms 防抖 + URL 同步 + `AbortController` 防竞态）、卡片流 6 条/页与批量列表 10 条/页分页、J/K/Enter/Esc/X/Space 键盘交互、批量同意/驳回确认弹窗（列出所选任务/意见/危险警示，按序串行调用单条 `approve`/`reject` 并逐条生成 `Idempotency-Key`，部分失败汇总业务标识与原因、结果横幅 + Toast、刷新列表）、视图模式持久化 `oa.approvals.view-mode`、403 只读态/空状态/骨架/错误重试与 390px 移动端适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **37/37 PASS**（新增 23 项）、`build` 通过，真实后端 + Edge headless CDP E2E **48/48 PASS**
   - [x] Task6.2 实现审批抽屉：新增 `ApprovalDrawer.vue`/`approval-actions.ts`，扩展 `api/workflow.ts`（`targetNode` 透传 + `transfer`/`add-sign` + 幂等键前缀 `web-task-${action}-`），卡片流/批量列表新增「办理」入口；支持同意/驳回（终止流程或退回指定节点）/转办/加签四模式、常用语胶囊（4/4/3/3 条）、意见输入（≤1000 字）、权限与 `suspended`/委派/加签状态阻塞、只读态、前端校验（退回节点、目标用户、加签去重/人数/不能含办理人或自己）、提交中锁定与同 payload 幂等重试、语义 Toast 与列表刷新、桌面悬浮玻璃/≤560px 全屏抽屉；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **48/48 PASS**（7 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **41/41 PASS**
   - [x] Task6.3 实现流程时间线与 SVG 玻璃胶囊节点图：扩展 `api/workflow.ts` 接入 `GET /workflow/instances/{id}/diagram|transitions`（`AbortSignal` 透传与完整类型）；新增 `approval-flow.ts`、`WorkflowNodeGraph.vue`、`WorkflowTimeline.vue`、`ApprovalFlowPanel.vue`，修改 `ApprovalDrawer.vue`（`canViewFlow` 默认 `false`、正文顶部嵌入轨迹面板、桌面宽 560px）与 `ApprovalCenterView.vue`（`workflow:instance:diagram` 权限计算）；SVG 玻璃胶囊节点、渐变高光/rim/状态色、活动节点脉冲（reduced-motion 降级）、自绘图标、Bézier 实线/虚线箭头、条件/默认分支标签、Kahn 拓扑布局与回边兜底、`data-lenis-prevent` 横向滚动与活动节点自动入视口、时间线动作/结果/退回节点/评论、平行加载骨架/错误重试/abort、无权限不发请求；后端无改动，无新增接口/权限/Flyway 迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `type-check` 通过、Vitest **72/72 PASS**（11 个测试文件）、`build` 通过，真实后端 + Edge headless CDP E2E **9/9 场景组 PASS（全部断言通过）**
+- [x] Task6.4 发起申请动态表单页，分步渐进披露：`ApplicationStartView.vue` + `api/applications.ts` + `application-forms.ts` + `ApplicationItemsEditor.vue` + `ApplicationReview.vue`；`DynamicFormRenderer.vue` 向后兼容新增 `fieldKeys`/`hideHeader`；统一四类申请四步向导（选择类型→主信息→明细/补充→确认提交），步骤级与条件级渐进披露（请假交接说明、用印合同金额/相对方），报销/采购明细 1–50 条实时合计，摘要栏实时指标与审批路径预览，`business:<type>:create` 权限门控、同签名幂等重试、核对页与成功结果页、390px/暗色主题适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `vue-tsc -b --force` 通过、Vitest **87/87 PASS**（13 个测试文件，新增 15 项）、`vite build` 通过，真实后端 + MySQL/Redis + Edge headless CDP E2E **全部场景 PASS（0 控制台错误）**，4 类申请真实落库并启动审批流程
 - 待执行子任务：
-  - [ ] Task6.4 发起申请动态表单页（等待用户回复“批准继续 Task6.4”）
+  - [ ] Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒（等待用户回复“批准继续 Task6.5”）
   - （其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
@@ -169,6 +170,10 @@
   - Task6.3：真实后端（`oa-boot-0.1.0-SNAPSHOT.jar`，JDK 25）+ MySQL 8.4.13 + Redis 7.4.12 + Vite + Edge headless CDP E2E → **9/9 场景组 PASS（全部断言通过）**：临时 16000 段 RBAC（5 账号：管理员/申请人/部门负责人/总经理/只读用户）、部署 `leaveFlow` 并提交 2 条真实请假（4 天走总经理分支 + 2 天转办给只读用户）；验证部门负责人浅色节点图初始态（5 节点/5 连线、`start=COMPLETED`/`deptApprove=ACTIVE`/其余 `NOT_STARTED`、仅 `flowStartToDept=TAKEN`、条件标签 `days > 3` 与「默认分支」、meta「请假审批流程 · 已到达 2/5 个节点 · v1」、抽屉宽 560、图宽 1044/视口 490、`data-lenis-prevent`、2 个轨迹请求）；折叠/展开不重发请求；`ArrowRight`/`ArrowLeft` 切换 Tab 并聚焦；初始时间线 1 条 `START`（提交请假申请/操作人 16001）；抽屉内同意后待办移除且后端节点推进为 `gmApprove=ACTIVE`；总经理暗色节点图 4/5（`start/deptApprove/daysGateway=COMPLETED`、`gmApprove=ACTIVE`、`end=NOT_STARTED`、3 条 `TAKEN` 连线、首屏自动滚动至活动节点完整可见、`scrollLeft>0`）、时间线 2 条（`START`、`APPROVE` 含「同意，交接已确认」/操作人 16002）；总经理 UI 退回 `deptApprove` 后部门重开（`deptApprove=ACTIVE`、`gmApprove=TERMINATED`、时间线 3 条 `START→APPROVE→REJECT` 含「退回至 部门负责人审批」与评论「请部门负责人补充交接说明」）；只读账号（无 `workflow:instance:diagram`）显示授权提示、不渲染 Tab/图、轨迹请求 0；390px 抽屉全屏宽 390 无页面横向溢出，节点图视口 330 可横向滚动（`scrollLeft` 147→714）且活动节点自动入视口；`prefers-reduced-motion: reduce` 脉冲环 `animation-name: none`；可见 `backdrop-filter` 元素 5（移动端 4，≤8）；全程 0 运行时异常/0 `console.error`
   - Task6.3：验证备注：发现总经理/移动端首屏活动节点落在横向视口外，追加「活动节点自动滚入可视区（已完整可见不滚动）」并补充 `WorkflowNodeGraph.spec.ts` 第 4 项，随后重置数据库并完整重跑 E2E 通过；清理 Flowable 数据时保留 `ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据并清空 43 张非元数据表，重启后端 `/api/v1/health` 200 后再停止；Edge headless 需按 9333 端口对应 PID 执行 `taskkill /pid <pid> /T /F` 回收整棵进程树
   - Task6.3：验证后清理：停止临时后端、Vite 与 Edge；核对 16000 段 `sys_user`/`sys_role`/`sys_menu`/`sys_dept`/`sys_user_role`/`sys_role_menu`、`biz_leave_apply`/`biz_approval_record`/`leave_balance`/`wf_process_variable`/`wf_business_binding`、`ACT_RE_DEPLOYMENT`/`ACT_RU_TASK`/`ACT_HI_PROCINST`、`sys_oper_log`/`sys_login_log` 均为 0 行；Redis DBSIZE=0；`docker compose down` 后 3307/6379/8080/5173/9333 均未监听，命名卷保留；临时目录 `.tmp-task63`（SQL/脚本/日志/截图/Edge profile）已删除
+  - Task6.4：`vue-tsc -b --force` 通过；`vitest run` 13 个测试文件 **87/87 PASS**（原 72 + 新增 15：`application-forms.spec.ts` 9、`ApplicationStartView.spec.ts` 5、`DynamicFormRenderer.spec.ts` 4→5 新增 `fieldKeys` 按步骤渲染校验/跨步骤条件下拉/隐藏字段不入 payload）；`vite build` 通过（`ApplicationStartView` 分包生成）
+  - Task6.4：真实后端（`oa-boot-0.1.0-SNAPSHOT.jar`，JDK 25）+ MySQL 8.4.13 + Redis 7.4.12 + Vite + Edge headless CDP E2E 全部场景 PASS，0 运行时异常/0 `console.error`（临时 17000 段 RBAC/角色/菜单/2026 年假余额，部署 `leaveFlow`/`expenseFlow`/`purchaseFlow`/`sealFlow`）：无权限账号 `no-permission-alert` 且 4 张类型卡禁用；申请人「谢雨峰 / 人工智能学院」；请假事假 1 天（`LV-20261224-C3A08474`）、报销 2 条明细合计 ¥200.50（`EX-20261224-86A851EB`）、采购 2 台 × ¥1,999.50 = ¥3,999.00（`PO-20261224-3D3C179A`）、用印合同章切人事章后合同金额/相对方隐藏、备注保留、披露字段 6/8、核对无合同金额、提交合同金额 ¥0.00 并返回归档编号 `ARC-SL-20261224-CA1AF0C3`（`SL-20261224-CA1AF0C3`）；核对页请假审批路径显示 1 个工作日、核对页金额/天数一致；390px 首步/表单页横向溢出均为 0、表单控件宽 332px；暗色主题 `data-theme=dark` 生效
+  - Task6.4：E2E 后数据库核对 4 类业务主表各 1 条且 `status=RUNNING`、`process_instance_id` 非空，`biz_expense_item=2`、`biz_purchase_item=1`，`ACT_RE_PROCDEF=4`、`ACT_RU_TASK=4`（流程定义含 `expenseFlow`/`leaveFlow`/`purchaseFlow`/`sealFlow` 各 v1，4 个初始任务均为 `deptApprove`）、`ACT_HI_PROCINST=4`；E2E 备注：Edge headless 首个 page target 可能被浏览器扩展页占用，需按 URL 选择 `http://127.0.0.1:5173` 的 target 并在导航后用 CDP `Emulation.setDeviceMetricsOverride` 固定 1440×1000 视口
+  - Task6.4：验证后清理：停止临时后端、Vite 与 Edge；核对 17000 段 `sys_user`/`sys_role`/`sys_dept`/`sys_menu`/`sys_user_role`/`sys_role_menu` 与 `leave_balance`、`biz_leave_apply`/`biz_leave_apply_detail`、`biz_expense_apply`/`biz_expense_item`/`biz_expense_invoice`、`biz_purchase_apply`/`biz_purchase_item`、`biz_seal_apply`、`biz_approval_record`/`wf_process_variable`/`wf_business_binding`、`sys_oper_log`/`sys_login_log` 均为 0 行；Flowable 37 张非元数据表清空，`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据 8 行保留；清理后重启后端 `/api/v1/health` 200 再停止；Redis 清理 `oa:*` 14 键后 `DBSIZE=0`；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲，命名卷保留；临时目录 `.tmp-task64`（SQL/脚本/日志/截图/Edge profile）已删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -331,6 +336,79 @@
   - Task6.3：`layoutWorkflowGraph` 采用 Kahn 拓扑分层并对环/回边按剩余节点顺序兜底，保证节点不丢失、不无限循环；若后续流程出现复杂并行/嵌套循环且需要精确环路布局，需扩展算法并同步单测
   - Task6.3：节点状态/连线状态时间线顺序完全以后端 §4.18 响应为准，前端不自行推导流程状态；后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`approvals/index` 菜单与权限种子仍留 Task10.2
   - Task6.3 等待：用户批准继续 Task6.4（不得提前开发发起申请动态表单页及后续任务）
+  - Task6.4：`DynamicFormRenderer` 的 `fieldKeys` 只限定当前步骤的渲染与校验范围，内部仍保留完整 schema 值；`ApplicationStartView` 必须保持渲染器常驻（`v-show`），不得改为 `v-if` 卸载，否则返回步骤会丢失跨步骤输入与条件字段值
+  - Task6.4：条件字段（请假 `handoverRemark`、用印 `contractAmount`/`counterparty`）隐藏时会由 `collectVisiblePayload` 与 `buildApplicationPayload` 双重过滤，不进入 payload/核对摘要；切换回可见类型时渲染器可能恢复此前内部保留的值，提交前仍会重新校验
+  - Task6.4：前端工作日估算仅按周一至周五（不含法定节假日调休），与后端 `LeaveDateCalculator` 当前口径一致；最终请假天数、年假冻结与分支路由以后端为准
+  - Task6.4：采购/用印审批路径预览按“至少 2 名有效财务用户会签”展示；实际会签人数与金额阈值由后端配置和启用财务用户解析决定，前端仅做提示性预览
+  - Task6.4：同签名幂等重试仅覆盖相同 `{type,payload}` 的失败重试；若用户在失败后修改任一字段，会生成新幂等键并作为新请求提交，这是预期语义
+  - Task6.4：后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI 保持 `v0.13.0`，Flyway V1–V8）；`applications/index` 菜单与 `business:*:create` 权限种子仍留 Task10.2，真实页面依赖动态菜单下发该组件键
+  - Task6.4 等待：用户批准继续 Task6.5（不得提前开发 WebSocket/SSE 通知、Dynamic Island 实时提醒及后续任务）
+
+---
+
+## Task6.4 执行记录（2026-12-24 22:17）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task6.4 发起申请动态表单页，分步渐进披露
+- 状态：已完成待审批
+- 下一子任务：Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒（等待用户批准继续）
+
+### 新增/修改文件
+
+- `frontend/src/api/applications.ts`（新建）：`ApplicationType`、四类创建 payload、明细/详情摘要/提交响应类型、`createApplicationIdempotencyKey`（`web-apply-<type>-<uuid>`，≤64）、`submitApplicationApi`（四类路径映射 `/leave|expenses|purchases|seals/applications`）
+- `frontend/src/api/index.ts`（修改）：导出 applications 类型与函数
+- `frontend/src/components/applications/application-forms.ts`（新建）：四类 schema、步骤定义（`APPLICATION_TYPE_DEFS`/`APPLICATION_TYPES`/`APPLICATION_PERMISSIONS`）、选项常量、`todayLocalDate`、`calculateLeaveWorkingDays`、`validateLeaveSchedule`、`validateSealDetails`、`formatCurrency`、`createExpenseItemDraft`/`createPurchaseItemDraft`、`validateExpenseItems`/`validatePurchaseItems`、`buildApplicationPayload`、`buildReviewSections`、`previewApprovalRoute`、`getApplicationMetric`、`countVisibleSchemaFields`、`getFieldDisplayValue`
+- `frontend/src/components/applications/ApplicationItemsEditor.vue`（新建）：报销/采购明细编辑（行增删、1–50 条限制、逐行错误、实时合计、采购行小计与可访问性标签）
+- `frontend/src/components/applications/ApplicationReview.vue`（新建）：核对摘要（申请人/部门/类型、分组摘要行与明细项、修改按钮、合计脚注）
+- `frontend/src/views/ApplicationStartView.vue`（新建）：四步向导页、权限门控、类型卡片、进度条、单玻璃摘要栏与审批路径预览、动态表单/明细/核对/成功页、幂等提交与错误保留
+- `frontend/src/components/dynamic-form/DynamicFormRenderer.vue`（修改）：向后兼容新增 `fieldKeys?: string[]`（按当前步骤渲染/校验、内部保留完整值）与 `hideHeader?: boolean`（默认行为不变）
+- `frontend/src/router/menuRegistry.ts`（修改）：`applications/index` 懒加载映射到 `ApplicationStartView.vue`；`forms/index` 保持 `DynamicFormLabView.vue`
+- 测试：新增 `application-forms.spec.ts` 9 项、`ApplicationStartView.spec.ts` 5 项；`DynamicFormRenderer.spec.ts` 4→5 项（`fieldKeys` 跨步骤条件与隐藏字段 payload）
+- `docs/APPLICATION_START.md`（新建）、`docs/API.md`（追加 §7.19）、`docs/PROGRESS.md`（顶部状态/验证记录/风险与本节执行记录）；后端源码、接口、权限与 Flyway 均未改动
+
+### 关键设计决策
+
+- **统一四步向导**：四类申请共用 `选择类型 → 主信息 → 明细/补充 → 确认提交`；类型页映射到 `applications/index`，不破坏 `forms/index` 动态表单实验页。
+- **双层渐进披露**：步骤级通过 `DynamicFormRenderer.fieldKeys` 限制当前步骤渲染/校验并保留内部完整值；条件级通过 `visibleWhen` 控制请假 `handoverRemark`（仅年假/病假/婚假/产假/丧假）与用印 `contractAmount`（公章/合同章/财务章/法人章）、`counterparty`（公章/合同章）；页面用 `v-show` 保持渲染器常驻，跨步骤/返回修改不丢值。
+- **隐藏字段裁剪**：`collectVisiblePayload` 同步当前 `formValues`、`buildApplicationPayload` 再按可见性省略可选字段；核对摘要同样跳过隐藏字段，避免将人事章/其他章不需要的合同金额与相对方提交或展示。
+- **明细编辑器**：报销/采购明细数组独立为 `ApplicationItemsEditor`；逐行校验与按分累加实时合计，采购逐行计算“数量 × 单价”并严格保留两位小数与单行/整单上限。
+- **权限与摘要**：类型卡片受 `business:<type>:create` 门控，无权限禁用并显示告警/清单；桌面右侧仅一张 `GlassSurface` 实时摘要卡片（申请人、部门、步骤、披露字段数、关键指标、审批路径预览与条件触发标记），不增加常驻模糊层预算。
+- **提交与幂等**：校验失败自动定位首个错误步骤；核对页可返回修改；以 `JSON.stringify({type,payload})` 作为签名，同签名失败重试复用同一幂等键，内容变化后换键；提交中锁定并展示 loading；失败保留输入与核对页，成功展示单号/状态/指标/流程/归档编号/幂等重放标记。
+- **真实环境验证口径**：临时构造 17000 段 7 个账号（无权限、申请人、部门负责人、2 名财务、总经理、管理员）、角色/菜单与 2026 年假余额，部署四条 BPMN 后走真实前端登录与提交；E2E 结束后完整清理临时数据并重启后端确认健康。
+
+### 对外接口（复用既有接口，无后端改动）
+
+- `POST /api/v1/leave/applications`：请求体 `leaveType/startDate/endDate/startPeriod/endPeriod/reason` + 可选 `contactPhone/handoverRemark`，请求头 `Idempotency-Key`。
+- `POST /api/v1/expenses/applications`：请求体 `title` + 可选 `remark` + `items[{expenseDate,category,description,amount,remark?}]`。
+- `POST /api/v1/purchases/applications`：请求体 `title` + 可选 `remark` + `items[{itemName,specification?,unit,quantity,unitPrice,remark?}]`。
+- `POST /api/v1/seals/applications`：请求体 `title/sealType/documentName/copies/useDate` + 可选 `contractAmount/counterparty/remark`。
+- 四类接口均沿用后端既有权限（`business:<type>:create`）、幂等与审批启动逻辑；OpenAPI 保持 `v0.13.0`，无新增权限标识与 Flyway 迁移。
+
+### 验证命令（PowerShell）
+
+```powershell
+cd D:\Project\Java\OA\frontend
+.\node_modules\.bin\vue-tsc.CMD -b --force
+.\node_modules\.bin\vitest.CMD run
+.\node_modules\.bin\vite.CMD build
+```
+
+- E2E 使用真实 MySQL 8.4.13 + Redis 7.4.12 + `oa-boot-0.1.0-SNAPSHOT.jar` + Vite dev server + Edge headless CDP；临时 CDP Node 脚本、SQL、日志与截图位于 `.tmp-task64`，验证完成后已删除。
+
+### 验证结果摘要
+
+- 前端：`vue-tsc -b --force` 通过；Vitest 13 个测试文件 **87/87 PASS**；`vite build` 通过。
+- 真实 E2E：**全部场景 PASS、0 运行时异常/0 `console.error`**。无权限账号告警 + 4 卡禁用；申请人首屏与摘要栏正确；请假事假 1 天（`LV-20261224-C3A08474`）、报销 2 明细 ¥200.50（`EX-20261224-86A851EB`）、采购 2 台 × ¥1,999.50 = ¥3,999.00（`PO-20261224-3D3C179A`）、用印合同章切人事章后合同字段隐藏/备注保留/6/8 字段/核对不含合同金额/成功 ¥0.00 + 归档编号（`ARC-SL-20261224-CA1AF0C3`，`SL-20261224-CA1AF0C3`）全部提交成功；390px 无横向溢出；暗色主题生效。
+- 数据落库核对：4 类业务主表各 1 条 `RUNNING` 且 `process_instance_id` 非空，`biz_expense_item=2`、`biz_purchase_item=1`；`ACT_RE_PROCDEF=4`（四流程各 v1）、`ACT_RU_TASK=4`（均为 `deptApprove`）、`ACT_HI_PROCINST=4`。
+- 清理：17000 段 RBAC 六表与 `leave_balance`、四类业务表/明细/发票、三张追踪表、日志表均为 0 行；Flowable 37 张非元数据表清空且保留元数据 8 行；重启后端 `/api/v1/health` 200 后停止；Redis `oa:*` 清理后 `DBSIZE=0`；`docker compose down` 后 3307/6379/8080/5173/9333 均空闲；`.tmp-task64` 已删除。
+
+### 已知风险/待确认
+
+- 前端工作日估算不含法定节假日调休，最终以服务端为准；采购/用印路径预览的财务会签按默认至少 2 名财务展示，实际人数由后端解析
+- 条件字段隐藏后不进入 payload，但渲染器内部保留完整值依赖页面保持常驻（`v-show`）；后续重构若卸载渲染器需同步保留状态或重置条件值
+- 后端无改动、无新增接口/权限标识/Flyway 迁移（OpenAPI `v0.13.0`，Flyway V1–V8）；页面菜单/权限种子仍留 Task10.2
+- Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒未开发，等待用户批准继续
 
 ---
 

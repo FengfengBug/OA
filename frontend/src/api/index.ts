@@ -4,6 +4,19 @@ export { clearSession, getSession, setSession, subscribeSession } from './sessio
 export type { AuthSession } from './session'
 export { getMeApi, getMyMenusApi, loginApi, logoutApi } from './auth'
 export { getSystemMenusApi } from './system'
+export { createApplicationIdempotencyKey, submitApplicationApi } from './applications'
+export type {
+  ApplicationDetailSummary,
+  ApplicationPayload,
+  ApplicationSubmitResponse,
+  ApplicationType,
+  CreateExpenseApplicationPayload,
+  CreateLeaveApplicationPayload,
+  CreatePurchaseApplicationPayload,
+  CreateSealApplicationPayload,
+  ExpenseItemPayload,
+  PurchaseItemPayload,
+} from './applications'
 export {
   createFormDefinitionDraftApi,
   getFormDefinitionApi,

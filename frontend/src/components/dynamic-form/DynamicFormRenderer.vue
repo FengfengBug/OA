@@ -20,11 +20,18 @@ const props = withDefaults(
     hideSubmit?: boolean
     submitText?: string
     showReset?: boolean
+    /**
+     * 渐进式步骤表单：仅渲染、校验指定 key 的当前可见字段；
+     * 内部仍保留完整 schema 值，条件联动可跨步骤生效，getValues/change 返回完整可见 payload。
+     */
+    fieldKeys?: string[]
+    hideHeader?: boolean
   }>(),
   {
     disabled: false,
     hideSubmit: false,
     showReset: false,
+    hideHeader: false,
   },
 )
 
@@ -43,8 +50,15 @@ const values = reactive<FormValues>(createInitialValues(props.schema))
 const errors = reactive<FormFieldErrors>({})
 const touched = reactive<Record<string, boolean>>({})
 
-const visibleFields = computed(() => getVisibleFields(props.schema.fields, values))
-const hasHeader = computed(() => Boolean(props.schema.title || props.schema.description))
+const allVisibleFields = computed(() => getVisibleFields(props.schema.fields, values))
+const visibleFields = computed(() => {
+  if (!props.fieldKeys) return allVisibleFields.value
+  const allowed = new Set(props.fieldKeys)
+  return allVisibleFields.value.filter((field) => allowed.has(field.key))
+})
+const hasHeader = computed(
+  () => !props.hideHeader && Boolean(props.schema.title || props.schema.description),
+)
 const submitLabel = computed(() => props.submitText ?? props.schema.submitLabel)
 
 watch(
