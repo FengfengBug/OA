@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useSlots } from 'vue'
 import type { Component } from 'vue'
 import {
   CheckCircle,
@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<ApprovalCardProps>(), {
   showActions: true,
   blur: true,
 })
+const slots = useSlots()
 
 const emit = defineEmits<{
   action: [action: 'approve' | 'reject' | 'withdraw', card: ApprovalCardProps]
@@ -51,8 +52,13 @@ const formattedAmount = computed(() => {
   }
   return amount ?? ''
 })
+const hasCustomActions = computed(() => Boolean(slots.actions))
+const showQuickSelect = computed(() => clickable.value && !hasCustomActions.value)
 const showFooter = computed(
-  () => Boolean(props.id !== undefined && props.id !== '') || (status.value === 'pending' && showActions.value),
+  () =>
+    Boolean(props.id !== undefined && props.id !== '') ||
+    (status.value === 'pending' && showActions.value) ||
+    clickable.value,
 )
 
 function emitAction(action: 'approve' | 'reject') {
@@ -70,12 +76,11 @@ function handleSelect() {
   if (clickable.value) emit('select', props)
 }
 
-function handleKeydown(event: KeyboardEvent) {
-  if (!clickable.value || event.target !== event.currentTarget) return
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    emit('select', props)
-  }
+function handleCardClick(event: MouseEvent) {
+  if (!clickable.value) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, a, input, select, textarea, [role="button"]')) return
+  emit('select', props)
 }
 </script>
 
@@ -89,10 +94,7 @@ function handleKeydown(event: KeyboardEvent) {
     :blur="blur"
     :interactive="clickable"
     :glow="clickable"
-    :tabindex="clickable ? 0 : undefined"
-    :role="clickable ? 'button' : undefined"
-    @click="handleSelect"
-    @keydown="handleKeydown"
+    @click="handleCardClick"
   >
     <div class="approval-card__inner">
       <header class="approval-card__header">
@@ -157,40 +159,55 @@ function handleKeydown(event: KeyboardEvent) {
           编号 {{ id }}
         </span>
         <div
-          v-if="status === 'pending' && showActions && !$slots.actions"
+          v-if="showActions || clickable"
           class="approval-card__actions"
         >
-          <MagneticButton
-            variant="danger-ghost"
-            size="sm"
-            :magnetic="false"
-            @click.stop="emitAction('reject')"
-          >
-            <XCircle :size="14" :stroke-width="1.75" aria-hidden="true" />
-            驳回
-          </MagneticButton>
-          <MagneticButton
-            variant="primary"
-            size="sm"
-            :magnetic="false"
-            @click.stop="emitAction('approve')"
-          >
-            <CheckCircle :size="14" :stroke-width="1.75" aria-hidden="true" />
-            批准
-          </MagneticButton>
+          <template v-if="hasCustomActions && showActions">
+            <slot name="actions" :card="props" :withdraw="handleWithdraw" />
+          </template>
+          <template v-else>
+            <MagneticButton
+              v-if="showQuickSelect"
+              variant="ghost"
+              size="sm"
+              :magnetic="false"
+              :aria-label="`选择 ${title}`"
+              @click.stop="handleSelect"
+            >
+              选择
+            </MagneticButton>
+            <template v-if="status === 'pending' && showActions">
+              <MagneticButton
+                variant="danger-ghost"
+                size="sm"
+                :magnetic="false"
+                @click.stop="emitAction('reject')"
+              >
+                <XCircle :size="14" :stroke-width="1.75" aria-hidden="true" />
+                驳回
+              </MagneticButton>
+              <MagneticButton
+                variant="primary"
+                size="sm"
+                :magnetic="false"
+                @click.stop="emitAction('approve')"
+              >
+                <CheckCircle :size="14" :stroke-width="1.75" aria-hidden="true" />
+                批准
+              </MagneticButton>
+            </template>
+            <MagneticButton
+              v-else-if="status === 'approved' && showActions"
+              variant="ghost"
+              size="sm"
+              :magnetic="false"
+              @click.stop="handleWithdraw"
+            >
+              <RotateCcw :size="14" :stroke-width="1.75" aria-hidden="true" />
+              撤回
+            </MagneticButton>
+          </template>
         </div>
-        <slot v-else-if="showActions" name="actions" :card="props" :withdraw="handleWithdraw">
-          <MagneticButton
-            v-if="status === 'approved' && showActions"
-            variant="ghost"
-            size="sm"
-            :magnetic="false"
-            @click.stop="handleWithdraw"
-          >
-            <RotateCcw :size="14" :stroke-width="1.75" aria-hidden="true" />
-            撤回
-          </MagneticButton>
-        </slot>
       </footer>
     </div>
   </GlassSurface>

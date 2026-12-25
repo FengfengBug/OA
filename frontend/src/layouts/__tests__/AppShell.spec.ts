@@ -386,6 +386,74 @@ describe('AppShell', () => {
     expect(wrapper.find('[data-testid="notification-panel"]').exists()).toBe(false)
   })
 
+  it('moves focus into the notification dialog, closes on Escape and restores focus to the trigger', async () => {
+    const { wrapper } = await setupApp()
+    const bell = wrapper.find('[data-testid="notification-btn"]')
+
+    await bell.trigger('click')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+
+    const panel = wrapper.find('[data-testid="notification-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.attributes('tabindex')).toBe('-1')
+    expect(panel.attributes('role')).toBe('dialog')
+    expect(document.activeElement).toBe(panel.element)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="notification-panel"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(bell.element)
+  })
+
+  it('announces route changes through a polite live region and provides a skip link to the main landmark', async () => {
+    const { wrapper } = await setupApp()
+    const announcer = wrapper.find('[data-testid="route-announcer"]')
+
+    expect(announcer.attributes('role')).toBe('status')
+    expect(announcer.attributes('aria-live')).toBe('polite')
+    expect(announcer.attributes('aria-atomic')).toBe('true')
+    expect(announcer.text()).toBe('')
+    const skipLink = wrapper.find('.skip-link')
+    expect(skipLink.attributes('href')).toBe('#main-content')
+    expect(skipLink.text()).toBe('跳到主要内容')
+    expect(wrapper.find('main#main-content').attributes('tabindex')).toBe('-1')
+
+    await router.push('/approvals')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="route-announcer"]').text()).toBe('已进入流程审批页面')
+  })
+
+  it('traps keyboard focus inside the mobile navigation drawer and restores focus on Escape', async () => {
+    ;(mocks.mediaRefs.mobile as { value: boolean }).value = true
+    const { wrapper } = await setupApp({ session: true })
+    const toggle = wrapper.find('button[aria-controls="app-sidebar"]')
+
+    await toggle.trigger('click')
+    await flushPromises()
+
+    const links = wrapper.findAll('#app-sidebar a.nav-item')
+    expect(links.length).toBeGreaterThan(1)
+    const lastLink = links[links.length - 1]!
+    ;(lastLink.element as HTMLElement).focus()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    expect(document.activeElement).toBe(links[0]!.element)
+
+    ;(links[0]!.element as HTMLElement).focus()
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
+    )
+    expect(document.activeElement).toBe(lastLink.element)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement).toBe(toggle.element)
+  })
+
   it('opens notification targets safely and rejects unauthorized or unsafe action URLs', async () => {
     notificationStore.items = [
       {
@@ -447,5 +515,9 @@ describe('AppShell', () => {
     expect(wrapper.find('.app-shell').classes()).toContain('is-collapsed')
     expect(toggle.attributes('aria-label')).toBe('展开侧边栏')
     expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.findAll('.nav-item').map((link) => link.attributes('aria-label'))).toEqual([
+      '数据看板',
+      '流程审批',
+    ])
   })
 })

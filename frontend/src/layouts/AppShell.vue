@@ -49,6 +49,8 @@ const loggingOut = ref(false)
 const theme = ref<ThemeMode>(resolveTheme())
 const notificationPanelOpen = ref(false)
 const notificationCenterRef = ref<HTMLElement | null>(null)
+const notificationPanelRef = ref<HTMLElement | null>(null)
+const routeAnnouncement = ref('')
 
 const collapsedVisual = computed(
   () => !isMobile.value && (isCompact.value || appStore.sidebarCollapsed),
@@ -183,6 +185,26 @@ function toggleNotificationPanel() {
   notificationPanelOpen.value = !notificationPanelOpen.value
 }
 
+function focusNotificationButton() {
+  void nextTick(() => {
+    document
+      .querySelector<HTMLElement>('[data-testid="notification-btn"]')
+      ?.focus({ preventScroll: true })
+  })
+}
+
+function closeNotificationPanel(restoreFocus = true) {
+  notificationPanelOpen.value = false
+  if (restoreFocus) focusNotificationButton()
+}
+
+watch(notificationPanelOpen, async (open) => {
+  if (!open) return
+  await nextTick()
+  if (!notificationPanelOpen.value) return
+  notificationPanelRef.value?.focus({ preventScroll: true })
+})
+
 function openNotificationPanel() {
   commandOpen.value = false
   notificationPanelOpen.value = true
@@ -237,16 +259,46 @@ watch(
   () => {
     mobileNavOpen.value = false
     notificationPanelOpen.value = false
+    routeAnnouncement.value = `已进入${pageTitle.value}页面`
   },
 )
 
+function trapMobileNavFocus(event: KeyboardEvent) {
+  const sidebar = document.querySelector<HTMLElement>('#app-sidebar')
+  if (!sidebar) return
+  const focusables = Array.from(
+    sidebar.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => element.getAttribute('aria-hidden') !== 'true')
+  if (focusables.length === 0) return
+  const first = focusables[0]!
+  const last = focusables[focusables.length - 1]!
+  const active = document.activeElement
+  if (event.shiftKey) {
+    if (active === first || !sidebar.contains(active)) {
+      event.preventDefault()
+      last.focus({ preventScroll: true })
+    }
+    return
+  }
+  if (active === last || !sidebar.contains(active)) {
+    event.preventDefault()
+    first.focus({ preventScroll: true })
+  }
+}
+
 function handleWindowKeydown(event: KeyboardEvent) {
+  if (mobileNavOpen.value && event.key === 'Tab') {
+    trapMobileNavFocus(event)
+    return
+  }
   if (event.key === 'Escape' && mobileNavOpen.value) {
     closeMobileNav(true)
     return
   }
   if (!commandOpen.value && event.key === 'Escape' && notificationPanelOpen.value) {
-    notificationPanelOpen.value = false
+    closeNotificationPanel(true)
     return
   }
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
@@ -299,6 +351,15 @@ onBeforeUnmount(() => {
     }"
   >
     <a class="skip-link" href="#main-content">跳到主要内容</a>
+    <div
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-testid="route-announcer"
+    >
+      {{ routeAnnouncement }}
+    </div>
     <div class="app-shell__ambient" aria-hidden="true" data-testid="app-ambient">
       <span class="app-shell__aurora-veil"></span>
     </div>
@@ -347,6 +408,7 @@ onBeforeUnmount(() => {
               :to="item.to"
               class="nav-item"
               :title="collapsedVisual ? item.label : undefined"
+              :aria-label="collapsedVisual ? item.label : undefined"
             >
               <span class="nav-item__icon" aria-hidden="true">
                 <component :is="item.icon" :size="18" :stroke-width="1.75" />
@@ -469,10 +531,12 @@ onBeforeUnmount(() => {
               <section
                 v-if="notificationPanelOpen"
                 id="notification-panel"
+                ref="notificationPanelRef"
                 class="notification-panel"
                 data-testid="notification-panel"
                 role="dialog"
                 aria-label="实时通知"
+                tabindex="-1"
               >
                 <header class="notification-panel__header">
                   <div class="notification-panel__heading">
@@ -501,7 +565,7 @@ onBeforeUnmount(() => {
                       class="notification-panel__icon-btn"
                       data-testid="notification-close"
                       aria-label="关闭实时通知"
-                      @click="notificationPanelOpen = false"
+                      @click="closeNotificationPanel(true)"
                     >
                       <X :size="16" :stroke-width="1.75" aria-hidden="true" />
                     </button>

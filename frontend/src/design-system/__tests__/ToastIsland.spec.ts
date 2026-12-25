@@ -87,8 +87,14 @@ describe('ToastIsland', () => {
     expect(root?.textContent).toContain('审批已通过')
     expect(root?.textContent).toContain('你的报销申请已完成审批')
     expect(root?.querySelector('[role="status"]')).not.toBeNull()
+    expect(root?.querySelector('[role="status"]')?.getAttribute('aria-atomic')).toBe('true')
     expect(root?.classList.contains('toast-island')).toBe(true)
     expect(root?.classList.contains('is-expanded')).toBe(true)
+    const toggle = root?.querySelector<HTMLButtonElement>('.toast-island__toggle')
+    const details = root?.querySelector<HTMLElement>('.toast-island__details')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle?.getAttribute('aria-controls')).toBe(details?.id)
+    expect(details?.id).toBe('toast-details-t-1')
 
     root?.querySelector<HTMLButtonElement>('button[aria-label="关闭通知"]')?.click()
     await flush()
@@ -104,6 +110,9 @@ describe('ToastIsland', () => {
     let root = island()
     expect(root?.textContent).toContain('第一条通知')
     expect(root?.textContent).toContain('+1')
+    expect(root?.querySelector('.toast-island__queue')?.getAttribute('aria-label')).toBe(
+      '还有 1 条待展示通知',
+    )
     expect(root?.querySelector('[role="status"]')).not.toBeNull()
 
     root?.querySelector<HTMLButtonElement>('button[aria-label="关闭通知"]')?.click()

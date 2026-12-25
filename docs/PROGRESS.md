@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task9 测试与质量
-- 当前子任务：Task9.3
+- 当前子任务：Task9.4
 - 状态：已完成待审批
-- 最近更新：2026-12-25 23:05
+- 最近更新：2026-12-25 23:35
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -49,8 +49,9 @@
   - [x] Task9.1 后端单元测试与集成测试：工作流、权限、业务回调：无生产代码/接口/迁移改动（Flyway V12、OpenAPI v0.19.0）；新增/扩展 6 个单元测试类（+12 项：`RbacQueryServiceTest` 6→8、`AuthServiceTest` 4→7、`WorkflowServiceTest` 26→27 显式幂等键不跨任务重放、`WorkflowBusinessCallbackListenerTest` 4→5 异常传播回滚、新增 `SecurityErrorHandlerTest` 3 项与 `SecurityExceptionHandlerTest` 2 项），全量单元测试 **344/344 PASS**（`oa-common` 5 + `oa-boot` 339）；扩展 `PermissionHttpIT` 10→12（刷新令牌一次性/旧令牌重放 401/停用用户访问与刷新即时 401；停用角色/解绑角色后同一访问令牌立即 403、`/auth/me` 角色权限清空、恢复后 200）；真实 Docker MySQL/Redis/MinIO 全量 `*IT`（18 类）**97/97 PASS**（`PermissionHttpIT` 12、`DataPermissionMysqlIT` 12、`WorkflowBusinessCallbackHttpIT` 5、`WorkflowExecutionHttpIT` 7、`WorkflowQueryHttpIT` 5、`WorkflowTrackingHttpIT` 4、`WorkflowDefinitionHttpIT` 7、`WorkflowDiagramHttpIT` 3、`FlowableIntegrationIT` 2 等）；新增 `docs/BACKEND_TESTING.md` 测试矩阵；清理后 MySQL 临时数据/业务表/Flowable 表均为 0、Redis `DBSIZE=0`、`docker compose down` 容器移除（保留命名卷）
   - [x] Task9.2 前端组件测试与 E2E smoke：无依赖/后端/接口/迁移改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；新增 11 个 Vitest 测试文件 +84 项（`GlassSurface` 5、`MagneticButton` 6、`ApprovalCard` 5、`FluidTabs` 4、`ToastIsland` 4、`auth` store 10、`v-permission` 指令 5、`dynamicRoutes` 6、路由守卫 15、`LoginView` 16、`AppShell` 8），补齐基础组件、认证状态、动态路由/守卫、按钮权限与登录/壳层核心交互；全量前端测试 **44 文件 322/322 PASS**（基线 33 文件 238 项），`pnpm type-check` 与 `pnpm build`（5.96s，无 >500 kB chunk 告警）通过；修复路由守卫首次命中动态路由时 `path: to.fullPath` 导致 query/hash 丢失（改为显式 `path/query/hash` 重新解析，守卫测试覆盖 `?tab=todo`）；新增零依赖 Edge CDP smoke（`frontend/e2e/smoke.mjs` + `smoke-seed.sql`/`smoke-cleanup.sql` + `scripts/e2e-smoke.ps1`），真实 MySQL/Redis/MinIO + JDK 25 后端 + Vite + Edge headless **10/10 步骤 PASS**（约 7.4s，0 未捕获异常/0 console.error/0 非预期失败请求），覆盖未登录守卫与 redirect、空/错/对登录、看板动态菜单空数据态、Ctrl+K 命令面板跳转设计系统、Toast/主题切换、刷新恢复、退出登录与退出后守卫；清理后 MySQL 固定测试数据 8 项计数均为 0、Redis `DBSIZE=0`、`docker compose down` 完成（保留命名卷）；新增 `docs/FRONTEND_TESTING.md` 测试矩阵
   - [x] Task9.3 越权访问、幂等与重复提交、并发安全专项测试：无接口签名/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0）；新增 `ItConcurrencySupport` 线程闸门与真实并发 HTTP 集成测试 **+12 项**：`WorkflowConcurrencyHttpIT` 7 项（同任务同/不同幂等键并发同意、同意 vs 驳回、撤回 vs 同意 3 轮、同业务键并发启动同/不同幂等键、并行网关双分支同时同意、幂等键按操作人/动作/任务隔离与跨用户不重放）、`LeaveApplicationHttpIT` 3 项（不同键并发年假不超冻、同键并发重复提交只建一张申请且跨申请人隔离、并发销假只恢复一次余额）、`ExpenseApplicationHttpIT` 1 项（同一发票并发绑定两张报销仅成功一张且无孤儿明细）、`PurchaseSealApplicationHttpIT` 1 项（大额采购财务双人会签同时同意均成功且只推进一次）；`GlobalExceptionHandlerTest` +2 项（包装死锁/锁等待超时返回 409 而非 500）；全量单元 **352/352 PASS**（`oa-common` 8 + `oa-boot` 344）、全量 `*IT`（19 类）**109/109 PASS**（原 18 类 97 项全部通过）；修复 4 个生产问题：① 工作流任务命令改为先任务锁再**流程实例锁**（与撤回/抄送共用，最多等待 2000ms/20ms 重试，获锁后重读最新任务）且全部命令事务改为 `READ_COMMITTED`，消除同实例并行会签/撤回+审批并发导致的 MySQL 死锁 500、`ACT_FK_TASK_EXE` 外键 500 与乐观锁 409；② 撤回先校验发起人身份（非发起人 403）再判断流程已结束（409），避免泄露状态；③ `GlobalExceptionHandler` 将 MyBatis/Spring 包装的 SQLState 40xxx/MySQL 1213/1205 与并发异常映射为 409 `40900`「操作冲突，请稍后重试」；④ `LeaveBalanceMapper.selectByUserAndYearForUpdate` 当前读修正并发余额不足提示（2.0 天而非旧快照 0.0 天）；`docs/API.md` 补充 40900 与并发/幂等约定，`docs/BACKEND_TESTING.md` 增加第 6 节专项矩阵；清理后 27 张表计数全 0、Redis `DBSIZE=0`、MinIO 文件 0、`docker compose down` 容器/网络移除（命名卷保留）
+  - [x] Task9.4 可访问性、键盘操作、reduced motion 专项检查：无后端/接口/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；修复 10 类前端问题：① 暗/亮文本与语义令牌对比度不足 → 调整 `text-quaternary`（暗 #85858f / 亮 #69696e）、亮色 `text-tertiary #67676c`、`accent-blue-ink #005fcc`、`success-ink #14752f`、`warning-ink #9a4f00`，新增 `token-contrast.spec.ts` 3 项自动断言暗/亮 4 级文本与 4 个语义色在 7 种实色表面均 ≥4.5:1、焦点环 ≥3:1、主按钮文字 ≥4.5:1；② `router.afterEach` 按 `to.meta.title` 更新 `document.title`，AppShell 增加 `role=status aria-live=polite aria-atomic=true` 路由播报区；③ 通知弹层打开后 `nextTick` 聚焦 `tabindex=-1` 弹层，Esc/关闭按钮归还铃铛按钮焦点；④ 移动抽屉打开时 Tab/Shift+Tab 在 `#app-sidebar` 首尾循环，Esc 归还汉堡按钮；⑤ 侧栏折叠时导航链接补 `aria-label`；⑥ 登录错误增加 `aria-invalid`/`aria-describedby`/`role=alert` 并聚焦首个缺失项，接口失败清空密码后聚焦密码框；⑦ 命令面板按结果动态设 `aria-expanded`/`aria-controls`、`aria-autocomplete=list`、空态 `role=status`、选项 `tabindex=-1`、Home/End、`.command-panel__search:focus-within` 可见焦点环、无 opener 关闭时回退聚焦 `.command-trigger`；⑧ `SpringModal` 打开时记录 opener、关闭 `nextTick` 后归还触发按钮焦点；⑨ Toast 详情增加 `id`/`aria-controls`，实时区域 `aria-atomic=true`，队列计数补 `aria-label`；⑩ `ApprovalCard` 移除外层 `role=button/tabindex/keydown` 消除嵌套交互控件，保留鼠标点击选中（忽略来自内部按钮/链接/表单控件的点击），无自定义 `actions` 插槽且有 `clickable` 时渲染原生“选择”按钮并带 `aria-label`；测试：全量前端 **45 文件 328/328 PASS**（基线 44 文件 322 项，新增 `token-contrast.spec.ts` 3 项 + `AppShell.spec.ts` 3 项，并补强 LoginView/ToastIsland/ApprovalCard 断言），`pnpm type-check` 与 `pnpm build`（5.88s，无 >500 kB chunk 告警）通过；真实 Edge CDP E2E 扩展为 **14/14 步骤 PASS**（`durationMs=8596`）：登录错误关联/Tab 可见焦点、路由标题与播报、跳转链接、通知弹层 Enter/Escape 焦点、命令面板 combobox/listbox/空态/Esc 归还/回车跳转、Toast 详情 aria 关联与折叠、FluidTabs 方向键、SpringModal 连续 8 次 Tab 焦点陷阱/Esc 归还、`Emulation.setEmulatedMedia` reduced motion（`data-smooth-scroll=native`、无 Lenis、环境/激活标签 `animation-name:none`、无 >1ms 运行中动画、`scroll-behavior:auto`、`--duration-fast=0.01ms`）后恢复 Lenis、退出与守卫；清理后 MySQL 固定 ID 相关 8 表全 0、Redis `DBSIZE=0`、8080/5173/9333 空闲、容器/测试网络移除（命名卷保留）；新建 `docs/ACCESSIBILITY.md`，更新 `docs/FRONTEND_TESTING.md`
 - 待执行子任务：
-  - （Task9.3 已完成待审批；等待用户回复“批准继续 Task9.4”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task9.4 已完成待审批；等待用户回复“批准继续 Task10.1”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -242,6 +243,10 @@
   - Task9.3：全量 `*IT`（`OA_RUN_MYSQL_IT=true`，真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO，19 类）→ **109/109 PASS**（0 失败/0 跳过），BUILD SUCCESS：Announcement 4、Attendance 4、Dashboard 4、DataPermissionMysql 12、ExpenseApplication 7、FileCenter 3、FlowableIntegration 2、FormDefinition 4、LeaveApplication 8、MeetingRoom 4、Permission 12、PurchaseSealApplication 7、WorkflowBusinessCallback 5、WorkflowConcurrency 7、WorkflowDefinition 7、WorkflowDiagram 3、WorkflowExecution 7、WorkflowQuery 5、WorkflowTracking 4
   - Task9.3：生产修复与验证：`WorkflowService` 任务命令统一 `executeTaskLocked`（任务锁 + 流程实例锁 2000ms 等待/20ms 重试 + 获锁后重读 `findActiveTask`）、18 个命令方法事务 `Isolation.READ_COMMITTED`、`withdrawInternal` 发起人鉴权提前；`GlobalExceptionHandler` 瞬态并发 SQL/Spring 异常转 409；`LeaveBalanceMapper.selectByUserAndYearForUpdate` 当前读修正提示；`docs/API.md` 补充 40900 与幂等约定，`docs/BACKEND_TESTING.md` 增第 6 节
   - Task9.3：清理复核：MySQL 27 张表（RBAC/日志/四类业务申请/审批记录/绑定/变量/余额/考勤/会议/公告/文件/表单 + Flowable 部署/运行/历史/意见）计数全为 **0**；Redis `DBSIZE=0`；MinIO `/data` 文件数 **0**；`docker compose down` 移除容器与 `oa_oa-net`（命名卷保留），3307/6379/9000/9001 端口空闲；临时日志 4 个删除；接口签名、OpenAPI（v0.19.0）、Flyway（V12）、依赖清单未变
+  - Task9.4：全量前端 `pnpm test` → **45 文件 328/328 PASS**（基线 44 文件 322 项；新增 `token-contrast.spec.ts` 3 项、`AppShell.spec.ts` 3 项，并补强 LoginView/ToastIsland/ApprovalCard 断言），`pnpm type-check` 通过，`pnpm build`（`vue-tsc -b && vite build`）通过（`✓ built in 5.88s`，无 >500 kB chunk 告警）
+  - Task9.4：令牌对比度单元测试：暗色 4 级文本最低 4.60:1、亮色最低 4.51:1；暗/亮全部语义色在 7 种实色表面最低 4.58:1；焦点环最低 3.01:1（≥3:1）；主按钮文字 4.56:1 / 5.54:1（≥4.5:1）
+  - Task9.4：真实 Edge headless CDP E2E → **14/14 步骤 PASS**（`SMOKE_OK steps=14 durationMs=8596`，0 未捕获异常/0 console.error/0 非预期失败请求）：登录页 `lang/title/main/标签/可访问名称`、空表单 `role=alert`/`aria-invalid`/`aria-describedby`/聚焦账号/Tab 到密码并 `:focus-visible` 可见、错误密码关联错误并聚焦密码框、看板标题/地标/跳转链接/路由播报/可访问名称、跳转链接 Enter 焦点进主内容、通知弹层 Enter 打开聚焦 + Esc 归还、命令面板 combobox/listbox/activedescendant/aria-selected/选项 `tabindex=-1`/focus-within 焦点环/空态 role=status 且收起/ Esc 归还 `.command-trigger`/回车跳转后标题与路由播报/设计系统页可访问名称、Toast 实时区域与详情 aria 关联及折叠展开、主题持久化、刷新恢复、FluidTabs `→` 切换焦点同步、SpringModal dialog/aria-modal/标题描述/连续 8 次 Tab 不逃逸/Esc 归还/退出过渡收敛、`prefers-reduced-motion` 下原生滚动/无 Lenis/环境与标签 `animation-name:none`/无 >1ms 运行中动画/`scroll-behavior:auto`/`--duration-fast=0.01ms` 以及恢复后 Lenis 重新启用、侧栏返回标题与播报同步、退出标题恢复与主题保留、退出后守卫
+  - Task9.4：清理复核：MySQL `sys_dept/sys_user/sys_role/sys_menu/sys_role_menu/sys_user_role/sys_login_log/sys_oper_log` 固定测试 ID 计数均为 **0**；Redis `DBSIZE=0`；8080/5173/9333 无监听；`docker compose down` 移除容器与测试网络（命名卷保留）；失败截图临时文件已删除；接口、OpenAPI（v0.19.0）、Flyway（V12）、依赖清单未变
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -469,7 +474,64 @@
 - Task9.3：任务级命令先抢任务锁（同任务并发未抢到快速 409），再等实例锁；同幂等键被锁拒绝后需客户端携带同一键重试才返回首次成功结果（10 分钟 TTL）；工作流实例锁依赖 Redis，Redis 不可用时返回 500「流程操作锁服务暂不可用」；后续接入压测需关注同实例热点请求排队耗时
 - Task9.3：`WorkflowService` 18 个命令方法事务改为 `READ_COMMITTED`（拿到实例锁后重新读取最新任务，避免 MySQL REPEATABLE_READ 旧快照/旧 Task 导致外键失败或乐观锁冲突）；若后续在工作流命令中新增跨多次查询依赖同一快照的逻辑需复核隔离级别
 - Task9.3：流程图与业务绑定列表按既有文档约定为权限点控制（持有 `workflow:instance:diagram` / 绑定查看权限即可查看对应流程），不属于流程参与人数据隔离；本轮未改权限模型，如需“仅参与人可见”需另立需求并同步前端/种子
-- Task9.3 等待：用户批准继续 Task9.4（不得提前开发后续任务）
+- Task9.4：未引入 axe-core/Playwright 等第三方 a11y 扫描依赖；采用静态检查 + 组件测试 + 真实浏览器关键流程（登录/看板/设计系统）组合，审批中心、业务表单、考勤/会议/文件等页面未纳入本轮 E2E，不等同全站 WCAG 逐条认证
+- Task9.4：对比度门禁针对实色表面上的文本/语义令牌；半透明玻璃、渐变主按钮、图表 canvas 等以最差实色估算，新增渐变/图片背景文字需单独复核；未用 NVDA/VoiceOver 做人工朗读测试
+- Task9.4：移动抽屉 Tab 焦点陷阱由 happy-dom 组件测试验证（E2E 桌面视口）；标题层级存在 AppShell 顶栏 `h1` 与部分视图内部 `h1` 并存，不阻塞读屏但后续可统一为单一 `h1` + 视图 `h2`
+- Task9.4：对比度与 E2E 均未接入远程 CI 门禁，需本地命令执行；`frontend/e2e/smoke.mjs` 现为 14 步，任何 UI 改动需同步维护 ARIA/键盘断言
+- Task9.4 等待：用户批准继续 Task10.1（不得提前开发后续任务）
+
+---
+
+## Task9.4 执行记录（2026-12-25 23:35）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task9.4 可访问性、键盘操作、reduced motion 专项检查（用户回复“继续 Task9.4”）
+- 状态：已完成待审批
+- 起始提交：`7c3c079`（Task9.3）
+- 下一子任务：Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO（等待用户回复“批准继续 Task10.1”，不得提前开发）
+
+### 修改/新增文件
+
+- 生产/设计令牌修复（无接口、依赖、迁移改动，Flyway V12、OpenAPI v0.19.0）：
+  - `frontend/src/design-system/tokens.css`：暗色 `--text-quaternary #63636d → #85858f`；亮色 `--text-tertiary #6e6e73 → #67676c`、`--text-quaternary #a1a1a6 → #69696e`、`--accent-blue-ink #0066d6 → #005fcc`、`--success-ink #1c8c3b → #14752f`、`--warning-ink #b35c00 → #9a4f00`
+  - `frontend/src/router/index.ts`：新增 `formatDocumentTitle` 与 `router.afterEach` 按 `to.meta.title` 更新 `document.title`
+  - `frontend/src/layouts/AppShell.vue`：新增路由播报 `role=status aria-live=polite aria-atomic=true`（`data-testid=route-announcer`）、通知弹层打开聚焦与 Esc/关闭按钮归还铃铛焦点、移动抽屉 Tab/Shift+Tab 循环焦点陷阱、折叠态导航 `aria-label`
+  - `frontend/src/layouts/CommandPalette.vue`：动态 `aria-expanded`/`aria-controls`、`aria-autocomplete=list`、空态 `role=status`、选项 `tabindex=-1`、Home/End 键、`.command-panel__search:focus-within` 可见焦点环、关闭时回退聚焦 `.command-trigger`
+  - `frontend/src/views/LoginView.vue`：错误关联 `aria-invalid`/`aria-describedby`/`role=alert`，空表单聚焦首个缺失项、接口失败清空密码并聚焦密码框
+  - `frontend/src/design-system/SpringModal.vue`：打开记录触发元素、关闭 `nextTick` 后归还焦点
+  - `frontend/src/design-system/ToastIsland.vue`：详情 `id` 与 toggle `aria-controls` 关联、实时区域 `aria-atomic=true`、队列计数 `aria-label`
+  - `frontend/src/design-system/ApprovalCard.vue`：移除外层 `role=button/tabindex/keydown`，鼠标点击选中保留（忽略来自按钮/链接/表单控件的点击）；无自定义 `actions` 插槽且 `clickable` 时渲染原生“选择”按钮并带 `aria-label`
+- 测试：
+  - 新增 `frontend/src/design-system/__tests__/token-contrast.spec.ts`（3 项）
+  - 修改 `frontend/src/layouts/__tests__/AppShell.spec.ts`（+3 项：通知弹层焦点/Esc 归还、路由播报与跳转链接、移动抽屉焦点陷阱；折叠用例补 `aria-label`）
+  - 修改 `frontend/src/views/__tests__/LoginView.spec.ts`（补错误语义/焦点断言）
+  - 修改 `frontend/src/design-system/__tests__/ApprovalCard.spec.ts`（改为断言无嵌套交互角色 + 原生选择按钮行为）
+  - 修改 `frontend/src/design-system/__tests__/ToastIsland.spec.ts`（补 `aria-controls`/id/`aria-atomic`/队列 `aria-label` 断言）
+  - 修改 `frontend/e2e/smoke.mjs`（10 步扩展为 14 步 a11y/键盘/reduced motion 检查）
+- 文档：
+  - 新增 `docs/ACCESSIBILITY.md`
+  - 修改 `docs/FRONTEND_TESTING.md`、`docs/PROGRESS.md`
+
+### 执行命令
+
+- 单元测试与构建：`cd frontend; pnpm test`；`pnpm type-check`；`pnpm build`
+- E2E：`cd D:\Project\Java\OA; pwsh -NoProfile -File scripts\e2e-smoke.ps1 -SkipBackendBuild -KeepInfra`（复用已启动基础设施），结束后复核 MySQL 8 表计数与 Redis `DBSIZE` 并 `docker compose down`
+
+### 验证结果摘要
+
+- 全量前端单元/组件：**45 个测试文件 328/328 PASS**（0 失败/0 跳过）；`pnpm type-check` 通过；`pnpm build` 通过（`✓ built in 5.88s`）。
+- 真实浏览器 E2E：**14/14 PASS**（`durationMs=8596`，0 运行期异常/0 console.error/0 非预期失败请求），覆盖登录错误语义与焦点、标题/播报、跳转链接、通知弹层、命令面板、Toast、FluidTabs、SpringModal、reduced motion 与恢复、路由与退出守卫。
+- 令牌对比度：暗/亮文本与语义色均 ≥4.5:1，焦点环 ≥3:1，主按钮文字 ≥4.5:1。
+- 清理复核：MySQL 8 项固定测试计数全 0、Redis `DBSIZE=0`、E2E 端口空闲、容器与测试网络移除（命名卷保留）。
+
+### 已知风险/待确认
+
+- 未引入第三方 axe 引擎；审批/业务/考勤/会议/文件页面未纳入本轮 E2E a11y 走查，建议 Task10/11 前补人工走查。
+- 未做 NVDA/VoiceOver 人工朗读验证；移动抽屉仅组件测试，未做真实触摸/软键盘测试。
+- 玻璃/渐变背景文字对比度以最差实色估算；页面标题存在 AppShell 与视图双 `h1` 的层级改进空间。
+- 对比度单测与 E2E 均未接入远程 CI 门禁。
+- Task10.1 尚未开始。
 
 ---
 
@@ -3393,7 +3455,8 @@ OA/
 - Task9.1：新建 `docs/BACKEND_TESTING.md`（分层命令、+14 新增用例、工作流/权限/业务回调测试矩阵、限制）；扩展 6 个单元测试类（+12）与 `PermissionHttpIT`（+2）；`docs/PROGRESS.md` 更新状态、验证记录、风险与执行记录；生产代码、接口、依赖与数据库迁移均无改动（`docs/API.md` 未改，保持 OpenAPI v0.19.0 / Flyway V12）。
 - Task9.2：新建 `docs/FRONTEND_TESTING.md`（最新结果、11 个新增测试文件 84 项矩阵、路由守卫 query/hash 缺陷修复、E2E smoke 组成/10 步/运行方式/限制）；新增 11 个组件测试文件与 `frontend/e2e/{smoke.mjs,smoke-seed.sql,smoke-cleanup.sql}`、`scripts/e2e-smoke.ps1`；修改 `frontend/src/router/index.ts` 守卫重新解析保留 `path/query/hash`；`docs/PROGRESS.md` 更新状态、验证记录、风险与执行记录；后端代码、接口、依赖与数据库迁移均无改动（`docs/API.md` 未改，保持 OpenAPI v0.19.0 / Flyway V12）。
 - Task9.3：`docs/BACKEND_TESTING.md` 更新标题/最新结果（单元 352/352、IT 19 类 109/109）与工作流矩阵，新增第 6 节（+14 项矩阵、4 个生产修复根因/修复/证据、运行结果、边界说明）；`docs/API.md` 补充 `40900` 并发冲突错误码与并发/幂等约定（接口签名、OpenAPI v0.19.0、Flyway V12 不变）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.3 执行记录与下一步。
+- Task9.4：新建 `docs/ACCESSIBILITY.md`（审计方法、11 项问题修复表、暗/亮对比度基线、真实浏览器键盘清单、限制与建议）；`docs/FRONTEND_TESTING.md` 更新至 Task9.2/Task9.4 基线（328/328、build 5.88s、E2E 14/14 步骤与限制）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.4 执行记录与下一步；接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
 
 ## 下一步
 
-- 下一子任务：Task9.4 可访问性（a11y）与无障碍专项（等待用户回复“批准继续 Task9.4”后才可执行；不得提前开发）。
+- 下一子任务：Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO（等待用户回复“批准继续 Task10.1”后才可执行；不得提前开发）。

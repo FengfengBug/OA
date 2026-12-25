@@ -34,6 +34,9 @@ const queuedCount = computed(() => Math.max(0, toasts.value.length - 1))
 const hasDetails = computed(() =>
   Boolean(current.value?.description || current.value?.actionLabel),
 )
+const detailsId = computed(() =>
+  current.value ? `toast-details-${current.value.id}` : undefined,
+)
 const expanded = ref(false)
 const paused = ref(false)
 
@@ -182,6 +185,7 @@ onBeforeUnmount(clearTimer)
               class="toast-island__row"
               :role="current.tone === 'danger' ? 'alert' : 'status'"
               :aria-live="current.tone === 'danger' ? 'assertive' : 'polite'"
+              aria-atomic="true"
             >
               <span
                 class="toast-island__icon"
@@ -196,6 +200,7 @@ onBeforeUnmount(clearTimer)
                 class="toast-island__toggle"
                 :disabled="!hasDetails"
                 :aria-expanded="expanded"
+                :aria-controls="hasDetails ? detailsId : undefined"
                 @click="toggleExpanded"
               >
                 <span class="toast-island__title">{{ current.title }}</span>
@@ -213,6 +218,7 @@ onBeforeUnmount(clearTimer)
                 v-if="queuedCount > 0"
                 class="toast-island__queue"
                 :title="`还有 ${queuedCount} 条通知`"
+                :aria-label="`还有 ${queuedCount} 条待展示通知`"
               >
                 +{{ queuedCount }}
               </span>
@@ -227,7 +233,7 @@ onBeforeUnmount(clearTimer)
               </button>
             </div>
 
-            <div v-if="expanded && hasDetails" class="toast-island__details">
+            <div v-if="expanded && hasDetails" :id="detailsId" class="toast-island__details">
               <p v-if="current.description" class="toast-island__description">
                 {{ current.description }}
               </p>

@@ -178,6 +178,12 @@ function handleInputKeydown(event: KeyboardEvent) {
   } else if (event.key === 'ArrowUp') {
     event.preventDefault()
     moveActive(-1)
+  } else if (event.key === 'Home' && filteredCommands.value.length > 0) {
+    event.preventDefault()
+    activeIndex.value = 0
+  } else if (event.key === 'End' && filteredCommands.value.length > 0) {
+    event.preventDefault()
+    activeIndex.value = filteredCommands.value.length - 1
   } else if (event.key === 'Enter') {
     event.preventDefault()
     execute()
@@ -199,7 +205,11 @@ watch(
   async (open) => {
     syncScrollLock(open)
     if (open) {
-      returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const active = document.activeElement
+      returnFocusTo =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : document.querySelector<HTMLElement>('.command-trigger')
       query.value = ''
       activeIndex.value = 0
       await nextTick()
@@ -262,8 +272,9 @@ onBeforeUnmount(() => {
                 type="text"
                 role="combobox"
                 aria-label="搜索命令"
-                aria-expanded="true"
-                aria-controls="command-listbox"
+                :aria-expanded="filteredCommands.length > 0"
+                :aria-controls="filteredCommands.length > 0 ? 'command-listbox' : undefined"
+                aria-autocomplete="list"
                 :aria-activedescendant="
                   filteredCommands.length > 0 ? `command-option-${activeIndex}` : undefined
                 "
@@ -294,6 +305,7 @@ onBeforeUnmount(() => {
                 <button
                   :id="`command-option-${index}`"
                   type="button"
+                  tabindex="-1"
                   class="command-item"
                   :class="{ 'is-active': index === activeIndex }"
                   role="option"
@@ -319,7 +331,7 @@ onBeforeUnmount(() => {
               </template>
             </div>
 
-            <div v-else class="command-empty">
+            <div v-else class="command-empty" role="status">
               <SearchX :size="22" :stroke-width="1.5" aria-hidden="true" />
               <strong>没有找到匹配的命令</strong>
               <span>换个关键词试试，或按 Esc 关闭命令面板</span>
@@ -379,6 +391,12 @@ onBeforeUnmount(() => {
   min-height: 58px;
   padding: 0 var(--space-4) 0 var(--space-5);
   border-bottom: 1px solid var(--border-subtle);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.command-panel__search:focus-within {
+  background: var(--surface-hover);
+  box-shadow: inset 0 -2px 0 var(--focus-ring);
 }
 
 .command-panel__search-icon {

@@ -149,11 +149,11 @@ describe('ApprovalCard', () => {
     expect(noFooter.find('.approval-card__avatar').text()).toBe('谢')
   })
 
-  it('emits select for clickable cards by click and keyboard, but ignores non-clickable cards', async () => {
+  it('keeps clickable selection as a pointer convenience without nesting interactive controls', async () => {
     const clickable = mountCard({ clickable: true, status: 'approved', priority: 'normal' })
     const surface = clickable.find('.glass-stub')
-    expect(surface.attributes('role')).toBe('button')
-    expect(surface.attributes('tabindex')).toBe('0')
+    expect(surface.attributes('role')).toBeUndefined()
+    expect(surface.attributes('tabindex')).toBeUndefined()
     expect(surface.attributes('data-interactive')).toBe('true')
     expect(surface.attributes('data-glow')).toBe('true')
 
@@ -161,15 +161,26 @@ describe('ApprovalCard', () => {
     expect(clickable.emitted('select')).toHaveLength(1)
     expect(clickable.emitted('select')?.[0]?.[0]).toMatchObject({ id: 'AP-2026-001' })
 
-    await surface.trigger('keydown', { key: 'Enter' })
-    await surface.trigger('keydown', { key: ' ' })
-    expect(clickable.emitted('select')).toHaveLength(3)
+    const selectButton = clickable
+      .findAll('button')
+      .find((button) => button.text().trim() === '选择')
+    expect(selectButton?.exists()).toBe(true)
+    expect(selectButton?.attributes('aria-label')).toBe('选择 差旅报销申请')
+    await selectButton!.trigger('click')
+    expect(clickable.emitted('select')).toHaveLength(2)
+
+    const withdrawButton = clickable
+      .findAll('button')
+      .find((button) => button.text().includes('撤回'))
+    await withdrawButton!.trigger('click')
+    expect(clickable.emitted('select')).toHaveLength(2)
+    expect(clickable.emitted('action')?.[0]?.[0]).toBe('withdraw')
 
     const staticCard = mountCard({ clickable: false })
     const staticSurface = staticCard.find('.glass-stub')
     expect(staticSurface.attributes('role')).toBeUndefined()
+    expect(staticCard.findAll('button').some((button) => button.text().trim() === '选择')).toBe(false)
     await staticSurface.trigger('click')
-    await staticSurface.trigger('keydown', { key: 'Enter' })
     expect(staticCard.emitted('select')).toBeUndefined()
   })
 })

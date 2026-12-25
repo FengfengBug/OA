@@ -63,6 +63,17 @@ const router = createRouter({
   },
 })
 
+export function formatDocumentTitle(metaTitle: unknown): string {
+  const title = typeof metaTitle === 'string' ? metaTitle.trim() : ''
+  return title ? `${title} · OA 协同办公` : 'OA 协同办公'
+}
+
+router.afterEach((to) => {
+  if (typeof document !== 'undefined') {
+    document.title = formatDocumentTitle(to.meta.title)
+  }
+})
+
 function loginRedirectQuery(fullPath: string): Record<string, string> {
   return fullPath && fullPath !== '/' ? { redirect: fullPath } : {}
 }

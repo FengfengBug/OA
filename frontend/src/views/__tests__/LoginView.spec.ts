@@ -219,6 +219,15 @@ describe('LoginView', () => {
     expect(wrapper.find('[data-testid="login-error"]').text()).toBe('请输入账号和密码')
     expect(mocks.loginApi).not.toHaveBeenCalled()
     expect(mocks.replace).not.toHaveBeenCalled()
+    for (const testId of ['login-username', 'login-password']) {
+      const input = wrapper.find(`[data-testid="${testId}"]`)
+      expect(input.attributes('aria-invalid')).toBe('true')
+      expect(input.attributes('aria-describedby')).toBe('login-error')
+    }
+    expect(wrapper.find('#login-error').attributes('role')).toBe('alert')
+    expect(document.activeElement).toBe(
+      wrapper.find('[data-testid="login-username"]').element,
+    )
   })
 
   it('logs in, syncs dynamic routes and navigates to a safe redirect target', async () => {
@@ -273,6 +282,9 @@ describe('LoginView', () => {
       (wrapper.find('[data-testid="login-username"]').element as HTMLInputElement).value,
     ).toBe('e2e_admin')
     expect(mocks.replace).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(
+      wrapper.find('[data-testid="login-password"]').element,
+    )
 
     await wrapper.find('[data-testid="login-password"]').setValue('DashE2e#2026')
     await wrapper.find('form').trigger('submit')

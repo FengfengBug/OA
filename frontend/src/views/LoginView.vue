@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Moon, ShieldCheck, Sun, Workflow } from '@lucide/vue'
 import { ApiError } from '@/api'
@@ -17,6 +17,8 @@ const password = ref('')
 const submitting = ref(false)
 const errorMessage = ref('')
 const theme = ref<ThemeMode>(resolveTheme())
+const usernameInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<HTMLInputElement | null>(null)
 
 const themeActionLabel = computed(() =>
   theme.value === 'dark' ? '切换为浅色主题' : '切换为深色主题',
@@ -47,6 +49,10 @@ async function handleSubmit() {
   const name = username.value.trim()
   if (!name || !password.value) {
     errorMessage.value = '请输入账号和密码'
+    void nextTick(() => {
+      if (!name) usernameInput.value?.focus()
+      else passwordInput.value?.focus()
+    })
     return
   }
   submitting.value = true
@@ -58,6 +64,7 @@ async function handleSubmit() {
     errorMessage.value =
       error instanceof ApiError ? error.message : '登录失败，请稍后重试'
     password.value = ''
+    void nextTick(() => passwordInput.value?.focus())
   } finally {
     submitting.value = false
   }
@@ -102,11 +109,12 @@ async function handleSubmit() {
             登录后系统将根据你的角色实时下发动态菜单与按钮权限，无需重新登录即可生效。
           </p>
 
-          <form class="login-form" novalidate @submit.prevent="handleSubmit">
+          <form class="login-form" novalidate :aria-busy="submitting || undefined" @submit.prevent="handleSubmit">
             <label class="field" for="login-username">
               <span class="field__label">账号</span>
               <input
                 id="login-username"
+                ref="usernameInput"
                 v-model="username"
                 class="field__input"
                 name="username"
@@ -117,6 +125,8 @@ async function handleSubmit() {
                 placeholder="请输入登录账号"
                 data-testid="login-username"
                 :disabled="submitting"
+                :aria-invalid="errorMessage ? 'true' : undefined"
+                :aria-describedby="errorMessage ? 'login-error' : undefined"
               />
             </label>
 
@@ -124,6 +134,7 @@ async function handleSubmit() {
               <span class="field__label">密码</span>
               <input
                 id="login-password"
+                ref="passwordInput"
                 v-model="password"
                 class="field__input"
                 name="password"
@@ -132,11 +143,14 @@ async function handleSubmit() {
                 placeholder="请输入密码"
                 data-testid="login-password"
                 :disabled="submitting"
+                :aria-invalid="errorMessage ? 'true' : undefined"
+                :aria-describedby="errorMessage ? 'login-error' : undefined"
               />
             </label>
 
             <p
               v-if="errorMessage"
+              id="login-error"
               class="login-error"
               role="alert"
               data-testid="login-error"

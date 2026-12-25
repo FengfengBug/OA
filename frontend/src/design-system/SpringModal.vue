@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { motion, useReducedMotion } from 'motion-v'
 import {
   DialogContent,
@@ -42,6 +42,7 @@ const emit = defineEmits<{
 const reducedMotion = useReducedMotion()
 
 let scrollLocked = false
+let returnFocusTo: HTMLElement | null = null
 
 function syncScrollLock(open: boolean) {
   if (open && !scrollLocked) {
@@ -54,6 +55,25 @@ function syncScrollLock(open: boolean) {
 }
 
 watch(() => props.open, syncScrollLock, { immediate: true })
+
+watch(
+  () => props.open,
+  async (open, wasOpen) => {
+    if (open) {
+      const active = document.activeElement
+      returnFocusTo =
+        active instanceof HTMLElement && active !== document.body ? active : null
+      return
+    }
+    if (!wasOpen) return
+    const target = returnFocusTo
+    returnFocusTo = null
+    await nextTick()
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true })
+    }
+  },
+)
 
 onBeforeUnmount(() => {
   if (scrollLocked) {
