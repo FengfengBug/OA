@@ -292,7 +292,7 @@ Task8.3 只改前端，无后端/接口/权限/表/迁移改动（Flyway 保持 
 - 噪点纹理通过 `tokens.css` 的 data URI 提供，增大约 1 KB CSS 体积；如后续压缩体积可评估构建期生成更小瓦片，但需保持 2%~3% 强度与灰度无彩噪点。
 - E2E 使用的 19900–19999 段种子仅用于验证，已清理；`dashboard:metrics:view` 与看板菜单/路由生产种子仍留 Task10.2。
 
-## 11. Task8.4 微交互打磨与性能预算收口（2026-12-25 21:35）
+## 11. Task8.4 微交互打磨与性能预算收口（2026-12-25 21:54）
 
 ### 11.1 范围与代码变更
 
@@ -301,10 +301,10 @@ Task8.4 只改前端，无后端/接口/权限/表/迁移改动（Flyway 保持 
 | 文件 | 变更 | 职责 |
 |---|---|---|
 | `frontend/src/components/dashboard/echarts-loader.ts` | 新建 | `loadECharts()` 动态 `import('echarts/core')` / `echarts/charts` / `echarts/components` / `echarts/renderers`，首次加载注册 Bar/Line/Pie + Grid/Legend/Title/Tooltip + SVGRenderer，缓存 Promise；失败清空缓存允许下次重试；提供测试用 `resetEChartsLoader()` |
-| `frontend/src/components/dashboard/EChartCanvas.vue` | 修改 | 改为 `onMounted` 后异步 `loadECharts()`，避免 ECharts 进入 `DashboardView` 路由 chunk；加载中 `data-chart-state="loading"`，就绪 `"ready"`，失败 `"error"` 并显示降级文案“图表组件加载失败，请刷新页面重试。”；加载期间 option 变化在就绪后应用最新值；卸载时若仍加载中不再初始化，就绪后正常 disconnect/dispose、移除 resize 监听 |
-| `frontend/src/views/DashboardView.vue` | 修改 | 微交互：KPI 卡新增 `.kpi-card__spotlight` 鼠标追踪柔光（`--kpi-pointer-x/y`，触摸与 reduced-motion 不写入）；悬停图标上浮放大 + 背景增亮；4 个 `GlassSurface` 面板启用 `glow` 鼠标追踪柔光；刷新图标加载时 `.is-spinning` 旋转（0.9s linear，reduced-motion 关闭）。reduced-motion 新增 `.kpi-card`/spotlight/图标 `transition: none` 与 hover 位移归零；eyebrow 更新为 `TASK 8.4 · LIQUID GLASS DATA DASHBOARD` |
+| `frontend/src/components/dashboard/EChartCanvas.vue` | 修改 | 改为 `onMounted` 后异步 `loadECharts()`，避免 ECharts 进入 `DashboardView` 路由 chunk；加载中 `data-chart-state="loading"`、`aria-busy="true"` 并显示“图表加载中…”占位；就绪 `"ready"`；失败 `"error"` 时显示“图表组件加载失败”、`重试`按钮（重新调用异步加载并重置状态）及刷新提示；加载期间 option 变化在就绪后应用最新值；加载完成前卸载或重复加载时通过 `disposed` 与 `loadToken` 防止竞态；就绪后正常 disconnect/dispose、移除 resize 监听 |
+| `frontend/src/views/DashboardView.vue` | 修改 | 微交互：KPI 卡新增 `.kpi-card__spotlight` 鼠标追踪柔光（`--kpi-pointer-x/y`，触摸与 reduced-motion 不写入）；悬停图标上浮放大 + 背景增亮；4 个 `GlassSurface` 面板启用 `glow` 鼠标追踪柔光；刷新图标加载时 `.is-spinning` 旋转（0.9s linear，reduced-motion 关闭）。reduced-motion 新增 `.kpi-card`/spotlight/图标/刷新图标 `transition: none` 与 hover 位移归零，并覆盖 `.preset-chip`/`.field input` 过渡与预设按压缩放；eyebrow 更新为 `TASK 8.4 · LIQUID GLASS DATA DASHBOARD` |
 | `frontend/src/design-system/GlassSurface.vue` | 修改 | `handlePointerMove` 在触摸设备或 `prefers-reduced-motion: reduce` 时跳过写入 `--pointer-x/y`；新增 `pointercancel` 清理坐标 |
-| `frontend/src/components/dashboard/__tests__/EChartCanvas.spec.ts` | 修改 | 1 项扩为 4 项：异步加载后 SVG 初始化/更新/resize/清理；加载期间 option 变化应用最新值；加载失败降级文案；加载完成前卸载不初始化（mock `echarts-loader`） |
+| `frontend/src/components/dashboard/__tests__/EChartCanvas.spec.ts` | 修改 | 1 项扩为 5 项：异步加载后 SVG 初始化/更新/resize/清理；加载期间 option 变化应用最新值；加载失败降级文案与重试入口；失败后点击重试重新加载并完成初始化（含 loading 状态）；加载完成前卸载不初始化（mock `echarts-loader`） |
 | `frontend/src/components/dashboard/__tests__/DashboardView.spec.ts` | 修改 | 9 项扩为 10 项：刷新按钮 loading 时图标 `is-spinning` 并在完成后移除；4 个 KPI spotlight/4 个面板 glow 存在；指针移动写入/离开清理坐标；reduced-motion 下不写入追踪坐标（GlassSurface 测试桩同步支持 `glow` 并渲染 `.glass-surface__glow`） |
 | `docs/DASHBOARD.md`、`docs/PROGRESS.md` | 修改 | 记录 Task8.4 设计、性能预算实测与验证结果；`docs/API.md` 无接口变化未改 |
 
@@ -313,46 +313,47 @@ Task8.4 只改前端，无后端/接口/权限/表/迁移改动（Flyway 保持 
 - **KPI 卡**：鼠标移动时只在卡片元素上写入 `--kpi-pointer-x/y`（相对坐标），由 `.kpi-card__spotlight` 的 260px 径向柔光以 `opacity` 过渡显现（悬停目标 0.9）；`pointerleave`/`pointercancel` 清除坐标。保留既有悬停抬升 `translateY(-2px)`、顶部 2px 变色条和 24s 背景光斑；图标悬停上浮 1px + 放大 1.06。触摸（`pointerType === 'touch'`）与 reduced-motion 不追踪、不抬升。
 - **玻璃面板**：4 个 `GlassSurface` 启用 `glow`，复用设计系统既有 `.glass-surface__glow` 径向柔光层（跟随 `--pointer-x/y` 更新，悬停/焦点可见），**不新增 backdrop-filter**；同时设计系统层统一在触摸与 reduced-motion 下跳过坐标写入，避免无意义的主线程指针计算。
 - **刷新按钮**：加载期间“刷新数据”图标 `RefreshCw` 增加 `is-spinning`（0.9s 线性旋转），让已有 `MagneticButton` loading 状态有更明确的局部反馈；reduced-motion 下 `animation: none`。
+- **降级与反馈**：ECharts 异步加载期间在图表容器内展示静态“图表加载中…”占位并标记 `aria-busy`；加载失败时容器切换为 `group` 角色提示“图表组件加载失败”，提供可聚焦的 `重试`按钮（再次调用 `loadECharts()`，加载中回到 loading，成功后初始化并应用最新 option），同时保留“多次失败请刷新页面”的提示。
 - **可读性/焦点**：沿用全局 `:focus-visible` 焦点环与现有预设芯片/输入框 focus 样式；新交互只叠在视觉层，不改变按钮/表格/表单交互语义，图表 tooltip 仍由 ECharts 负责。
 
 ### 11.3 性能预算收口
 
 | 预算项 | 目标 | 实测/处理 |
 |---|---|---|
-| `DashboardView` 路由 chunk | 消除 >500 kB 警告 | 拆分前 604.12 kB（gzip 203.73 kB）→ 拆分后 **45.93 kB（gzip 14.34 kB）**；ECharts 运行时改为图表挂载后异步加载 |
+| `DashboardView` 路由 chunk | 消除 >500 kB 警告 | 拆分前 604.12 kB（gzip 203.73 kB）→ 拆分后 **46.48 kB（gzip 14.53 kB）**；ECharts 运行时改为图表挂载后异步加载 |
 | ECharts 异步 chunk | 单 chunk ≤500 kB，不阻塞看板壳层 | `components` 258.32 kB、`charts` 257.88 kB、`parseGeoJson` 243.23 kB、`graphic` 148.48 kB、`customGraphicKeyframeAnimation` 143.82 kB、`renderers` 33.48 kB 等均 <500 kB；主入口 `index` 433.83 kB 未变；**构建无 chunk 体积警告** |
-| Dashboard CSS | 可控增量 | 23.51 kB（gzip 4.03 kB），较 Task8.3 22.14 kB 增加约 1.37 kB（KPI 柔光、图标过渡、刷新旋转与降级规则） |
+| Dashboard CSS | 可控增量 | 24.99 kB（gzip 4.17 kB），较 Task8.3 22.14 kB 增加约 2.85 kB（KPI 柔光、图标过渡、刷新旋转、图表加载/重试样式与降级规则） |
 | 同视口玻璃/`backdrop-filter` 元素 | 5–8 个 | 1440px 桌面非 none 元素 **6 个**：侧边栏、顶栏、4 个玻璃面板；KPI 柔光与面板 glow 均不加 `backdrop-filter`；reduced-motion 下仍 6 个 |
-| 运行中 CSS 动画 | 低频、小面积、伪元素优先 | 桌面初始稳定态 `document.getAnimations()` 运行中 **18 个**：AppShell 双层极光 2 + KPI 顶栏变色 4 + KPI 光斑 4 + 面板交叉呼吸 8；16 个模块动画全部落在 `::before`/`::after`，无布局属性动画；预算上限 ≤20 |
-| DOM 规模 | 轻量 | 首屏稳定态 `document.querySelectorAll('*')` = **712** 个节点 |
-| 页面滚动 | Lenis 平滑滚动可用 | 正常模式 `html[data-smooth-scroll="lenis"]`；1440px 滚轮 360 后 650ms `window.scrollY=315` |
-| 内部滚动 | 不被 Lenis 劫持 | 390×844 排行明细表容器 `scrollWidth=333 > clientWidth=322`，横向滚轮后 `scrollLeft 0→11`，页面 `window.scrollY` 保持 `2549` 不变（`data-lenis-prevent` + 嵌套滚动兜底） |
+| 运行中 CSS 动画 | 低频、小面积、伪元素优先 | 桌面初始稳定态运行中关键帧动画 **18 个**：AppShell 双层极光 2 + KPI 顶栏变色 4 + KPI 光斑 4 + 面板交叉呼吸 8；16 个模块动画全部落在 `::before`/`::after`，无布局属性动画；另可能短暂出现按钮 transition（非关键帧动画），预算上限按关键帧动画 ≤20 计 |
+| DOM 规模 | 轻量 | 首屏稳定态 `document.querySelectorAll('*')` = **713** 个节点 |
+| 页面滚动 | Lenis 平滑滚动可用 | 正常模式 `html[data-smooth-scroll="lenis"]`；1440px 滚轮 360 后 650ms `window.scrollY=318` |
+| 内部滚动 | 不被 Lenis 劫持 | 390×844 排行明细表容器 `scrollWidth=357 > clientWidth=322`，横向滚轮后 `scrollLeft 0→35`，页面 `window.scrollY` 保持 `2549` 不变（`data-lenis-prevent` + 嵌套滚动兜底） |
 | 移动端布局 | 390px 无横向溢出 | `scrollWidth=390`，KPI 单列，5 张 ECharts SVG 正常渲染 |
-| reduced-motion 降级 | 动画/Lenis/ECharts/鼠标追踪全降级 | `html[data-smooth-scroll="native"]` 且无 `.lenis`；运行中 CSS 动画 **0**；AppShell 主极光/面纱、KPI/面板伪元素 `animationName=none`；强制 `.is-spinning` 下刷新图标 `animationName=none`；KPI spotlight 过渡时长 0.01ms 令牌（`1e-05s`）；指针移动不写入追踪变量；筛选切换时 `SpringNumber` 仅出现旧值 / 加载占位 `—` / 新终值，无中间计数；ECharts 由既有 `animation=false/0` 配置无运行中动画，5 张图立即可用 |
+| reduced-motion 降级 | 动画/Lenis/ECharts/鼠标追踪全降级 | `html[data-smooth-scroll="native"]` 且无 `.lenis`；运行中关键帧动画 **0**；AppShell 主极光/面纱、KPI/面板伪元素 `animationName=none`；强制 `.is-spinning` 下刷新图标 `animationName=none`；全局降级使 spotlight/预设过渡时长 ≤0.01ms（`1e-05s`）；指针移动不写入追踪变量；30 天筛选切换时 `SpringNumber` 仅出现旧值 `¥16,200.00` / 占位 `—` / 新终值 `¥4,600.00`，无中间计数；ECharts 由既有 `animation=false/0` 配置无运行中动画，5 张图立即可用 |
 
 ### 11.4 前端测试与构建
 
-- `pnpm test` → **33 个测试文件 237/237 PASS**（Task8.3 基线 33 文件 233 项 + Task8.4 新增 4 项：`EChartCanvas.spec.ts` 1→4、`DashboardView.spec.ts` 9→10）。
-- `pnpm type-check`（`vue-tsc -b`）通过；`pnpm build` 通过（`✓ built in 5.71s`，无 >500 kB chunk 警告）。
-- 产物核对：`DashboardView-*.js` 45.93 kB / gzip 14.34 kB；`DashboardView-*.css` 23.51 kB / gzip 4.03 kB；`index-*.js` 433.83 kB / gzip 148.83 kB。
+- `pnpm test` → **33 个测试文件 238/238 PASS**（Task8.3 基线 33 文件 233 项 + Task8.4 新增 5 项：`EChartCanvas.spec.ts` 1→5、`DashboardView.spec.ts` 9→10）。
+- `pnpm type-check`（`vue-tsc -b`）通过；`pnpm build` 通过（`✓ built in 5.62s`，无 >500 kB chunk 警告）。
+- 产物核对：`DashboardView-*.js` 46.48 kB / gzip 14.53 kB；`DashboardView-*.css` 24.99 kB / gzip 4.17 kB；`index-*.js` 433.83 kB / gzip 148.83 kB。
 
-### 11.5 真实浏览器 E2E（2026-12-25）
+### 11.5 真实浏览器 E2E（2026-12-25 21:54 重新执行）
 
 - 环境：JDK 25 运行既有 `oa-boot-0.1.0-SNAPSHOT.jar`（后端无改动）+ Docker MySQL 8.4.13 / Redis 7.4.12 / MinIO + Vite `127.0.0.1:5173` + Edge headless CDP 9333（禁用扩展）；1440×1000 与 390×844。
-- 临时种子 **19900–19999** 段：4 部门、5 用户（`e2e_dash_manager` 管理员含 `dashboard:metrics:view`，`e2e_dash_noperm` 无按钮权限但可进入看板路由）、2 角色、3 菜单（工作台 M / 数据看板 C / `dashboard:metrics:view` F）、9 条审批绑定（expenseFlow/leaveFlow/purchaseFlow/sealFlow 混合 COMPLETED/REJECTED/RUNNING/WITHDRAWN）、10 条报销申请（含 1 条逻辑删除）、26 条考勤记录（2026-12 22 条 + 2026-11 4 条）。
-- **Edge headless CDP E2E：42/42 PASS**，0 pageErrors、0 console.error、0 网络加载失败、0 非 2xx/3xx 响应：
-  - 正常模式：Lenis 启用；eyebrow `TASK 8.4`；5 张 ECharts 均异步 `ready` 且含 SVG；4 个 KPI 终值 `1.55 小时 / 80.00% / ¥16,200.00 / 20.00%` 与 `aria-label` 一致；`backdrop-filter` 6 个；KPI 4 个 spotlight / 面板 4 个 glow；运行中动画 18 个、全部命中允许清单、16 个模块动画全在伪元素；DOM 712 节点。
-  - 微交互：鼠标移到 KPI 卡片写入追踪坐标（如 `133.125px, 72.59375px`），柔光 `opacity=0.9`、卡片 `transform=matrix(1,0,0,1,0,-2)`；移到审批面板写入 `--pointer-x/y` 且 glow `opacity=1`。
-  - 滚动：页面滚轮经 Lenis 平滑滚动；390px 无横向溢出、KPI 单列、排行表容器内横向滚动 `0→11` 且页面纵向不跳动。
-  - reduced-motion：`native` 且无 Lenis；运行中动画 0；环境层与 KPI/面板伪元素 `none`；刷新图标不旋转；KPI 指针不写变量；30 天筛选金额经旧值 `¥16,200.00` / 占位 `—` / 新终值 `¥4,600.00` 无中间值，筛选后 KPI 变为 `1.42 小时 / 100.00% / ¥4,600.00 / 20.00%`，图表立即完成渲染。
+- 临时种子 **19900–19999** 段：4 部门、5 用户（`e2e_dash_manager` 管理员含 `dashboard:metrics:view`，`e2e_dash_noperm` 无按钮权限但可进入看板路由）、2 角色、3 菜单（工作台 M / 数据看板 C / `dashboard:metrics:view` F）、9 条审批绑定（expenseFlow/leaveFlow/purchaseFlow/sealFlow 混合 COMPLETED/REJECTED/RUNNING/WITHDRAWN，其中 1 条 REJECTED 落在 30 天窗口外）、10 条报销申请（含 1 条逻辑删除；90 天总额 ¥16,200、30 天 ¥4,600）、26 条考勤记录（2026-12 22 条含 8 种状态 + 2026-11 4 条）。
+- **Edge headless CDP E2E：39/39 PASS**，0 pageErrors、0 console.error、0 网络加载失败、0 非 2xx/3xx 响应：
+  - 正常模式：Lenis 启用；eyebrow `TASK 8.4`；5 张 ECharts 均异步 `ready` 且含 SVG；4 个 KPI 终值 `1.55 小时 / 80.00% / ¥16,200.00 / 20.00%` 与 `aria-label` 一致；审批流程表 4 行、部门排行 `8,200 / 5,300 / 2,700`；`backdrop-filter` 6 个；KPI 4 个 spotlight / 面板 4 个 glow；运行中关键帧动画 18 个（AppShell 2 + 模块 16，模块全在伪元素）；DOM 713 节点。
+  - 微交互：鼠标移到 KPI 卡片写入追踪坐标（如 `133px, 72.375px`），柔光 `opacity=0.9`、卡片 `transform=matrix(1, 0, 0, 1, 0, -2)`，移出后清空坐标且柔光归零；移到审批面板写入 `--pointer-x/y` 且 glow `opacity=1`。
+  - 滚动：1440px 滚轮 360 后 650ms `window.scrollY=318`；390px 无横向溢出、KPI 单列、排行表容器 `scrollWidth=357 > clientWidth=322`，容器内横向滚动 `0→35` 且页面纵向 `2549` 不跳动。
+  - reduced-motion：`native` 且无 Lenis；运行中关键帧动画 0；环境层与 KPI/面板伪元素 `none`；强制刷新图标 `is-spinning` 仍 `none`；spotlight/预设过渡降为 `1e-05s`；KPI 指针不写变量；30 天筛选时金额经旧值 `¥16,200.00` / 占位 `—` / 新终值 `¥4,600.00` 无中间值，筛选后 KPI 变为 `1.56 小时 / 100.00% / ¥4,600.00 / 20.00%`，5 张图立即可用。
   - 无权限访客：展示 `dashboard-forbidden`，0 图表，看板 API 请求 **0**。
 - 视觉目检：桌面浅色/深色、390px 移动端与 reduced-motion 截图检查，KPI 柔光/面板 glow 克制、不遮挡指标与图表，浅深主题可读。
 - 清理：19900–19999 段 RBAC/菜单/角色/用户/部门/审批绑定/报销/考勤/登录与操作日志清理复核均为 **0**，Redis `FLUSHDB`；停止后端/Vite/Edge，`docker compose down`（保留命名卷）后 8080/5173/9333/3307/6379/9000/9001 全部空闲；删除 `.tmp-task84/`。
 
 ### 11.6 已知限制与后续
 
-- ECharts 改为异步加载后，看板首屏先渲染壳层/骨架，图表容器短暂处于 `data-chart-state="loading"`；图表库 chunk 加载失败显示降级文案，需刷新页面重试（成功路径下 Promise 缓存复用，不重复注册）。
+- ECharts 改为异步加载后，看板首屏先渲染壳层/骨架，图表容器短暂显示“图表加载中…”占位并标记 `aria-busy`；图表库 chunk 加载失败时显示降级文案与 `重试`按钮（重新调用异步加载）；若浏览器缓存了失败的模块请求导致重试仍失败，提示刷新页面（成功路径下 Promise 缓存复用，不重复注册）。
 - ECharts 运行时按内部模块拆为多个 <500 kB 异步 chunk，总量与同步打包时期相当，但不再阻塞看板路由 chunk，构建警告已消除；后续新增图表类型/组件仍应走按需注册。
-- 桌面稳定态仍有 18 个低频 CSS 动画（22–28.8s），全部为 transform/opacity 或 2px 伪元素背景位移；若后续叠加背景/面板图层，应按本预算上限复核 `document.getAnimations()` 与玻璃数量，不做实时 blur 或高频重绘。
+- 桌面稳定态仍有 18 个低频 CSS 关键帧动画（22–28.8s），全部为 transform/opacity 或 2px 伪元素背景位移；按钮 transition 可能瞬时叠加，预算按关键帧动画 ≤20 计；若后续叠加背景/面板图层，应按本预算上限复核 `document.getAnimations()` 与玻璃数量，不做实时 blur 或高频重绘。
 - `dashboard:metrics:view` 与看板菜单/路由生产种子仍待 Task10.2；E2E 临时种子不提交。
 - `docs/API.md` 无后端接口/OpenAPI 版本变化（保持 `v0.19.0`），本轮未修改。

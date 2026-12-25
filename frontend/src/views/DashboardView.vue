@@ -2580,5 +2580,14 @@ const attendanceDailyAria = computed(() => {
   .kpi-card:hover .kpi-card__icon {
     transform: none;
   }
+
+  .preset-chip,
+  .field input {
+    transition: none;
+  }
+
+  .preset-chip:active {
+    transform: none;
+  }
 }
 </style>

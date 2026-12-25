@@ -74,7 +74,9 @@ describe('EChartCanvas', () => {
     const container = wrapper.find('.echart-canvas')
     expect(container.attributes('data-chart-state')).toBe('loading')
     expect(container.attributes('role')).toBe('img')
+    expect(container.attributes('aria-busy')).toBe('true')
     expect(container.attributes('aria-label')).toBe('测试图表')
+    expect(container.text()).toContain('图表加载中')
     expect(initMock).not.toHaveBeenCalled()
 
     await flushPromises()
@@ -85,6 +87,7 @@ describe('EChartCanvas', () => {
     expect(chartMock.setOption).toHaveBeenCalledWith(option, { notMerge: true })
     expect(observed).toHaveLength(1)
     expect(container.attributes('data-chart-state')).toBe('ready')
+    expect(container.attributes('aria-busy')).toBeUndefined()
 
     await wrapper.setProps({ option: nextOption })
     expect(chartMock.setOption).toHaveBeenLastCalledWith(nextOption, { notMerge: true })
@@ -121,7 +124,7 @@ describe('EChartCanvas', () => {
     expect(chartMock.setOption).toHaveBeenCalledWith(latestOption, { notMerge: true })
   })
 
-  it('ECharts 加载失败时展示降级文案，不初始化实例', async () => {
+  it('ECharts 加载失败时展示降级文案与重试入口，不初始化实例', async () => {
     loadEChartsMock.mockRejectedValueOnce(new Error('chunk load error'))
 
     wrapper = mount(EChartCanvas, {
@@ -130,9 +133,38 @@ describe('EChartCanvas', () => {
     })
     await flushPromises()
 
+    const container = wrapper.find('.echart-canvas')
     expect(initMock).not.toHaveBeenCalled()
-    expect(wrapper.find('.echart-canvas').attributes('data-chart-state')).toBe('error')
+    expect(container.attributes('data-chart-state')).toBe('error')
+    expect(container.attributes('role')).toBe('group')
     expect(wrapper.text()).toContain('图表组件加载失败')
+    expect(wrapper.find('.echart-canvas__retry').exists()).toBe(true)
+  })
+
+  it('失败后点击重试会重新加载 ECharts 并完成初始化', async () => {
+    const retryPending = deferred<{ init: typeof initMock }>()
+    loadEChartsMock.mockRejectedValueOnce(new Error('chunk load error'))
+    const option = { series: [{ type: 'pie', data: [1, 2] }] }
+
+    wrapper = mount(EChartCanvas, {
+      attachTo: document.body,
+      props: { option, chartLabel: '重试图表' },
+    })
+    await flushPromises()
+    expect(wrapper.find('.echart-canvas').attributes('data-chart-state')).toBe('error')
+
+    loadEChartsMock.mockReturnValueOnce(retryPending.promise)
+    await wrapper.find('.echart-canvas__retry').trigger('click')
+    expect(wrapper.find('.echart-canvas').attributes('data-chart-state')).toBe('loading')
+    expect(wrapper.find('.echart-canvas__loading').text()).toContain('图表加载中')
+
+    retryPending.resolve({ init: initMock })
+    await flushPromises()
+    expect(loadEChartsMock).toHaveBeenCalledTimes(2)
+    expect(initMock).toHaveBeenCalledTimes(1)
+    expect(chartMock.setOption).toHaveBeenCalledWith(option, { notMerge: true })
+    expect(wrapper.find('.echart-canvas').attributes('data-chart-state')).toBe('ready')
+    expect(wrapper.find('.echart-canvas__retry').exists()).toBe(false)
   })
 
   it('加载完成前卸载组件时不会初始化或监听窗口事件', async () => {
