@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）+ `V7__init_expense_application.sql`（`biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 3 张报销业务表）+ `V8__init_purchase_and_seal_application.sql`（`wf_process_variable` 类型约束扩展 `LIST`；`biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 3 张采购/用印业务表）+ `V9__init_announcement.sql`（`cms_notice`、`cms_notice_read` 2 张公告表）+ `V10__init_meeting_booking.sql`（`meeting_room`、`meeting_booking` 2 张会议室与预约表）+ `V11__init_attendance_record.sql`（`attendance_record` 考勤日记录表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）+ `V7__init_expense_application.sql`（`biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 3 张报销业务表）+ `V8__init_purchase_and_seal_application.sql`（`wf_process_variable` 类型约束扩展 `LIST`；`biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 3 张采购/用印业务表）+ `V9__init_announcement.sql`（`cms_notice`、`cms_notice_read` 2 张公告表）+ `V10__init_meeting_booking.sql`（`meeting_room`、`meeting_booking` 2 张会议室与预约表）+ `V11__init_attendance_record.sql`（`attendance_record` 考勤日记录表）+ `V12__init_sys_file.sql`（`sys_file` 文件中心元数据表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
@@ -619,6 +619,31 @@ V11 新增，每个用户每个自然日最多一条记录；员工打卡（`sou
 
 索引：唯一键 `uk_attendance_record_user_date(user_id, attendance_date)`（防止同日重复记录并支撑 upsert）、`idx_attendance_record_date_status(attendance_date, status)`（月度汇总/状态过滤）、`idx_attendance_record_dept_date(dept_id, attendance_date)`（部门数据范围与月度过滤）。
 
+### 3.29 `sys_file` 文件中心元数据表（Task7.4）
+
+V12 新增，保存文件中心上传文件的元数据与 MinIO 对象键；二进制内容存于 MinIO 桶 `oa.storage.minio.bucket`（默认 `oa-files`），对象键由服务端生成 `file-center/{yyyy}/{MM}/{uuid}.{ext}`；列表、下载、删除按数据权限过滤，删除为元数据软删 + 对象尽力删除。
+
+| 列名 | 类型 | 约束/默认 | 说明 |
+|---|---|---|---|
+| `id` | BIGINT UNSIGNED | PK AUTO_INCREMENT | 主键 |
+| `original_name` | VARCHAR(200) | NOT NULL | 原始文件名（服务端清洗路径与控制字符，≤200 字符） |
+| `extension` | VARCHAR(16) | NOT NULL | 小写扩展名（不含点，白名单校验） |
+| `content_type` | VARCHAR(100) | NOT NULL | 服务端按扩展名解析的 MIME 类型 |
+| `size_bytes` | BIGINT UNSIGNED | NOT NULL | 文件大小（字节） |
+| `sha256` | CHAR(64) | NOT NULL, CHECK 长度 64 | 内容 SHA-256 十六进制摘要 |
+| `category` | VARCHAR(16) | NOT NULL DEFAULT `GENERAL`, CHECK 5 类枚举 | `GENERAL` / `CONTRACT` / `INVOICE` / `ATTENDANCE` / `OTHER` |
+| `object_key` | VARCHAR(255) | NOT NULL, UNIQUE | MinIO 对象键（`file-center/{yyyy}/{MM}/{uuid}.{ext}`） |
+| `uploader_id` | BIGINT UNSIGNED | NOT NULL | 上传人用户 ID（数据权限归属人列，逻辑引用 `sys_user.id`） |
+| `uploader_name` | VARCHAR(64) | NOT NULL | 上传人显示名快照 |
+| `dept_id` | BIGINT UNSIGNED | NOT NULL | 上传人所属部门 ID（数据权限归属部门列，保存时快照） |
+| `dept_name` | VARCHAR(100) | NULL | 上传人所属部门名称快照 |
+| `remark` | VARCHAR(200) | NULL | 备注（服务层限制 ≤200 字符，空白存 NULL） |
+| `deleted` | TINYINT | NOT NULL DEFAULT 0, CHECK 0/1 | 逻辑删除：0 未删除 / 1 已删除 |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 上传时间 |
+| `updated_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP | 更新时间 |
+
+索引与约束：唯一键 `uk_sys_file_object_key(object_key)`；普通索引 `idx_sys_file_uploader(uploader_id)`、`idx_sys_file_dept(dept_id)`、`idx_sys_file_category(category)`、`idx_sys_file_created(created_at)`；CHECK `size_bytes` 1–104857600（100 MB 硬上限）、分类枚举、软删 0/1、`sha256` 长度 64。无外键（用户/部门采用逻辑引用 + 保存时快照）。
+
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
@@ -635,11 +660,12 @@ V11 新增，每个用户每个自然日最多一条记录；员工打卡（`sou
 - **Task7.1 公告通知（已完成）**：新增 §3.24–§3.25 `cms_notice`/`cms_notice_read` 两表与 V9 迁移；`AnnouncementService` 实现公告草稿→发布→下架/逻辑删除状态机、发布人自动已读、幂等标记已读/一键已读、概览、管理列表、已读/未读统计与接收人分页；`AnnouncementController` 提供 13 个接口与 7 个 `collaboration:announcement:*` 权限，写操作记“公告管理”操作日志；发布后 `afterCommit` 经 Task6.5 SSE 通道推送 `ANNOUNCEMENT_PUBLISHED`（排除发布人）。不创建 `msg_message`，菜单/权限种子留 Task10.2。详见 `docs/ANNOUNCEMENTS.md` 与 `docs/API.md` §4.26。
 - **Task7.2 会议室预约（已完成）**：新增 §3.26–§3.27 `meeting_room`/`meeting_booking` 两表与 V10 迁移；`MeetingRoomService` 维护启用/停用会议室、唯一名称与指定日期占用时段，`MeetingBookingService` 实现预约创建（开始晚于当前、单次≤12 小时、参会人数≤容量、停用不可预约）、半开区间冲突校验（重叠 `409/40900`、相邻端点允许）、分页/详情（本人或 `collaboration:meeting:booking:manage`）与取消（本人或管理权限，取消释放时段、重复取消幂等）；`MeetingRoomController` 6 接口与 `MeetingBookingController` 4 接口，共 6 个 `collaboration:meeting:*` 权限，写操作记“会议室管理”/“会议室预约”操作日志；创建事务对会议室行加 `FOR UPDATE` 且冲突查询带 `FOR UPDATE`，防止并发双成功。无审批流/SSE 集成，菜单与权限种子留 Task10.2。详见 `docs/MEETING_ROOMS.md` 与 `docs/API.md` §4.27。
 - **Task7.3 考勤与年假统计（已完成）**：新增 §3.28 `attendance_record` 表与 V11 迁移；`AttendanceService` 实现员工打卡（按 `oa.attendance.*` 配置计算迟到/早退/工时，`CLOCK` 来源）、管理员按 `(user_id, attendance_date)` upsert 补录/修正（`MANUAL` 来源，目标员工必须位于操作人数据权限范围内，越权 `403/40300`）、数据范围过滤的分页查询/员工选项/月度考勤汇总，以及个人年假（`leave_balance` 未初始化取默认额度）与全员年假统计（只读 `leave_balance`/`biz_leave_apply`，不修改年假余额）；`AttendanceController` 9 个接口与 `business:attendance:list/clock/manage/annual:stats` 4 个权限，写操作记“考勤管理”操作日志；无新表关联外键（用户/部门为逻辑引用+快照），菜单与权限种子留 Task10.2。详见 `docs/ATTENDANCE.md` 与 `docs/API.md` §4.28。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`、`business:expense:list/create`、`business:purchase:list/create`、`business:seal:list/create`、`collaboration:announcement:list/manage/create/update/publish/delete/stats`、`collaboration:meeting:room:list/room:manage/booking:list/booking:manage/booking:create/booking:cancel`、`business:attendance:list/clock/manage/annual:stats` 及公告中心、会议室预约、考勤与年假菜单）及两张关联表授权记录。
+- **Task7.4 文件中心与考勤 Excel（已完成）**：新增 §3.29 `sys_file` 表与 V12 迁移；`FileCenterService` 实现上传（文件名清洗/扩展名白名单/大小上限/服务端对象键与 SHA-256/元数据失败清理对象）、数据范围分页、下载与删除（本人或 `collaboration:file:manage`），`MinioFileObjectStorage` 复用 `oa.storage.minio.*`（默认桶 `oa-files`）；`AttendanceExcelService` 基于 EasyExcel 4.0.3 实现考勤模板、导入预校验/正式 upsert（复用 `AttendanceService` 校验）与考勤记录/年假统计导出（上限 5000 行）；`FileCenterController` 4 接口 + `AttendanceExcelController` 4 接口，权限 `collaboration:file:{list,upload,download,delete,manage}` 与既有 `business:attendance:manage/annual:stats`，写操作分别记“文件中心”/“考勤管理”操作日志；无新表关联外键，菜单与权限种子留 Task10.2。详见 `docs/FILE_CENTER.md` 与 `docs/API.md` §4.29。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`、`business:expense:list/create`、`business:purchase:list/create`、`business:seal:list/create`、`collaboration:announcement:list/manage/create/update/publish/delete/stats`、`collaboration:meeting:room:list/room:manage/booking:list/booking:manage/booking:create/booking:cancel`、`business:attendance:list/clock/manage/annual:stats`、`collaboration:file:list/upload/download/delete/manage` 及公告中心、会议室预约、考勤与年假、文件中心菜单）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`、`V7__init_expense_application.sql`、`V8__init_purchase_and_seal_application.sql`、`V9__init_announcement.sql`、`V10__init_meeting_booking.sql`、`V11__init_attendance_record.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`、`V7__init_expense_application.sql`、`V8__init_purchase_and_seal_application.sql`、`V9__init_announcement.sql`、`V10__init_meeting_booking.sql`、`V11__init_attendance_record.sql`、`V12__init_sys_file.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
@@ -655,3 +681,4 @@ V11 新增，每个用户每个自然日最多一条记录；员工打卡（`sou
 - 2026-12-25 公告通知实测（Task7.1）：Flyway 增量应用 `V9__init_announcement.sql`，新增 `cms_notice`、`cms_notice_read` 两表（InnoDB + utf8mb4_0900_ai_ci，2 个唯一键、1 个 `ON DELETE CASCADE` 外键、8 个表级 CHECK 约束）；`AnnouncementHttpIT` 4/4 与全量 `*IT`（14 类）80/80 验证公告生命周期、发布人自动已读、读者隔离、幂等已读/一键已读、统计口径与接收人分页、状态冲突/权限/审计/OpenAPI `v0.15.0` 及 V9 结构契约；测试后 `cms_notice`/`cms_notice_read`、19000–19099/19100–19199 临时段 RBAC、公告操作日志与临时登录日志均清理复核为 0，Redis 无残留，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留）。
 - 2026-12-25 会议室预约实测（Task7.2）：Flyway 增量应用 `V10__init_meeting_booking.sql`，新增 `meeting_room`、`meeting_booking` 两表（InnoDB + utf8mb4_0900_ai_ci，2 个唯一键、1 个外键、9 个 CHECK 约束）；`MeetingRoomHttpIT` 4/4 与全量 `*IT`（15 类）84/84 验证会议室 CRUD/启停/唯一名、占用时段、预约编号与预约人快照、时段重叠 `409/40900`、相邻端点允许、取消释放与幂等、停用不可预约、容量/时长/开始时间校验、`scope=MINE/ALL` 隔离、权限/审计/OpenAPI `v0.16.0` 及 V10 结构契约；测试后 `meeting_room`/`meeting_booking`、19000–19399 临时段 RBAC、会议室操作日志与临时登录日志均清理复核为 0，Redis 无残留，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留）。
 - 2026-12-25 考勤与年假统计实测（Task7.3）：Flyway 增量应用 `V11__init_attendance_record.sql`，新增 `attendance_record` 表（InnoDB + utf8mb4_0900_ai_ci，1 个唯一键、2 个查询索引、7 个 CHECK 约束，无外键，用户/部门采用逻辑引用+保存时快照）；`AttendanceHttpIT` 4/4 与全量 `*IT`（16 类）88/88 验证打卡上下班与迟到/早退/工时口径、管理员 upsert 补录/修正、数据范围查询与越权补录 `403/40300`、月度汇总工作日口径、个人/全员年假统计与未初始化默认额度、权限/审计/OpenAPI `v0.17.0` 及 V11 结构契约；测试后 `attendance_record`、19400–19499 临时段 RBAC、操作/登录日志均清理复核为 0，Redis 无残留；E2E 临时 19500–19599 段数据另清，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留）。
+- 2026-12-25 文件中心与考勤 Excel 实测（Task7.4）：Flyway 增量应用 `V12__init_sys_file.sql`，新增 `sys_file` 表（InnoDB + utf8mb4_0900_ai_ci，1 个唯一键 `uk_sys_file_object_key`、4 个查询索引、4 个 CHECK 约束，无外键，上传人/部门采用逻辑引用+保存时快照）；`FileCenterHttpIT` 3/3 与全量 `*IT`（17 类）91/91 验证真实 MinIO 上传/列表筛选/下载二进制与响应头/删除、SELF/DEPT/ALL 数据范围隔离、无 manage 删他人 403、非法扩展名/大小超限 400、不可见下载 404、审计日志、OpenAPI `v0.18.0` 及 V12 结构契约；测试后 `sys_file`、19700–19799 E2E 临时 RBAC/账号/文件与 18xxx IT 临时数据、操作/登录日志均清理复核为 0，Redis `oa:auth:*` 无残留，MinIO `file-center/` 对象清理；E2E 临时后端/Vite/Edge 已停止，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留）。

@@ -1,4 +1,4 @@
-export { ApiError, apiRequest, refreshAccessToken } from './http'
+export { ApiError, apiDownload, apiRequest, apiUpload, refreshAccessToken } from './http'
 export type { RequestOptions } from './http'
 export { clearSession, getSession, setSession, subscribeSession } from './session'
 export type { AuthSession } from './session'
@@ -145,6 +145,26 @@ export type {
   MeetingRoomView,
   SaveMeetingRoomPayload,
 } from './meetings'
+export {
+  deleteFileApi,
+  downloadAttendanceTemplateApi,
+  downloadFileApi,
+  exportAnnualLeaveStatsApi,
+  exportAttendanceRecordsApi,
+  importAttendanceExcelApi,
+  listFilesApi,
+  uploadFileApi,
+} from './files'
+export type {
+  AnnualLeaveExportQuery,
+  AttendanceExportQuery,
+  AttendanceImportError,
+  AttendanceImportResult,
+  FileCategory,
+  FileItem,
+  FileListQuery,
+  UploadFilePayload,
+} from './files'
 export {
   clockInApi,
   clockOutApi,

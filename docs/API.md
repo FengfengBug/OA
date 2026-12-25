@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告、会议室预约与考勤年假统计 API 文档（Task3.2–Task7.3）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告、会议室预约、考勤年假统计与文件中心 API 文档（Task3.2–Task7.4）
 
 - 更新日期：2026-12-25
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）；员工上/下班打卡、考勤记录分页/补录修正/员工选项/月度汇总，个人年假与全员年假统计（Task7.3）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）；员工上/下班打卡、考勤记录分页/补录修正/员工选项/月度汇总，个人年假与全员年假统计（Task7.3）；文件中心上传/分页/下载/删除（MinIO）与考勤 Excel 模板/导入（预校验/正式）/考勤记录导出/年假统计导出（EasyExcel）（Task7.4）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -1973,6 +1973,50 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 
 完整设计、前端交互与验证口径见 `docs/ATTENDANCE.md`。
 
+### 4.29 文件中心与考勤 Excel 导入导出（Task7.4）
+
+文件中心接口挂载在 `/api/v1/files`，考勤 Excel 接口挂载在 `/api/v1/attendance/excel`，均需要 Bearer 访问令牌；OpenAPI 升至 `v0.18.0`。权限（菜单与权限种子留 Task10.2）：
+
+| 权限标识 | 用途 |
+|---|---|
+| `collaboration:file:list` | 文件分页查询 |
+| `collaboration:file:upload` | 文件上传 |
+| `collaboration:file:download` | 文件下载 |
+| `collaboration:file:delete` | 文件删除（本人文件） |
+| `collaboration:file:manage` | 删除数据范围内他人文件的附加条件（不单独对应接口） |
+| `business:attendance:manage` | 考勤导入模板、考勤 Excel 导入（预校验/正式）、考勤记录导出 |
+| `business:attendance:annual:stats` | 全员年假统计导出 |
+
+**文件中心接口一览**
+
+| 方法与路径 | 权限 | 说明 | 操作日志 |
+|---|---|---|---|
+| `GET /api/v1/files` | `file:list` | `page` 默认 1（≥1）、`size` 默认 10（1–100）、`keyword`（≤64，文件名/上传人/备注）、`category`（`GENERAL/CONTRACT/INVOICE/ATTENDANCE/OTHER` 或空）；按 `created_at DESC, id DESC`；按数据权限过滤；返回 `PageResult<FileView>`，`FileView{id,originalName,extension,contentType,sizeBytes,category,uploaderId,uploaderName,deptId,deptName,remark,createdAt}` 不含对象键 | 否 |
+| `POST /api/v1/files` | `file:upload` | `multipart/form-data`：`file` 必填、`category` 可空默认 `GENERAL`、`remark` 可空 ≤200；文件非空且 ≤ `oa.file.max-size-mb`（默认 20 MB，硬上限 100 MB），扩展名必须在 `oa.file.allowed-extensions` 白名单；服务端生成对象键 `file-center/{yyyy}/{MM}/{uuid}.{ext}` 与 SHA-256；返回 `FileView` | 是（文件中心 / 上传文件 / CREATE） |
+| `GET /api/v1/files/{id}/download` | `file:download` | 仅数据范围内可见文件可下载，否则 `404/40400`；响应为二进制流，`Content-Type` 为真实类型、带 `Content-Length` 与 `X-Content-Type-Options: nosniff`，**不返回 `Content-Disposition`**（浏览器 fetch 对携带该头的 PDF 响应会挂起），前端按 `originalName` 保存；对象缺失映射 `404/40400`「文件内容不存在」，存储异常 `500/50000`「文件存储服务暂不可用，请稍后重试」 | 否 |
+| `DELETE /api/v1/files/{id}` | `file:delete`（他人文件另需 `file:manage`） | 仅上传人本人，或具备 `file:manage` 且数据范围可见，否则 `403/40300`「无权删除该文件」；不可见/不存在 `404/40400`；元数据软删 `deleted=1`，MinIO 对象删除尽力而为 | 是（文件中心 / 删除文件 / DELETE） |
+
+**考勤 Excel 接口一览**
+
+| 方法与路径 | 权限 | 说明 | 操作日志 |
+|---|---|---|---|
+| `GET /api/v1/attendance/excel/template` | `attendance:manage` | 返回 `考勤导入模板.xlsx`（Sheet1 表头：员工ID、考勤日期、考勤状态、上班时间、下班时间、备注；Sheet2 填写说明） | 否 |
+| `POST /api/v1/attendance/excel/import` | `attendance:manage` | `multipart` 字段 `file`，查询参数 `dryRun` 默认 `false`；`true` 仅逐行校验不写库，`false` 按用户+日期 upsert；仅 `.xlsx/.xls` 且 ≤10 MB，校验魔数与表头；单次最多 2000 数据行，文件内重复 `(userId, date)`、表头不符、空文件、超行数返回 `400/40000`；失败行不阻断正确行；返回 `AttendanceImportResult{dryRun,totalRows,successCount,failureCount,errorsTruncated,errors[{rowNumber,message}]}`，错误最多 200 条（`rowNumber` 为 Excel 实际行号，表头第 1 行） | 是（考勤管理 / 导入考勤Excel / IMPORT） |
+| `GET /api/v1/attendance/excel/records/export` | `attendance:manage` | 筛选参数同考勤记录分页：`month`（`yyyy-MM`，缺省当前月）、`userId`、`deptId`、`status`、`keyword`（≤64）；按数据范围查询，最多 5000 行（超出 `400/40000`）；单 Sheet「考勤记录」；文件名 `考勤记录-yyyy-MM.xlsx` | 是（考勤管理 / 导出考勤记录 / EXPORT） |
+| `GET /api/v1/attendance/excel/annual-leave/export` | `annual:stats` | 参数 `year`（2000–2100，缺省当年）、`deptId`、`keyword`（≤64）；按数据范围，最多 5000 行；Sheet1「年假统计」员工明细、Sheet2「汇总」指标/数值；文件名 `年假统计-{year}.xlsx` | 是（考勤管理 / 导出年假统计 / EXPORT） |
+
+**业务口径摘要**
+
+- **文件存储**：内容写 MinIO 桶 `oa.storage.minio.bucket`（默认 `oa-files`）；`MinioFileObjectStorage` 惰性创建客户端并确保桶存在；元数据写入失败时尽力删除已上传对象并返回 `500/50000`。
+- **文件名与类型**：文件名清洗去除路径与控制字符，拒绝空/`.`/`..`/超过 200 字符；小写扩展名白名单决定服务端 MIME；`oa.file.max-size-mb` 允许 1–100；分类五类枚举忽略大小写；备注 trim 后空白存 `null`、≤200。
+- **数据权限**：文件列表/下载/删除按 `DataScopeService` 实时范围（`ALL/SELF/DEPT/DEPT_AND_CHILD/NONE`）过滤；`SELF` 按 `uploader_id = 当前用户`，`DEPT/DEPT_AND_CHILD` 按 `dept_id IN (...)`，无可视范围返回空分页或 `404/40400` 不泄露存在性。
+- **Excel 导入解析**：日期支持 `yyyy-MM-dd`/`yyyy/M/d`/`yyyy.M.d`/`yyyy年M月d日`/Excel 序列号；时间支持 `H:mm`/`HH:mm`/`H:mm:ss`/`HH:mm:ss`/Excel 序列号；状态支持代码或中文别名（正常/迟到/早退/旷工/请假/出差/外勤/休息）；每行复用 `AttendanceService.validateManualRecord`（dry-run）或 `saveManualRecord`（正式），因此数据范围、日期不晚于今天、上下班时间先后、状态必填时间、员工/部门启用校验与手工补录一致；单行失败（`BusinessException`）计入错误明细，不阻断后续行。
+- **Excel 导出**：考勤记录按列表口径（`attendance_date DESC, user_id ASC, id DESC`），年假统计按现有全员年假统计口径与 `dept_id ASC, user_id ASC`；导出均服务端动态表头写出，不解析客户端样式/公式；上限 5000 行，超出 `400/40000`。
+- **公共错误**：未认证 `401/40100`；缺少权限/删除越权 `403/40300` 且不写操作日志；Bean Validation `400/40001`；领域校验/非法扩展名/大小超限/非法分类/非法 Excel `400/40000`；不可见或不存在/对象缺失 `404/40400`；存储或元数据保存异常 `500/50000`。
+- **数据表**：Flyway **V12** `V12__init_sys_file.sql`，新增 `sys_file`（唯一键 `uk_sys_file_object_key`、上传人/部门/分类/时间索引、大小/分类/软删/SHA-256 长度 CHECK）。
+
+完整设计、前端交互与验证口径见 `docs/FILE_CENTER.md`。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -2093,6 +2137,8 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 | 前端 `src/components/dynamic-form/types.ts`、`schema.ts`、`visibility.ts`、`validation.ts`、`values.ts`、`samples.ts`、`DynamicFormRenderer.vue`、`index.ts` | Task5.1 前端动态表单引擎：9 种控件渲染、严格 schema 校验/规范化、11 种条件操作符、运行时校验、值转换与提交 payload、内置示例 |
 | 前端 `src/components/dynamic-form/__tests__/dynamic-form.spec.ts`、`DynamicFormRenderer.spec.ts` | Task5.1 前端 Vitest 测试（10 + 4 项：引擎规则与组件渲染/条件显示/校验提交/暴露方法） |
 | 前端 `src/api/forms.ts`、`src/views/DynamicFormLabView.vue`、`src/router/menuRegistry.ts` | Task5.1 表单定义 HTTP 客户端、动态表单实验室页面与 `applications/index` / `forms/index` 白名单登记 |
+| `oa-collaboration/.../file/**`、`oa-boot/.../file/MinioFileObjectStorage.java`、`oa-boot/.../controller/FileCenterController.java`、`oa-business/.../attendance/service/AttendanceExcelService.java`、`oa-boot/.../controller/AttendanceExcelController.java` | Task7.4 文件中心（`sys_file` 元数据 + MinIO 对象存储 + 数据范围/删除权限/审计）与考勤 Excel 模板/导入/导出（EasyExcel 4.0.3） |
+| 前端 `src/api/files.ts`、`src/components/files/**`、`src/views/FileCenterView.vue`、`src/layouts/AppShell.vue` | Task7.4 文件中心/考勤 Excel 双页签页面、上传/删除弹窗、分页与 Blob 下载封装；`AppShell` 增补 `pagehide`/`pageshow` 释放实时通知 SSE 连接 |
 
 ## 7. 验证口径（摘要）
 
@@ -2287,3 +2333,17 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite 5173 + Edge headless CDP，临时 19500–19599 段 RBAC/账号/考勤/年假与截图后删除）：**49/49 PASS**、pageErrors=0、consoleErrors=0、browserLogErrors=0、非 2xx/3xx API=0（考勤 API 真实请求 40 次）。覆盖管理员三页签/初始未打卡/上班打卡 15:48 迟到 Toast/下班打卡/管理记录与月度汇总/补录空表单校验/补录员工甲 2026-12-03 LATE 09:12–18:05/修正回填并锁定员工日期/改为 NORMAL 09:00–18:00 备注/补录员工乙 ABSENT/筛选与重置/个人年假 12.0 天与 12 条月度条/全员年假汇总（4 人、总额度 35.0、已用 6.5、冻结 1.0、可用 27.5、使用率 18.57%）/2025 年默认额度 5.0 与使用率 0.00%/关键词筛选员工甲 35.00%/390×844 暗色 mine、manage、modal、annual 无横向溢出且弹窗完整在视口内/员工仅两页签、打卡、个人年假 5.5 天与 3 月 2.0、8 月 1.5 及 4 条明细/无权限账号空态且零考勤请求。
 - E2E 排障记录：复用同一 Edge `--user-data-dir` 曾导致无权限账号页面动态 import `AttendanceView.vue` 的请求无响应（路由停留在 `/dashboard`、无控制台错误）；清理 Edge profile 后复测通过，确认为浏览器本地缓存/连接环境问题而非产品缺陷；E2E 脚本已改为每次运行前重建 profile，并在登录前清空 `localStorage`。
 - 清理：临时后端/Vite/Edge 已停止；19500–19599 段 E2E RBAC/账号/菜单/关联、`attendance_record`、`leave_balance`、`biz_leave_apply`（`LV-E2E-ATT-%`）、考勤操作日志与临时登录日志清理为 0；Redis `oa:auth:*` 清理；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001/8080/5173/9333 空闲；删除 `.tmp-task73/`、`attendance-it.log`、`backend-verify-7.3.log`。完整设计与前端说明见 `docs/ATTENDANCE.md`。
+
+### 7.24 Task7.4（文件中心与考勤 Excel 导入导出）
+
+- Flyway 升至 **V12**（`V12__init_sys_file.sql`：`sys_file` 文件中心元数据表，InnoDB + utf8mb4_0900_ai_ci；唯一键 `uk_sys_file_object_key`、上传人/部门/分类/时间索引、大小/分类/软删/SHA-256 长度 CHECK）；OpenAPI 升至 `v0.18.0`，新增 8 个接口（§4.29：文件中心 4 + 考勤 Excel 4）与权限 `collaboration:file:{list,upload,download,delete,manage}`（`business:attendance:manage/annual:stats` 复用既有）；不新增菜单/权限种子（留 Task10.2）。
+- 后端实现：`oa-collaboration` 新增 `file` 包（`FileConfiguration`/`FileProperties`、`SysFile`、`SysFileMapper`/XML、`FileScope`/`FileUploadCommand`/`FileDownload`/`FileView`/`FileUserProfile`、`FileCenterService`、`FileObjectStorage` 接口）；`oa-boot` 新增 `MinioFileObjectStorage`（复用 `oa.storage.minio.*` 与默认桶 `oa-files`，惰性建客户端/确保桶，`NoSuchKey` → 404、其他异常 → 50000）、`FileCenterController`（4 接口，上传/删除记“文件中心”操作日志）；`oa-business` 新增 `AttendanceExcelService` 与 `AttendanceImportResult/AttendanceImportError`（EasyExcel 4.0.3，`backend/pom.xml` 与 `oa-business/pom.xml` 引入依赖），`AttendanceService` 抽出 `validateManualRecord`/`buildManualRecord`/`exportRecords`/`exportAnnualLeaveStats` 并新增导出上限 5000；`AttendanceExcelController`（4 接口：模板/导入/记录导出/年假导出，均按数据范围，导入/导出记“考勤管理”日志）；`application.yml` multipart 上限调至 22MB/26MB、新增 `oa.file.max-size-mb=20` 与白名单；12 个既有 `*HttpIT` 的 OpenAPI 版本断言同步 `v0.18.0`。
+- 关键缺陷修复（真实浏览器 E2E 发现）：
+  1. **PDF/二进制下载挂起**：浏览器 `fetch` 对携带 `Content-Disposition: attachment`（即使改为 `inline`）的 PDF 响应会进入下载流程，请求永不 resolve；`FileCenterController#download` 改为不返回 `Content-Disposition`（保留真实 Content-Type + `Content-Length` + `X-Content-Type-Options: nosniff`），前端通过 `apiDownload` 取 Blob 后按文件列表 `originalName` 触发保存；`FileCenterHttpIT` 同步断言响应无 `Content-Disposition`。
+  2. **SSE 连接占满导致列表请求排队**：多次整页登录/跳转后，Edge 往返缓存中的旧文档未释放 `/api/v1/notifications/stream` 长连接，同域 6 个 HTTP/1.1 连接被占满，下一次 `GET /api/v1/files` 挂起超时；`AppShell.vue` 增加 `pagehide` 主动 `notificationStore.stop(true)`、`pageshow(persisted)` 重新 `start()`，复测连续 4 次登录切换全部正常加载。
+- `FileCenterServiceTest` **9/9** + `AttendanceExcelServiceTest` **10/10**：覆盖文件上传校验/文件名清洗/白名单/大小/分类/备注/对象键与 SHA-256/元数据失败清理对象、分页数据范围与空范围、下载不可见统一 404、删除本人/manage 权限与对象删除容错；Excel 模板双 Sheet、文件类型/魔数/表头/空文件/重复行/2000 行上限、dry-run 不写库、正式导入 upsert、失败行不阻断、错误明细截断 200、记录导出（5000 行上限）、年假统计导出双 Sheet 与 5000 行上限。
+- 后端验证：`.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **324/324 PASS**（新增 19 项）；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（17 个测试类）**91/91 PASS**（新增 `FileCenterHttpIT` 3/3，覆盖上传→列表筛选→下载二进制/头→删除全流程、SELF/DEPT/ALL 数据范围隔离、无 manage 删他人 403、非法扩展名/大小超限 400、不可见下载 404、审计日志、OpenAPI `v0.18.0` 与 V12 结构契约）；重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- 前端实现：`api/files.ts`（8 个 API 函数 + 完整类型）、`api/http.ts` 新增 `apiUpload<T>`/`apiDownload(path)->Blob`（Bearer + 401 单飞刷新重试，下载失败解析统一错误信封）并从 `api/index.ts` 导出；`components/files/file-presenter.ts`（权限常量/扩展名白名单/分类/大小/时间格式化/Blob 下载/导入结果摘要）、`FileUploadModal.vue`、`FileDeleteModal.vue`、`FilePagination.vue`；`views/FileCenterView.vue`（文件中心/考勤 Excel 双页签，文件列表筛选/重置/分页/上传/下载/删除弹窗；模板下载、导入文件选择与前端拦截、dry-run 校验/正式导入、结果与错误明细表、考勤记录导出与年假统计导出卡片；无权限空态、390px 暗色、`AbortController` 防竞态）；`router/menuRegistry.ts` 映射 `files/index`、`file-center/index`；`layouts/navigation.ts` 增补 `FileSpreadsheet`/`Files`/`FolderOpen` 图标；`AppShell.vue` 增补 `pagehide`/`pageshow` SSE 生命周期处理。
+- 前端验证：`pnpm type-check` 通过；`pnpm test` 26 个测试文件 **196/196 PASS**（新增 `files.spec.ts` 6 项、`file-presenter.spec.ts` 6 项、`FileCenterView.spec.ts` 8 项）；`pnpm build` 通过（`FileCenterView` 分包 JS 37.51 kB / gzip 11.82 kB）。
+- 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite 5173 + Edge headless CDP，临时 19700–19799 段 RBAC/账号/文件数据）：**61/61 PASS**、`API_CALLS=279`、pageErrors=0、consoleErrors=0、browserLogErrors=0、4xx/5xx API=0；覆盖管理员双页签/空态/上传弹窗/拦截 `.exe`/选择 PDF 上传/列表展示分类上传人备注徽标/下载 Blob 原名保存/计数更新；考勤模板下载、非 Excel 拦截、3 行预校验（2 成功 1 失败定位第 4 行非法状态）、正式导入 2 成功 1 失败不阻断、考勤记录导出、年假统计双 Sheet 导出；员工 `SELF` 隔离与本人删除/下载；部门主管 `DEPT` 可见同部门 2 文件、无 `manage` 不可删、上传考勤资料后 3 文件；管理员 `ALL` 可见 3 文件、390×844 暗色无页面横向溢出且表格容器内滚动、删除全部后计数归零空态；无权限访客提示卡且零文件/Excel 请求。
+- 清理：临时后端/Vite/Edge 已停止；19700–19799 段 E2E RBAC/账号/菜单/关联、`sys_file`、`attendance_record`、考勤/文件操作日志与临时登录日志、Redis `oa:auth:*` 与 MinIO `file-center/` 临时对象清理；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001/8080/5173/9333 空闲；删除 `.tmp-task74/`。完整设计与前端说明见 `docs/FILE_CENTER.md`。

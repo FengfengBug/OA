@@ -87,6 +87,9 @@ public class AttendanceService {
             STATUS_NORMAL, STATUS_LATE, STATUS_EARLY_LEAVE);
     private static final DateTimeFormatter MONTH_FORMAT =
             DateTimeFormatter.ofPattern("uuuu-MM", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    /** Excel 导出单次最大行数（Task7.4），超出提示缩小筛选范围。 */
+    public static final int MAX_EXPORT_ROWS = 5000;
+
     private static final int MIN_YEAR = 2000;
     private static final int MAX_YEAR = 2100;
     private static final int MAX_PAGE_SIZE = 100;
@@ -177,6 +180,21 @@ public class AttendanceService {
 
     @Transactional
     public AttendanceRecordView saveManualRecord(AttendanceRecordCommand command, Long operatorId, AttendanceScope scope) {
+        AttendanceRecord record = buildManualRecord(command, operatorId, scope);
+        mapper.upsertManualRecord(record);
+        return toView(mapper.selectByUserAndDate(record.getUserId(), record.getAttendanceDate()));
+    }
+
+    /**
+     * 仅校验补录/修正命令而不落库（Task7.4 Excel 导入 dry-run 预校验复用同一套业务规则）。
+     */
+    @Transactional(readOnly = true)
+    public void validateManualRecord(AttendanceRecordCommand command, Long operatorId, AttendanceScope scope) {
+        buildManualRecord(command, operatorId, scope);
+    }
+
+    private AttendanceRecord buildManualRecord(
+            AttendanceRecordCommand command, Long operatorId, AttendanceScope scope) {
         requireActiveOperator(operatorId);
         if (command == null) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "考勤记录内容不能为空");
@@ -240,8 +258,7 @@ public class AttendanceService {
         record.setUpdatedBy(operatorId);
         record.setCreatedAt(now);
         record.setUpdatedAt(now);
-        mapper.upsertManualRecord(record);
-        return toView(mapper.selectByUserAndDate(target.getUserId(), date));
+        return record;
     }
 
     // ---------------------------------------------------------------------
@@ -303,6 +320,32 @@ public class AttendanceService {
                 scope.scope().name(), scope.userId(), scope.deptIds(), deptFilter);
         List<AttendanceRecordView> records = p.getRecords().stream().map(AttendanceService::toView).toList();
         return PageResult.of(p.getTotal(), safePage, safeSize, records);
+    }
+
+    /**
+     * 导出考勤记录（Task7.4）：与分页查询共用筛选与数据范围校验，不分页但上限 {@value #MAX_EXPORT_ROWS} 行。
+     */
+    @Transactional(readOnly = true)
+    public List<AttendanceRecordView> exportRecords(
+            String month, Long userId, Long deptId, String status, String keyword, AttendanceScope scope) {
+        YearMonth ym = parseMonth(month);
+        Long userFilter = validatePositiveId(userId, "用户ID无效");
+        Long deptFilter = validatePositiveId(deptId, "部门ID无效");
+        String statusFilter = normalizeStatusFilter(status);
+        String keywordFilter = normalizeKeyword(keyword);
+        if (scope == null || !scope.hasVisibleData()) {
+            return List.of();
+        }
+        LocalDate start = ym.atDay(1);
+        LocalDate next = ym.plusMonths(1).atDay(1);
+        Page<AttendanceRecord> p = mapper.selectRecordPage(new Page<>(1, MAX_EXPORT_ROWS + 1, false), start, next,
+                userFilter, statusFilter, keywordFilter,
+                scope.scope().name(), scope.userId(), scope.deptIds(), deptFilter);
+        if (p.getRecords().size() > MAX_EXPORT_ROWS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "导出数据超过 " + MAX_EXPORT_ROWS + " 行，请缩小筛选范围后重试");
+        }
+        return p.getRecords().stream().map(AttendanceService::toView).toList();
     }
 
     @Transactional(readOnly = true)
@@ -429,23 +472,61 @@ public class AttendanceService {
                 new Page<>(safePage, safeSize), safeYear, yearStart, yearEnd, defaultDays,
                 scope.scope().name(), scope.userId(), scope.deptIds(), deptFilter, keywordFilter);
         List<AnnualLeaveStatRow> rows = p.getRecords().stream()
-                .map(row -> new AnnualLeaveStatRow(
-                        row.getUserId(), row.getUsername(), row.getRealName(), row.getDeptId(), row.getDeptName(),
-                        safeYear,
-                        scale1(row.getTotalDays()), scale1(row.getUsedDays()), scale1(row.getFrozenDays()),
-                        scale1(row.getAvailableDays()),
-                        row.getInitialized() != null && row.getInitialized() == 1,
-                        intValue(row.getAnnualApplicationCount()), intValue(row.getRunningCount()),
-                        intValue(row.getApprovedCount()), intValue(row.getClosedCount())))
+                .map(row -> mapAnnualStatRow(row, safeYear))
                 .toList();
+        return new AnnualLeaveStatsView(safeYear, mapAnnualSummary(totals), p.getTotal(), safePage, safeSize, rows);
+    }
+
+    /**
+     * 导出全员年假统计（Task7.4）：与分页统计共用筛选与数据范围，不分页但上限 {@value #MAX_EXPORT_ROWS} 行。
+     */
+    @Transactional(readOnly = true)
+    public AnnualLeaveStatsView exportAnnualLeaveStats(
+            Integer year, Long deptId, String keyword, AttendanceScope scope) {
+        int safeYear = validateYear(year);
+        Long deptFilter = validatePositiveId(deptId, "部门ID无效");
+        String keywordFilter = normalizeKeyword(keyword);
+        BigDecimal defaultDays = scale1(leaveProperties.annualDefaultDays());
+        if (scope == null || !scope.hasVisibleData()) {
+            return new AnnualLeaveStatsView(safeYear, emptyAnnualSummary(), 0, 1, 0, List.of());
+        }
+        LocalDate yearStart = LocalDate.of(safeYear, 1, 1);
+        LocalDate yearEnd = yearStart.plusYears(1);
+        AnnualLeaveSummaryEntityRow totals = mapper.selectAnnualLeaveStatsSummary(
+                safeYear, yearStart, yearEnd, defaultDays,
+                scope.scope().name(), scope.userId(), scope.deptIds(), deptFilter, keywordFilter);
+        Page<AnnualLeaveStatEntityRow> p = mapper.selectAnnualLeaveStatsPage(
+                new Page<>(1, MAX_EXPORT_ROWS + 1, false), safeYear, yearStart, yearEnd, defaultDays,
+                scope.scope().name(), scope.userId(), scope.deptIds(), deptFilter, keywordFilter);
+        if (p.getRecords().size() > MAX_EXPORT_ROWS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "导出数据超过 " + MAX_EXPORT_ROWS + " 行，请缩小筛选范围后重试");
+        }
+        List<AnnualLeaveStatRow> rows = p.getRecords().stream()
+                .map(row -> mapAnnualStatRow(row, safeYear))
+                .toList();
+        return new AnnualLeaveStatsView(safeYear, mapAnnualSummary(totals), rows.size(), 1, rows.size(), rows);
+    }
+
+    private AnnualLeaveStatRow mapAnnualStatRow(AnnualLeaveStatEntityRow row, int year) {
+        return new AnnualLeaveStatRow(
+                row.getUserId(), row.getUsername(), row.getRealName(), row.getDeptId(), row.getDeptName(),
+                year,
+                scale1(row.getTotalDays()), scale1(row.getUsedDays()), scale1(row.getFrozenDays()),
+                scale1(row.getAvailableDays()),
+                row.getInitialized() != null && row.getInitialized() == 1,
+                intValue(row.getAnnualApplicationCount()), intValue(row.getRunningCount()),
+                intValue(row.getApprovedCount()), intValue(row.getClosedCount()));
+    }
+
+    private AnnualLeaveStatsSummary mapAnnualSummary(AnnualLeaveSummaryEntityRow totals) {
         BigDecimal total = totals.totalDays().setScale(1, RoundingMode.HALF_UP);
         BigDecimal used = totals.usedDays().setScale(1, RoundingMode.HALF_UP);
         BigDecimal frozen = totals.frozenDays().setScale(1, RoundingMode.HALF_UP);
         BigDecimal available = totals.availableDays().setScale(1, RoundingMode.HALF_UP);
-        AnnualLeaveStatsSummary summary = new AnnualLeaveStatsSummary(
+        return new AnnualLeaveStatsSummary(
                 totals.employeeCount(), totals.initializedCount(),
                 total, used, frozen, available, percent(used, total));
-        return new AnnualLeaveStatsView(safeYear, summary, p.getTotal(), safePage, safeSize, rows);
     }
 
     // ---------------------------------------------------------------------

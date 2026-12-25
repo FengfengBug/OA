@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.collaboration.file.mapper.SysFileMapper">
+
+    <sql id="fileColumns">
+        f.id, f.original_name, f.extension, f.content_type, f.size_bytes, f.sha256, f.category,
+        f.object_key, f.uploader_id, f.uploader_name, f.dept_id, f.dept_name, f.remark,
+        f.deleted, f.created_at, f.updated_at
+    </sql>
+
+    <sql id="scopeFilter">
+        AND f.deleted = 0
+        <choose>
+            <when test="scopeType == 'ALL'">
+            </when>
+            <when test="scopeType == 'SELF'">
+                AND f.uploader_id = #{scopeUserId}
+            </when>
+            <when test="scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD'">
+                AND f.dept_id IN
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">
+                    #{deptId}
+                </foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="selectFilePage" resultType="com.oa.collaboration.file.entity.SysFile">
+        SELECT <include refid="fileColumns"/>
+        FROM sys_file f
+        WHERE 1 = 1
+        <include refid="scopeFilter"/>
+        <if test="category != null and category != ''">
+            AND f.category = #{category}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                f.original_name LIKE CONCAT('%', #{keyword}, '%')
+                OR f.uploader_name LIKE CONCAT('%', #{keyword}, '%')
+                OR f.remark LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        ORDER BY f.created_at DESC, f.id DESC
+    </select>
+
+    <select id="selectVisibleById" resultType="com.oa.collaboration.file.entity.SysFile">
+        SELECT <include refid="fileColumns"/>
+        FROM sys_file f
+        WHERE f.id = #{id}
+        <include refid="scopeFilter"/>
+    </select>
+
+    <select id="selectActiveUserProfile" resultType="com.oa.collaboration.file.dto.FileUserProfile">
+        SELECT u.id AS user_id, u.real_name, u.username, u.dept_id, d.dept_name
+        FROM sys_user u
+        JOIN sys_dept d ON d.id = u.dept_id AND d.deleted = 0 AND d.status = 1
+        WHERE u.id = #{userId}
+          AND u.deleted = 0
+          AND u.status = 1
+    </select>
+
+    <update id="softDelete">
+        UPDATE sys_file
+        SET deleted = 1,
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+          AND deleted = 0
+    </update>
+</mapper>

@@ -45,6 +45,12 @@ const MENU_VIEWS: Record<string, MenuViewDefinition> = {
   'attendance-records/index': {
     component: () => import('@/views/AttendanceView.vue'),
   },
+  'files/index': {
+    component: () => import('@/views/FileCenterView.vue'),
+  },
+  'file-center/index': {
+    component: () => import('@/views/FileCenterView.vue'),
+  },
   'design-system/index': {
     component: () => import('@/views/DesignSystemView.vue'),
   },

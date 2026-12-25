@@ -6,10 +6,10 @@ spring:
     name: oa
   servlet:
     multipart:
-      # 报销发票单文件业务上限默认 10MB（oa.expense.max-invoice-size-mb）；框架层留出 2MB 余量，
-      # 超限在业务校验返回 400，超过框架上限由全局异常处理返回 400。
-      max-file-size: 12MB
-      max-request-size: 16MB
+      # 报销发票单文件业务上限默认 10MB（oa.expense.max-invoice-size-mb）；文件中心默认 20MB（oa.file.max-size-mb）。
+      # 框架层按最大业务上限留出余量，超限在业务校验返回 400，超过框架上限由全局异常处理返回 400。
+      max-file-size: 22MB
+      max-request-size: 26MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: ${OA_DB_URL:jdbc:mysql://127.0.0.1:3307/oa?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true}
@@ -85,9 +85,13 @@ oa:
     annual-default-days: ${OA_LEAVE_ANNUAL_DEFAULT_DAYS:5}
     max-apply-days: 60
     max-calendar-span-days: 92
+  file:
+    # 文件中心（Task7.4）：单文件业务上限与扩展名白名单；内容存 MinIO（oa.storage.minio.*）
+    max-size-mb: ${OA_FILE_MAX_SIZE_MB:20}
+    allowed-extensions: ${OA_FILE_ALLOWED_EXTENSIONS:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,csv,png,jpg,jpeg,webp,gif,zip}
   storage:
     minio:
-      # 对象存储（Task5.3 起用于报销发票）：未配置凭据时应用仍可启动，访问对象存储时返回业务错误
+      # 对象存储（Task5.3 起用于报销发票，Task7.4 起同时用于文件中心）：未配置凭据时应用仍可启动，访问对象存储时返回业务错误
       endpoint: ${OA_MINIO_ENDPOINT:http://127.0.0.1:9000}
       access-key: ${OA_MINIO_ACCESS_KEY:${MINIO_ROOT_USER:}}
       secret-key: ${OA_MINIO_SECRET_KEY:${MINIO_ROOT_PASSWORD:}}

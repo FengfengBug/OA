@@ -255,8 +255,25 @@ function handleWindowKeydown(event: KeyboardEvent) {
   }
 }
 
+/**
+ * 页面离开（刷新、地址栏跳转、进入往返缓存）时主动断开实时通知流。
+ * 仅依赖组件卸载钩子时，浏览器可能把旧文档留在往返缓存中并继续占用连接，
+ * 多次整页跳转后 HTTP/1.1 连接池（每域 6 个）会被未结束的流占满，后续接口请求被排队挂起。
+ */
+function handlePageHide() {
+  notificationStore.stop(true)
+}
+
+function handlePageShow(event: PageTransitionEvent) {
+  if (event.persisted) {
+    notificationStore.start()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleWindowKeydown)
+  window.addEventListener('pagehide', handlePageHide)
+  window.addEventListener('pageshow', handlePageShow)
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   notificationStore.setActionHandler(handleNotificationAction)
   notificationStore.start()
@@ -264,6 +281,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleWindowKeydown)
+  window.removeEventListener('pagehide', handlePageHide)
+  window.removeEventListener('pageshow', handlePageShow)
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
   notificationStore.stop(true)
   notificationStore.setActionHandler(null)

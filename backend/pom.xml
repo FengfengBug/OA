@@ -38,6 +38,8 @@
         <minio.version>9.0.4</minio.version>
         <!-- okhttp 5.x 的 okhttp 制品仅为 KMP 元数据；Maven 不解析 Gradle module 元数据，需显式引入 JVM 制品 -->
         <okhttp.version>5.5.1</okhttp.version>
+        <!-- Task7.4 Excel 导入导出：Alibaba EasyExcel 4.x（Apache POI 5.x），兼容 JDK 25 与 Spring Boot 4 -->
+        <easyexcel.version>4.0.3</easyexcel.version>
     </properties>
 
     <dependencyManagement>
@@ -58,6 +60,11 @@
                 <groupId>com.squareup.okhttp3</groupId>
                 <artifactId>okhttp-jvm</artifactId>
                 <version>${okhttp.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.alibaba</groupId>
+                <artifactId>easyexcel</artifactId>
+                <version>${easyexcel.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.oa</groupId>

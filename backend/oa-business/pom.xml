@@ -23,5 +23,9 @@
             <groupId>com.oa</groupId>
             <artifactId>oa-workflow</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>easyexcel</artifactId>
+        </dependency>
     </dependencies>
 </project>

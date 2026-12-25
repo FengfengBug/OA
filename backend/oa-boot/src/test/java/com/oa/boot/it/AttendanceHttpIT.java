@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>覆盖：打卡上/下班生命周期与重复打卡冲突；管理员补录/修正（upsert）及校验；数据范围（本人/本部门/本部门及下级/全公司）
  * 对考勤列表、员工选项、月度汇总与年假统计的过滤；月度汇总应出勤与出勤率；个人年假统计（已初始化/未初始化、月度归属与申请计数）；
- * 全员年假统计汇总与分页筛选；权限 401/403/404/400；操作日志；OpenAPI v0.17.0 与 Flyway V11 结构契约。</p>
+ * 全员年假统计汇总与分页筛选；权限 401/403/404/400；操作日志；OpenAPI v0.18.0 与 Flyway V11 结构契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -481,7 +481,7 @@ class AttendanceHttpIT {
         HttpResponse<String> docsResponse = get("/v3/api-docs", null);
         assertThat(docsResponse.statusCode()).isEqualTo(200);
         JsonNode docs = json(docsResponse);
-        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.17.0");
+        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.18.0");
         JsonNode paths = docs.path("paths");
         assertThat(paths.has("/api/v1/attendance/records/me")).isTrue();
         assertThat(paths.has("/api/v1/attendance/clock-in")).isTrue();

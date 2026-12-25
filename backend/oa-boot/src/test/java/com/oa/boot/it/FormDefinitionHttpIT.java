@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：创建草稿版本自动递增与 JSON 规范化落库；分页列表过滤/排序/分页；详情与按 formKey 读取已发布版本；
  * 发布归档旧版本、重复发布幂等与归档版本回滚；操作日志与只读不写日志；schema 严格校验（未知属性、重复 key、
  * 循环依赖、非法默认值、非法正则、超大 JSON）及失败审计；参数校验与 404；401/403 权限隔离；
- * OpenAPI v0.17.0 与 Flyway V5/MySQL JSON 列/唯一索引契约。</p>
+ * OpenAPI v0.18.0 与 Flyway V5/MySQL JSON 列/唯一索引契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -447,7 +447,7 @@ class FormDefinitionHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.17.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.18.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(BASE_PATH)).isTrue();
         assertThat(paths.has(BASE_PATH + "/{id}")).isTrue();
