@@ -117,6 +117,26 @@ const palette = computed(() => {
 const animated = computed(() => !reducedMotion.value)
 
 /* -------------------------------------------------------------------------- */
+/* KPI 卡鼠标追踪柔光（微交互；触摸与 reduced-motion 不追踪）                  */
+/* -------------------------------------------------------------------------- */
+
+function handleKpiPointerMove(event: PointerEvent): void {
+  if (!animated.value || event.pointerType === 'touch') return
+  const element = event.currentTarget as HTMLElement | null
+  if (!element) return
+  const rect = element.getBoundingClientRect()
+  element.style.setProperty('--kpi-pointer-x', `${event.clientX - rect.left}px`)
+  element.style.setProperty('--kpi-pointer-y', `${event.clientY - rect.top}px`)
+}
+
+function handleKpiPointerLeave(event: PointerEvent): void {
+  const element = event.currentTarget as HTMLElement | null
+  if (!element) return
+  element.style.removeProperty('--kpi-pointer-x')
+  element.style.removeProperty('--kpi-pointer-y')
+}
+
+/* -------------------------------------------------------------------------- */
 /* 审批效率                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -679,7 +699,7 @@ const attendanceDailyAria = computed(() => {
   <div class="dash-page" data-testid="dashboard-page">
     <header class="dash-head">
       <div class="dash-head__copy">
-        <p class="eyebrow">TASK 8.3 · LIQUID GLASS DATA DASHBOARD</p>
+        <p class="eyebrow">TASK 8.4 · LIQUID GLASS DATA DASHBOARD</p>
         <h1>数据看板</h1>
         <p class="lead">审批效率、报销趋势、部门排行与月度考勤，一屏呈现实时聚合指标。</p>
       </div>
@@ -695,7 +715,13 @@ const attendanceDailyAria = computed(() => {
           data-testid="refresh-dashboard"
           @click="refreshAll"
         >
-          <RefreshCw :size="14" :stroke-width="1.8" aria-hidden="true" />
+          <RefreshCw
+            class="dash-refresh-icon"
+            :class="{ 'is-spinning': refreshing }"
+            :size="14"
+            :stroke-width="1.8"
+            aria-hidden="true"
+          />
           刷新数据
         </MagneticButton>
       </div>
@@ -781,7 +807,11 @@ const attendanceDailyAria = computed(() => {
           class="kpi-card"
           :class="`kpi-card--${card.tone}`"
           :data-testid="`kpi-${card.key}`"
+          @pointermove="handleKpiPointerMove"
+          @pointerleave="handleKpiPointerLeave"
+          @pointercancel="handleKpiPointerLeave"
         >
+          <span class="kpi-card__spotlight" aria-hidden="true"></span>
           <div class="kpi-card__head">
             <span class="kpi-card__label">{{ card.label }}</span>
             <span class="kpi-card__icon" aria-hidden="true">
@@ -806,6 +836,7 @@ const attendanceDailyAria = computed(() => {
           variant="regular"
           radius="card"
           padding="md"
+          glow
           class="dash-panel dash-panel--approval"
           data-testid="approval-panel"
         >
@@ -942,6 +973,7 @@ const attendanceDailyAria = computed(() => {
           variant="regular"
           radius="card"
           padding="md"
+          glow
           class="dash-panel dash-panel--trend"
           data-testid="trend-panel"
         >
@@ -1023,6 +1055,7 @@ const attendanceDailyAria = computed(() => {
         variant="regular"
         radius="card"
         padding="md"
+        glow
         class="dash-panel dash-panel--ranking"
         data-testid="ranking-panel"
       >
@@ -1151,6 +1184,7 @@ const attendanceDailyAria = computed(() => {
         variant="regular"
         radius="card"
         padding="md"
+        glow
         class="dash-panel dash-panel--attendance"
         data-testid="attendance-panel"
       >
@@ -1375,6 +1409,15 @@ const attendanceDailyAria = computed(() => {
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
+}
+
+.dash-refresh-icon {
+  flex: none;
+  transform-origin: center;
+}
+
+.dash-refresh-icon.is-spinning {
+  animation: dash-refresh-spin 0.9s linear infinite;
 }
 
 .scope-pill {
@@ -1628,6 +1671,25 @@ const attendanceDailyAria = computed(() => {
   animation-delay: -18s;
 }
 
+.kpi-card__spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--kpi-pointer-x, 50%) var(--kpi-pointer-y, 30%),
+    color-mix(in srgb, var(--kpi-accent) 22%, transparent),
+    transparent 64%
+  );
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.kpi-card:hover .kpi-card__spotlight {
+  opacity: 0.9;
+}
+
 .kpi-card > :deep(.kpi-card__head),
 .kpi-card > :deep(.spring-number),
 .kpi-card > :deep(.kpi-card__hint) {
@@ -1679,6 +1741,14 @@ const attendanceDailyAria = computed(() => {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--kpi-accent) 14%, transparent);
   color: var(--kpi-accent);
+  transition:
+    transform var(--duration-base) var(--ease-spring),
+    background-color var(--duration-base) var(--ease-standard);
+}
+
+.kpi-card:hover .kpi-card__icon {
+  transform: translateY(-1px) scale(1.06);
+  background: color-mix(in srgb, var(--kpi-accent) 20%, transparent);
 }
 
 .kpi-card__value {
@@ -2389,6 +2459,12 @@ const attendanceDailyAria = computed(() => {
   }
 }
 
+@keyframes dash-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (max-width: 1120px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2480,11 +2556,28 @@ const attendanceDailyAria = computed(() => {
   .kpi-card::before,
   .kpi-card::after,
   .dash-panel::before,
-  .dash-panel::after {
+  .dash-panel::after,
+  .dash-refresh-icon.is-spinning {
     animation: none;
   }
 
+  .kpi-card {
+    transition: none;
+  }
+
   .kpi-card:hover {
+    transform: none;
+  }
+
+  .kpi-card__spotlight {
+    transition: none;
+  }
+
+  .kpi-card__icon {
+    transition: none;
+  }
+
+  .kpi-card:hover .kpi-card__icon {
     transform: none;
   }
 }

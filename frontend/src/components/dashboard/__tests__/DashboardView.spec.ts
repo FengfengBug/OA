@@ -68,13 +68,17 @@ vi.mock('@/design-system', async (importOriginal) => {
       variant: { type: String, default: 'regular' },
       radius: { type: String, default: 'card' },
       padding: { type: String, default: 'md' },
+      glow: Boolean,
     },
-    setup(_, { attrs, slots }) {
+    setup(props, { attrs, slots }) {
       return () =>
         h(
           'div',
           { ...attrs, class: ['glass-surface', attrs.class] },
-          slots.default?.(),
+          [
+            props.glow ? h('span', { class: 'glass-surface__glow' }) : null,
+            slots.default?.(),
+          ],
         )
     },
   })
@@ -430,16 +434,12 @@ function fullRankingCalls(): Array<[Record<string, unknown>, AbortSignal | undef
 
 const originalMatchMedia = window.matchMedia?.bind(window)
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  approvalShouldFail = false
-  attendanceEmpty = false
-  rankingEmpty = false
+function mockMatchMedia(reducedMotion: boolean): void {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     configurable: true,
     value: (query: string) => ({
-      matches: query.includes('prefers-reduced-motion'),
+      matches: query.includes('prefers-reduced-motion') ? reducedMotion : false,
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -449,6 +449,14 @@ beforeEach(() => {
       dispatchEvent: vi.fn(() => false),
     }),
   })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  approvalShouldFail = false
+  attendanceEmpty = false
+  rankingEmpty = false
+  mockMatchMedia(true)
   installDefaultMocks()
 })
 
@@ -709,11 +717,55 @@ describe('DashboardView', () => {
     expect(mocks.getApprovalMetricsApi).toHaveBeenCalledTimes(1)
     expect(mocks.getAttendanceDashboardApi).toHaveBeenCalledTimes(1)
 
+    let resolveRefresh!: (value: ApprovalMetricsView) => void
+    mocks.getApprovalMetricsApi.mockImplementationOnce(
+      () => new Promise<ApprovalMetricsView>((resolve) => {
+        resolveRefresh = resolve
+      }),
+    )
+
     await wrapper.find('[data-testid="refresh-dashboard"]').trigger('click')
+    expect(wrapper.find('.dash-refresh-icon').classes()).toContain('is-spinning')
+
+    resolveRefresh(APPROVAL_VIEW)
     await flushPromises()
 
+    expect(wrapper.find('.dash-refresh-icon').classes()).not.toContain('is-spinning')
     expect(trendCalls()).toHaveLength(12)
     expect(mocks.getApprovalMetricsApi).toHaveBeenCalledTimes(2)
     expect(mocks.getAttendanceDashboardApi).toHaveBeenCalledTimes(2)
   })
+
+  it('KPI 卡悬停追踪柔光、面板启用鼠标 glow，并在 reduced-motion 下跳过追踪', async () => {
+    const reducedWrapper = await mountView()
+    const reducedCard = reducedWrapper.find('[data-testid="kpi-duration"]')
+    await reducedCard.trigger('pointermove', { clientX: 40, clientY: 18, pointerType: 'mouse' })
+    expect(
+      (reducedCard.element as HTMLElement).style.getPropertyValue('--kpi-pointer-x'),
+    ).toBe('')
+    expect(reducedWrapper.findAll('.kpi-card__spotlight')).toHaveLength(4)
+    expect(reducedWrapper.findAll('.glass-surface__glow')).toHaveLength(4)
+    limitedWrapperCleanup(reducedWrapper)
+
+    mockMatchMedia(false)
+    const wrapper = await mountView()
+    const card = wrapper.find('[data-testid="kpi-duration"]')
+    const element = card.element as HTMLElement
+    element.getBoundingClientRect = () =>
+      ({ left: 10, top: 20, width: 200, height: 100 } as DOMRect)
+
+    await card.trigger('pointermove', { clientX: 60, clientY: 50, pointerType: 'mouse' })
+    expect(element.style.getPropertyValue('--kpi-pointer-x')).toBe('50px')
+    expect(element.style.getPropertyValue('--kpi-pointer-y')).toBe('30px')
+
+    await card.trigger('pointerleave')
+    expect(element.style.getPropertyValue('--kpi-pointer-x')).toBe('')
+    expect(element.style.getPropertyValue('--kpi-pointer-y')).toBe('')
+  })
 })
+
+function limitedWrapperCleanup(wrapper: VueWrapper): void {
+  wrapper.unmount()
+  const index = wrappers.indexOf(wrapper)
+  if (index >= 0) wrappers.splice(index, 1)
+}

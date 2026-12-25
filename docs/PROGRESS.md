@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task8 数据看板与视觉打磨
-- 当前子任务：Task8.3
+- 当前子任务：Task8.4
 - 状态：已完成待审批
-- 最近更新：2026-12-25 21:05
+- 最近更新：2026-12-25 21:35
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -45,8 +45,9 @@
   - [x] Task8.1 数据看板指标 API：无新增表/Flyway 迁移（保持 V12）；`oa-business/dashboard` 新增 `DashboardConfiguration`（`dashboardClock`）、`DashboardScope`、9 个响应 DTO、`DashboardMetricsMapper`/XML（`bindingScope`/`expenseScope`/`attendanceScope` 三段数据范围 SQL）与 4 个聚合行、`DashboardMetricsService`（审批通过率 = COMPLETED/(COMPLETED+REJECTED)、已决实例平均审批耗时 TIMESTAMPDIFF 秒均值与小时 2 位小数、按流程拆分；部门报销排行按申请总金额倒序、未截断总计与 limit 截断；月度考勤复用 `AttendanceService.monthlyStats` + 固定 8 状态分布 + 全月每日补零） + `oa-boot` `DashboardController` 3 个只读接口（`/api/v1/dashboard/approval-metrics`、`expense-ranking`、`attendance-monthly`）与权限 `dashboard:metrics:view`（无种子，留 Task10.2） + 可选 `from/to/deptId/month/limit` 校验与四类数据范围过滤；OpenAPI 升至 `v0.19.0`（13 个既有 `*HttpIT` 版本断言同步，含 `FileCenterHttpIT`）；后端全量单测 **332/332**（新增 `DashboardMetricsServiceTest` 8）、全量 `*IT`（18 类）**95/95**（新增 `DashboardHttpIT` 4）；文档 `DASHBOARD.md` 新建，`API.md`、`ER.md`、`PROGRESS.md` 同步
   - [x] Task8.2 ECharts 玻璃主题图表与看板页面：安装精确版本 `echarts@6.1.0`（按需注册 Bar/Line/Pie + Grid/Legend/Title/Tooltip + SVGRenderer，不引入 vue-echarts）；新增 `api/dashboard.ts`、`components/dashboard/{dashboard-presenter.ts,dashboard-charts.ts,EChartCanvas.vue}`，整体重写/替换 `DashboardView.vue`（4 张实色 KPI + 4 个 GlassSurface 面板：审批效率环形图+图例+流程表、近 6 个月双系列报销趋势、横向双柱部门排行+明细、月度考勤 8 状态环形图+每日堆叠柱+独立月份切换）；接入 Task8.1 三接口（首次/刷新 9 请求、日期筛选 8 请求、考勤月份切换仅 1 请求、趋势按月调用排行 `limit=1` 读未截断总额）；日期预设/校验、手动刷新清缓存、分区骨架/错误重试/空态、`AbortController` 防竞态、`dashboard:metrics:view` 无权限零请求与 403 中止并切换无权限态、`MutationObserver` 暗亮主题重算配色、`prefers-reduced-motion` 降级、`ResizeObserver`/390px 自适应、桌面可见 `backdrop-filter` 6 个且在预算 5–8、新文件无硬编码色值；后端无改动（OpenAPI 保持 `v0.19.0`、Flyway V12）；前端 5 个新增测试文件 25 项，全量 **31 文件 221/221 PASS**、`type-check`、`build` 通过；Edge 真实浏览器 E2E **36/36 PASS**（0 异常/0 console.error/0 非 2xx API）；视觉目检修正审批图例截断为单列完整显示；文档 `DASHBOARD.md`、`API.md`、`PROGRESS.md` 同步
   - [x] Task8.3 背景极光、噪点、模块变色、数字 spring 计数：`tokens.css` 新增 180×180 灰度 SVG 噪点纹理 `--env-noise-texture`（强度复用 `--env-noise-opacity` 暗 0.025/亮 0.02）；`AppShell.vue` 双层极光（24s 主层 + 28.8s 面纱层 `calc(var(--duration-ambient) * 1.2)`）、`::before` 网格遮罩、`::after` 噪点（soft-light）、`data-testid="app-ambient"`；`LoginView.vue` 24s 极光漂移 + `::before` 噪点 + 保留网格；新增 `components/dashboard/spring-number.ts`（二阶弹簧 stiffness 300 / damping 28 / mass 1、半隐式欧拉 ≤4ms 子步进、dt≤0.05s、epsilon 0.005 吸附）与 `SpringNumber.vue`（rAF、fallback、`animated`、`formatKey` 归零/同单位续接、`data-settled`/`data-animating`、终值 `aria-label`、卸载取消帧）；`dashboard-presenter.ts` 新增 `resolveApprovalDurationCounter`；`DashboardView.vue` 4 张 KPI 改为 `SpringNumber`、4 个面板新增专属类与双色 token/26s 交叉呼吸、KPI 22s 顶栏变色 + 24s 光斑、eyebrow `TASK 8.3`、`prefers-reduced-motion` 关闭全部环境/模块动画且数字直接吸附；无后端/接口/迁移改动（OpenAPI 保持 `v0.19.0`、Flyway V12）；前端新增/扩展测试 12 项，全量 **33 文件 233/233 PASS**、`type-check`、`build` 通过（`DashboardView` chunk 604.12 kB / gzip 203.73 kB、CSS 22.14 kB，>500 kB 警告留 Task8.4）；Edge 真实浏览器 E2E **63/63 PASS**（0 异常/0 console.error/0 非 2xx API）；文档 `DASHBOARD.md`、`PROGRESS.md` 同步
+  - [x] Task8.4 微交互打磨与性能预算检查：新增 `components/dashboard/echarts-loader.ts`（动态 import + 单次 `use` 注册 Bar/Line/Pie、Grid/Legend/Title/Tooltip、SVGRenderer，Promise 缓存/失败重置），`EChartCanvas.vue` 改为异步加载（`data-chart-state=loading/ready/error`，失败显示降级文案，加载中 option 更新应用最新值，卸载取消初始化）；`DashboardView.vue` KPI 卡新增 `.kpi-card__spotlight` 鼠标追踪柔光（`--kpi-pointer-x/y`，触摸与 reduced-motion 跳过）、悬停图标上浮放大 + 背景增亮、4 个 GlassSurface 面板启用 `glow` 鼠标追踪、刷新图标加载时 `.is-spinning` 旋转 0.9s、reduced-motion 关闭过渡/位移/动画；`GlassSurface.vue` 触摸与 reduced-motion 跳过指针坐标写入并处理 `pointercancel`；eyebrow `TASK 8.4`；无后端/接口/迁移改动（OpenAPI 保持 `v0.19.0`、Flyway V12）；前端测试 237/237（新增 4 项）、`type-check`、`build` 通过（`DashboardView` JS 45.93 kB / gzip 14.34 kB、CSS 23.51 kB / gzip 4.03 kB；ECharts 拆为 <500 kB 异步 chunk，>500 kB 警告消除）；Edge 真实浏览器 E2E **42/42 PASS**（玻璃 6 个、运行中动画 18 个且模块动画 16 个全在伪元素、DOM 712 节点、Lenis/内部滚动独立、reduced-motion 0 动画/原生滚动/数字直接吸附/图表立即可用、0 异常/0 console.error/0 非 2xx）；文档 `DASHBOARD.md`、`PROGRESS.md` 同步
 - 待执行子任务：
-  - （Task8.3 已完成待审批；等待用户回复“批准继续 Task8.4”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task8.4 已完成待审批；等待用户回复“批准继续 Task9.1”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -221,6 +222,10 @@
   - Task8.3：`pnpm type-check`（`vue-tsc -b`）通过；`pnpm build` 通过（`DashboardView-*.js` 约 604.12 kB / gzip 203.73 kB、`DashboardView-*.css` 约 22.14 kB；Vite >500 kB chunk 警告仍存在，留 Task8.4）
   - Task8.3：真实后端（JDK 25 既有 jar）+ Docker MySQL/Redis/MinIO + Vite 5173 + Edge headless CDP（禁用扩展）E2E → **63/63 PASS**，0 未捕获异常、0 console error、0 非 2xx API、0 网络失败；临时种子 19900–19999 段（5 部门/7 用户/3 菜单/2 角色/9 审批绑定/28 报销单含 1 逻辑删除/85 考勤：2026-12 60 条 + 2026-11 25 条）；覆盖登录页与 AppShell 双层极光/网格/噪点（暗 0.025、亮 0.02、soft-light、180px、SVG）/reduced-motion；KPI spring 计数中间态并将 4 项终值吸附为 2.64 小时 / 71.43% / ¥175,005.00 / 36.84%（`text === aria-label`、`settled=true`）；4 张 KPI 双色 token、22s 顶栏变色、24s 光斑、4 面板专属类 + 26s 双伪元素交叉呼吸 + 内容层级；桌面非 none `backdrop-filter` 恰好 6 个；5 张 ECharts SVG 图表；点击 30 天筛选后计数续接并吸附新终值、切回 90 天恢复；浅色噪点 0.02；390×844 无横向溢出且 KPI 单列；reduced-motion 关闭环境/KPI/面板动画且筛选时数字直接吸附；无权限访客 forbidden 且看板 API 0 请求；截图目检登录深色、看板深/浅色、390px 移动端
   - Task8.3：清理：MySQL 19900–19999 段 RBAC/菜单/角色/关联/审批绑定/报销/考勤/登录与操作日志清理复核为 0，Redis `FLUSHDB`；停止后端/Vite/Edge，`docker compose down`（保留命名卷）后 8080/5173/9333/3307/6379/9000/9001 全部空闲；临时目录 `.tmp-task83` 删除
+  - Task8.4：`EChartCanvas.spec.ts` 1→4 项（异步加载后 SVG 初始化/更新/resize/清理、加载期间 option 更新应用最新值、加载失败降级文案、加载完成前卸载不初始化）；`DashboardView.spec.ts` 9→10 项（刷新中 `.is-spinning` 与完成后移除、4 KPI spotlight/4 面板 glow、指针坐标写入与离开清理、reduced-motion 跳过追踪）；`pnpm test` → **33 个测试文件 237/237 PASS**（Task8.3 基线 233 项 + 新增 4 项）
+  - Task8.4：`pnpm type-check`（`vue-tsc -b`）通过；`pnpm build` 通过且无 >500 kB chunk 警告（`DashboardView-*.js` 45.93 kB / gzip 14.34 kB、`DashboardView-*.css` 23.51 kB / gzip 4.03 kB、`index-*.js` 433.83 kB / gzip 148.83 kB；ECharts 异步 chunk `components` 258.32、`charts` 257.88、`parseGeoJson` 243.23、`graphic` 148.48、`customGraphicKeyframeAnimation` 143.82、`renderers` 33.48 kB 等均 <500 kB）
+  - Task8.4：真实后端（JDK 25 既有 jar）+ Docker MySQL/Redis/MinIO + Vite 5173 + Edge headless CDP（禁用扩展，1440×1000 与 390×844）E2E → **42/42 PASS**，0 未捕获异常、0 console.error、0 网络失败、0 非 2xx 响应；临时种子 19900–19999 段（4 部门/5 用户/2 角色/3 菜单/9 审批绑定/10 报销含 1 逻辑删除/26 考勤）；覆盖看板 5 张 ECharts 异步 ready、4 项 KPI 终值 1.55 小时 / 80.00% / ¥16,200.00 / 20.00% 与 `aria-label` 一致、桌面可见 `backdrop-filter` 6 个、运行中 CSS 动画 18 个（模块 16 个全在伪元素）、DOM 712 节点、KPI/面板鼠标追踪柔光与坐标、Lenis 页面平滑滚动、390px 无横向溢出/KPI 单列/排行表容器内横向滚动 `0→11` 且页面纵向不动、reduced-motion 卸载 Lenis（native）/0 运行中动画/环境层与伪元素 none/刷新图标不转/指针不追踪/30 天筛选数字仅旧值-占位-新终值 `¥4,600.00` 且 5 图立即可用、无权限访客 forbidden 且看板 API 0 请求；截图目检桌面浅/深、390px、reduced-motion 正常
+  - Task8.4：清理：MySQL 19900–19999 段 RBAC/菜单/角色/用户/部门/审批绑定/报销/考勤/登录与操作日志清理复核均为 0，Redis `FLUSHDB`；停止后端/Vite/Edge，`docker compose down`（保留命名卷）后 8080/5173/9333/3307/6379/9000/9001 全部空闲；临时目录 `.tmp-task84` 删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -434,6 +439,64 @@
 - Task8.3：`DashboardView` chunk 升至约 604.12 kB（gzip 203.73 kB），仍触发 Vite >500 kB 警告；微交互打磨与性能预算（含拆包/chunk 策略）留 Task8.4，不得视为已处理
 - Task8.3：E2E 19900–19999 临时种子已清理，`dashboard:metrics:view` 与看板菜单/路由生产种子仍留 Task10.2；`docs/API.md` 无接口/版本变化（保持 OpenAPI v0.19.0），本轮不改
 - Task8.3 等待：用户批准继续 Task8.4（不得提前开发后续任务）
+- Task8.4：ECharts 改为图表挂载后异步加载（`echarts-loader.ts` + `EChartCanvas.vue`），看板首屏短暂处于 `data-chart-state="loading"`；加载失败显示降级文案需刷新重试；`DashboardView` chunk 已降至约 45.93 kB（gzip 14.34 kB），原 >500 kB 警告消除；约束：后续新增图表/组件仍须按需注册，不能把 ECharts 改回静态导入进路由 chunk
+- Task8.4：微交互只增强视觉层（KPI 鼠标追踪柔光、图标微动、玻璃面板 `glow`、刷新图标旋转），不新增 `backdrop-filter`、不改变按钮/表格语义；GlassSurface 与 KPI 追踪均在触摸和 `prefers-reduced-motion` 下跳过坐标写入；后续加交互需保持桌面可见玻璃 6 个（预算 5–8）与运行中低频动画 ≤20 的实测基线
+- Task8.4：ECharts 仍按内部模块拆为多个 <500 kB 异步 chunk（总量与既有相当，首次看板加载时并行拉取）；若后续继续减少请求数，可评估合并策略，但不得重新触发 >500 kB 警告
+- Task8.4：E2E 临时种子已清理；`dashboard:metrics:view` 与看板菜单/路由生产种子仍留 Task10.2；`docs/API.md` 无接口/版本变化（保持 OpenAPI v0.19.0），本轮不改
+- Task8.4 等待：用户批准继续 Task9.1（不得提前开发后续任务）
+
+---
+
+## Task8.4 执行记录（2026-12-25 21:35）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task8.4 微交互打磨与性能预算检查：玻璃元素数量、滚动、降级
+- 状态：已完成待审批
+- 下一子任务：Task9.1 后端单元测试与集成测试：工作流、权限、业务回调（等待用户回复“批准继续 Task9.1”，不得提前开发）
+
+### 新增/修改文件
+
+- 数据库：无新增/修改迁移（保持 Flyway **V12**）
+- 后端：无改动（无新增接口/权限/种子；OpenAPI 保持 **v0.19.0**）
+- 前端依赖：无新增依赖
+- 看板组件：`frontend/src/components/dashboard/echarts-loader.ts`（新建：动态导入 ECharts 并注册 3 类图表/4 个组件/SVG 渲染器，Promise 缓存、失败重置）、`frontend/src/components/dashboard/EChartCanvas.vue`（修改：异步加载状态机 + 降级文案 + 卸载取消初始化）、`frontend/src/views/DashboardView.vue`（修改：KPI spotlight 鼠标追踪、图标悬停微动、4 个面板 `glow`、刷新图标旋转、reduced-motion 过渡/位移/动画关闭、eyebrow `TASK 8.4`）
+- 设计系统：`frontend/src/design-system/GlassSurface.vue`（修改：触摸/reduced-motion 跳过指针追踪、新增 pointercancel 清理）
+- 前端测试：`EChartCanvas.spec.ts`（1→4）、`DashboardView.spec.ts`（9→10）
+- 文档：`docs/DASHBOARD.md`（标题/范围扩至 Task8.4 并新增第 11 节）、`docs/PROGRESS.md`
+
+### 关键设计决策
+
+- **ECharts 异步拆包**：`EChartCanvas.vue` 不再静态导入 `echarts/core` 等模块；`loadECharts()` 在首次 `onMounted` 时动态 import 全部所需模块并只调用一次 `use` 注册；加载失败时重置缓存便于后续重试；加载期间 option 变化在就绪后应用最新 option，卸载则取消初始化，避免竞态与泄漏。
+- **微交互克制**：KPI 卡只写两个 CSS 变量驱动 `.kpi-card__spotlight` 径向柔光（260px，opacity 过渡至 0.9），不引入 JS 动画循环；图标悬停上浮 1px/放大 1.06；4 个 GlassSurface 复用设计系统既有 `glow`（不新增 backdrop-filter）；刷新图标仅 loading 时 0.9s 线性旋转；触摸与 reduced-motion 全部跳过追踪/位移/旋转。
+- **性能预算基线**：桌面可见 `backdrop-filter` 元素 6 个（预算 5–8）；稳定态运行中 CSS 动画 18 个（≤20 预算），16 个模块动画全部位于伪元素；DOM 712 节点；`DashboardView` JS 45.93 kB、CSS 23.51 kB；ECharts 运行时拆为多个 <500 kB 异步 chunk；无 >500 kB 构建警告。
+- **滚动与降级**：正常模式 Lenis 阻尼滚动，内部排行表 `data-lenis-prevent` 且横滚不带动页面；reduced-motion 下 `initSmoothScroll` 不创建 Lenis（`html[data-smooth-scroll="native"]`），环境层/KPI/面板/刷新图标动画全部 `none`，KPI/面板指针追踪跳过，`SpringNumber` 吸附终值，ECharts 既有 `animation=false/0` 配置无动画运行。
+
+### 验证命令
+
+```powershell
+cd frontend
+pnpm test
+pnpm type-check
+pnpm build
+# 真实浏览器 E2E（验证时临时脚本 .tmp-task84/e2e.mjs，依赖后端 jar、Docker 与 Vite 5173；已清理）
+node ..\.tmp-task84\e2e.mjs
+```
+
+### 验证结果摘要
+
+- 前端单元测试：`pnpm test` → **33 个测试文件 237/237 PASS**（Task8.3 基线 233 项 + Task8.4 新增 4 项）。
+- 类型与构建：`pnpm type-check` 通过；`pnpm build` 通过（`✓ built in 5.71s`，无 >500 kB chunk 警告；`DashboardView-*.js` 45.93 kB / gzip 14.34 kB、`DashboardView-*.css` 23.51 kB / gzip 4.03 kB；`index-*.js` 433.83 kB / gzip 148.83 kB；ECharts 异步 chunk 最大 `components` 258.32 kB / `charts` 257.88 kB，均 <500 kB）。
+- 真实浏览器 E2E：JDK 25 运行既有 `oa-boot` jar + Docker MySQL/Redis/MinIO + Vite 5173 + Edge headless CDP 9333（1440×1000 与 390×844，禁用扩展）→ **42/42 PASS**，0 未捕获异常、0 console.error、0 网络失败、0 非 2xx 响应；覆盖：5 张 ECharts 异步 ready、4 项 KPI 终值 1.55 小时 / 80.00% / ¥16,200.00 / 20.00%、桌面 6 个 `backdrop-filter`、运行中 CSS 动画 18 个且模块 16 个全在伪元素、DOM 712 节点、KPI spotlight/面板 glow 指针坐标与视觉反馈、Lenis 页面滚动 scrollY=315、390px 无横向溢出/KPI 单列/排行表容器内横滚 0→11 且 windowY 保持 2549、reduced-motion native 无 Lenis/0 运行中动画/环境层与伪元素 none/刷新图标不转/指针不追踪/30 天筛选仅旧值-占位-新终值 ¥4,600.00 且 KPI 1.42 小时 / 100.00% / ¥4,600.00 / 20.00%/5 图立即可用、无权限访客 forbidden 且看板 API 0 请求。
+- 视觉目检：桌面浅色/深色、390px 移动端、reduced-motion 截图检查；KPI 柔光与面板 glow 克制，文字/图表可读，移动端无溢出。
+- 清理：19900–19999 段 E2E 数据（RBAC/菜单/角色/用户/部门/审批绑定/报销/考勤/登录与操作日志）清理复核均为 0，Redis `FLUSHDB`；停止后端/Vite/Edge，`docker compose down`（保留命名卷）后端口全部空闲；删除 `.tmp-task84/`。
+
+### 已知风险/待确认
+
+- ECharts 异步加载期间图表容器为 `data-chart-state="loading"`，弱网下会先显示面板骨架/空白容器；chunk 加载失败显示降级文案，需刷新页面重试（不做自动重试切换 chunk 哈希）。
+- 桌面稳定态 18 个低频 CSS 动画仍在运行（22–28.8s），全部为 transform/opacity 或 2px 伪元素背景位移；若后续继续叠加背景/面板图层，需要复核 ≤20 动画与玻璃 6 个基线。
+- 新微交互只在支持 hover/指针的桌面鼠标环境增强，触摸与 reduced-motion 直接跳过追踪与位移动画；无功能行为变化。
+- `docs/API.md` 无接口/版本变化，保持 OpenAPI v0.19.0，本轮未改；看板生产菜单/权限种子仍待 Task10.2。
 
 ---
 
@@ -3067,7 +3130,8 @@ OA/
 - Task8.1：新建 `docs/DASHBOARD.md`；`docs/API.md` 更新至 `v0.19.0`（标题/覆盖范围、新增 §4.30 数据看板指标与 §7.25 验证口径、§6 代码索引）；`docs/ER.md` 增加 Task8.1 衔接、Task10.2 权限补充与实测记录（无新增表/迁移，保持 V12）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 - Task8.2：`docs/DASHBOARD.md` 扩展为 Task8.1 API + Task8.2 页面（新增第 9 节：前端结构、数据流、权限与状态、主题/无障碍/降级、玻璃预算、测试/E2E 与限制）；`docs/API.md` 标题/覆盖范围更新至 Task3.2–Task8.2，新增 §4.30.1 前端接入与 §7.26 Task8.2 验证口径、§6 代码索引；`docs/PROGRESS.md` 更新当前状态、已完成列表、验证记录、风险、Task8.2 执行记录与下一步。
 - Task8.3：`docs/DASHBOARD.md` 标题/范围扩至 Task8.1+8.2+8.3，新增第 10 节（范围与代码结构、极光/噪点参数、模块变色、数字 spring、测试与构建、真实浏览器 E2E、已知限制与衔接）；`docs/PROGRESS.md` 更新当前状态、已完成/待执行列表、验证记录、风险、Task8.3 执行记录与下一步；`docs/API.md` 无接口/版本变化未改（保持 OpenAPI v0.19.0）。
+- Task8.4：`docs/DASHBOARD.md` 标题/范围扩至 Task8.4，新增第 11 节（微交互打磨、性能预算收口表、测试与构建、真实浏览器 E2E、已知限制）；`docs/PROGRESS.md` 更新当前状态、已完成/待执行列表、验证记录、风险、Task8.4 执行记录与下一步；`docs/API.md` 无接口/版本变化未改（保持 OpenAPI v0.19.0）。
 
 ## 下一步
 
-- 下一子任务：Task8.4 微交互打磨与性能预算检查（等待用户回复“批准继续 Task8.4”后才可执行；不得提前开发）。
+- 下一子任务：Task9.1 后端单元测试与集成测试：工作流、权限、业务回调（等待用户回复“批准继续 Task9.1”后才可执行；不得提前开发）。

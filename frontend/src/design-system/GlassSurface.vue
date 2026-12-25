@@ -20,7 +20,16 @@ withDefaults(
   },
 )
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
 function handlePointerMove(event: PointerEvent) {
+  if (event.pointerType === 'touch' || prefersReducedMotion()) return
   const element = event.currentTarget as HTMLElement | null
   if (!element) return
   const rect = element.getBoundingClientRect()
@@ -52,6 +61,7 @@ function handlePointerLeave(event: PointerEvent) {
     ]"
     @pointermove="glow ? handlePointerMove($event) : undefined"
     @pointerleave="glow ? handlePointerLeave($event) : undefined"
+    @pointercancel="glow ? handlePointerLeave($event) : undefined"
   >
     <span v-if="glow" class="glass-surface__glow" aria-hidden="true"></span>
     <div class="glass-surface__content">

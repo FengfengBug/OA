@@ -1,26 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { init, use } from 'echarts/core'
 import type { ECharts, EChartsCoreOption } from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
-import {
-  GridComponent,
-  LegendComponent,
-  TitleComponent,
-  TooltipComponent,
-} from 'echarts/components'
-import { SVGRenderer } from 'echarts/renderers'
-
-use([
-  BarChart,
-  LineChart,
-  PieChart,
-  GridComponent,
-  LegendComponent,
-  TitleComponent,
-  TooltipComponent,
-  SVGRenderer,
-])
+import { loadECharts } from './echarts-loader'
 
 const props = defineProps<{
   option: EChartsCoreOption | null
@@ -28,8 +9,10 @@ const props = defineProps<{
 }>()
 
 const containerRef = ref<HTMLDivElement | null>(null)
+const state = ref<'loading' | 'ready' | 'error'>('loading')
 let chart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let disposed = false
 
 function render() {
   if (!chart) return
@@ -47,15 +30,24 @@ function handleWindowResize() {
 onMounted(() => {
   const container = containerRef.value
   if (!container) return
-  chart = init(container, undefined, { renderer: 'svg' })
-  render()
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => {
-      chart?.resize()
+  void loadECharts()
+    .then(({ init }) => {
+      if (disposed) return
+      chart = init(container, undefined, { renderer: 'svg' })
+      state.value = 'ready'
+      render()
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          chart?.resize()
+        })
+        resizeObserver.observe(container)
+      }
+      window.addEventListener('resize', handleWindowResize)
     })
-    resizeObserver.observe(container)
-  }
-  window.addEventListener('resize', handleWindowResize)
+    .catch(() => {
+      if (disposed) return
+      state.value = 'error'
+    })
 })
 
 watch(
@@ -64,6 +56,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  disposed = true
   resizeObserver?.disconnect()
   resizeObserver = null
   window.removeEventListener('resize', handleWindowResize)
@@ -78,7 +71,12 @@ onBeforeUnmount(() => {
     class="echart-canvas"
     role="img"
     :aria-label="chartLabel"
-  ></div>
+    :data-chart-state="state"
+  >
+    <p v-if="state === 'error'" class="echart-canvas__fallback">
+      图表组件加载失败，请刷新页面重试。
+    </p>
+  </div>
 </template>
 
 <style scoped>
@@ -86,5 +84,16 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   min-height: 160px;
+}
+
+.echart-canvas__fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  text-align: center;
 }
 </style>
