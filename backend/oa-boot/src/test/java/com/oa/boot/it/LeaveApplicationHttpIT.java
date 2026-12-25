@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：主子表落库与工作日展开、年假冻结/余额不足、幂等重放、流程启动（部门审批 + 天数 > 3 走总经理）、
  * 流程启动失败整体回滚、数据权限（SELF/DEPT/DEPT_AND_CHILD/ALL）、权限与只读不写日志、
  * 销假（细分 FULL 明细、恢复年假 used_days、重复/越权/非法边界）与操作日志、
- * OpenAPI v0.16.0 与 Flyway V6/表结构/FK/CHECK 契约。</p>
+ * OpenAPI v0.17.0 与 Flyway V6/表结构/FK/CHECK 契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -600,7 +600,7 @@ class LeaveApplicationHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.16.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.17.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(BASE_PATH + "/applications")).isTrue();
         assertThat(paths.path(BASE_PATH + "/applications").has("post")).isTrue();

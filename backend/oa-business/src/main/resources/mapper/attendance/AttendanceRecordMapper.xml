@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.business.attendance.mapper.AttendanceRecordMapper">
+
+    <resultMap id="attendanceRecordMap" type="com.oa.business.attendance.entity.AttendanceRecord">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="user_name" property="userName"/>
+        <result column="dept_id" property="deptId"/>
+        <result column="dept_name" property="deptName"/>
+        <result column="attendance_date" property="attendanceDate"/>
+        <result column="check_in_time" property="checkInTime"/>
+        <result column="check_out_time" property="checkOutTime"/>
+        <result column="status" property="status"/>
+        <result column="source" property="source"/>
+        <result column="late_minutes" property="lateMinutes"/>
+        <result column="early_leave_minutes" property="earlyLeaveMinutes"/>
+        <result column="work_minutes" property="workMinutes"/>
+        <result column="remark" property="remark"/>
+        <result column="created_by" property="createdBy"/>
+        <result column="updated_by" property="updatedBy"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <sql id="employeeScope">
+        <choose>
+            <when test="scopeType == 'ALL'"/>
+            <when test="scopeType == 'SELF'">
+                AND u.id = #{scopeUserId}
+            </when>
+            <when test="(scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD') and (deptIds == null or deptIds.size() == 0)">
+                AND 1 = 0
+            </when>
+            <when test="scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD'">
+                AND u.dept_id IN
+                <foreach collection="deptIds" item="item" open="(" separator="," close=")">#{item}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <sql id="recordScope">
+        <choose>
+            <when test="scopeType == 'ALL'"/>
+            <when test="scopeType == 'SELF'">
+                AND r.user_id = #{scopeUserId}
+            </when>
+            <when test="(scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD') and (deptIds == null or deptIds.size() == 0)">
+                AND 1 = 0
+            </when>
+            <when test="scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD'">
+                AND r.dept_id IN
+                <foreach collection="deptIds" item="item" open="(" separator="," close=")">#{item}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="selectActiveEmployee" resultType="com.oa.business.attendance.mapper.AttendanceEmployeeRow">
+        SELECT u.id AS user_id,
+               u.username,
+               COALESCE(NULLIF(u.real_name, ''), u.username) AS real_name,
+               u.dept_id,
+               d.dept_name
+        FROM sys_user u
+        JOIN sys_dept d ON d.id = u.dept_id AND d.status = 1 AND d.deleted = 0
+        WHERE u.id = #{userId}
+          AND u.status = 1
+          AND u.deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="selectScopedEmployees" resultType="com.oa.business.attendance.mapper.AttendanceEmployeeRow">
+        SELECT u.id AS user_id,
+               u.username,
+               COALESCE(NULLIF(u.real_name, ''), u.username) AS real_name,
+               u.dept_id,
+               d.dept_name
+        FROM sys_user u
+        JOIN sys_dept d ON d.id = u.dept_id AND d.status = 1 AND d.deleted = 0
+        WHERE u.status = 1
+          AND u.deleted = 0
+        <include refid="employeeScope"/>
+        <if test="deptId != null">
+            AND u.dept_id = #{deptId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (u.username LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY d.id ASC, u.id ASC
+        LIMIT 200
+    </select>
+
+    <select id="countScopedEmployees" resultType="int">
+        SELECT COUNT(*)
+        FROM sys_user u
+        JOIN sys_dept d ON d.id = u.dept_id AND d.status = 1 AND d.deleted = 0
+        WHERE u.status = 1
+          AND u.deleted = 0
+        <include refid="employeeScope"/>
+        <if test="deptId != null">
+            AND u.dept_id = #{deptId}
+        </if>
+    </select>
+
+    <select id="selectByUserAndDate" resultMap="attendanceRecordMap">
+        SELECT *
+        FROM attendance_record
+        WHERE user_id = #{userId}
+          AND attendance_date = #{attendanceDate}
+        LIMIT 1
+    </select>
+
+    <update id="updateCheckOut">
+        UPDATE attendance_record
+        SET check_out_time = #{checkOutTime},
+            status = #{status},
+            late_minutes = #{lateMinutes},
+            early_leave_minutes = #{earlyLeaveMinutes},
+            work_minutes = #{workMinutes},
+            updated_by = #{updatedBy},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId}
+          AND attendance_date = #{attendanceDate}
+          AND check_out_time IS NULL
+          AND check_in_time IS NOT NULL
+    </update>
+
+    <insert id="upsertManualRecord" parameterType="com.oa.business.attendance.entity.AttendanceRecord">
+        INSERT INTO attendance_record
+            (user_id, user_name, dept_id, dept_name, attendance_date, check_in_time, check_out_time,
+             status, source, late_minutes, early_leave_minutes, work_minutes, remark,
+             created_by, updated_by, created_at, updated_at)
+        VALUES
+            (#{userId}, #{userName}, #{deptId}, #{deptName}, #{attendanceDate}, #{checkInTime}, #{checkOutTime},
+             #{status}, #{source}, #{lateMinutes}, #{earlyLeaveMinutes}, #{workMinutes}, #{remark},
+             #{createdBy}, #{updatedBy}, #{createdAt}, #{updatedAt})
+        ON DUPLICATE KEY UPDATE
+            user_name = VALUES(user_name),
+            dept_id = VALUES(dept_id),
+            dept_name = VALUES(dept_name),
+            check_in_time = VALUES(check_in_time),
+            check_out_time = VALUES(check_out_time),
+            status = VALUES(status),
+            source = VALUES(source),
+            late_minutes = VALUES(late_minutes),
+            early_leave_minutes = VALUES(early_leave_minutes),
+            work_minutes = VALUES(work_minutes),
+            remark = VALUES(remark),
+            updated_by = VALUES(updated_by),
+            updated_at = VALUES(updated_at)
+    </insert>
+
+    <select id="selectMonthRecordsForUser" resultMap="attendanceRecordMap">
+        SELECT *
+        FROM attendance_record
+        WHERE user_id = #{userId}
+          AND attendance_date &gt;= #{monthStart}
+          AND attendance_date &lt; #{nextMonthStart}
+        ORDER BY attendance_date ASC, id ASC
+    </select>
+
+    <select id="selectRecordPage" resultMap="attendanceRecordMap">
+        SELECT r.*
+        FROM attendance_record r
+        LEFT JOIN sys_user u ON u.id = r.user_id
+        WHERE r.attendance_date &gt;= #{monthStart}
+          AND r.attendance_date &lt; #{nextMonthStart}
+        <include refid="recordScope"/>
+        <if test="userId != null">
+            AND r.user_id = #{userId}
+        </if>
+        <if test="deptId != null">
+            AND r.dept_id = #{deptId}
+        </if>
+        <if test="status != null and status != ''">
+            AND r.status = #{status}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (r.user_name LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.username LIKE CONCAT('%', #{keyword}, '%')
+                 OR r.remark LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY r.attendance_date DESC, r.user_id ASC, r.id DESC
+    </select>
+
+    <sql id="summaryColumns">
+        COUNT(*) AS record_days,
+        COALESCE(SUM(CASE WHEN r.status = 'NORMAL' THEN 1 ELSE 0 END), 0) AS normal_days,
+        COALESCE(SUM(CASE WHEN r.status = 'LATE' THEN 1 ELSE 0 END), 0) AS late_days,
+        COALESCE(SUM(CASE WHEN r.status = 'EARLY_LEAVE' THEN 1 ELSE 0 END), 0) AS early_leave_days,
+        COALESCE(SUM(CASE WHEN r.status = 'ABSENT' THEN 1 ELSE 0 END), 0) AS absent_days,
+        COALESCE(SUM(CASE WHEN r.status = 'LEAVE' THEN 1 ELSE 0 END), 0) AS leave_days,
+        COALESCE(SUM(CASE WHEN r.status = 'BUSINESS_TRIP' THEN 1 ELSE 0 END), 0) AS business_trip_days,
+        COALESCE(SUM(CASE WHEN r.status = 'FIELD' THEN 1 ELSE 0 END), 0) AS field_days,
+        COALESCE(SUM(CASE WHEN r.status = 'REST' THEN 1 ELSE 0 END), 0) AS rest_days,
+        COALESCE(SUM(CASE WHEN r.late_minutes &gt; 0 THEN 1 ELSE 0 END), 0) AS late_occurrences,
+        COALESCE(SUM(CASE WHEN r.early_leave_minutes &gt; 0 THEN 1 ELSE 0 END), 0) AS early_leave_occurrences,
+        COALESCE(SUM(r.work_minutes), 0) AS work_minutes,
+        COALESCE(SUM(CASE WHEN r.status != 'REST' AND DAYOFWEEK(r.attendance_date) BETWEEN 2 AND 6 THEN 1 ELSE 0 END), 0)
+            AS scheduled_recorded_days
+    </sql>
+
+    <select id="selectSummaryForUser" resultType="com.oa.business.attendance.mapper.AttendanceSummaryRow">
+        SELECT
+        <include refid="summaryColumns"/>
+        FROM attendance_record r
+        WHERE r.user_id = #{userId}
+          AND r.attendance_date &gt;= #{monthStart}
+          AND r.attendance_date &lt; #{nextMonthStart}
+    </select>
+
+    <select id="selectSummaryInScope" resultType="com.oa.business.attendance.mapper.AttendanceSummaryRow">
+        SELECT
+        <include refid="summaryColumns"/>
+        FROM attendance_record r
+        WHERE r.attendance_date &gt;= #{monthStart}
+          AND r.attendance_date &lt; #{nextMonthStart}
+        <include refid="recordScope"/>
+        <if test="deptId != null">
+            AND r.dept_id = #{deptId}
+        </if>
+    </select>
+
+    <select id="selectAnnualApplications" resultType="com.oa.business.attendance.mapper.AnnualLeaveApplicationRow">
+        SELECT id, apply_no, start_date, end_date, total_days, cancelled_days, status, created_at
+        FROM biz_leave_apply
+        WHERE applicant_id = #{userId}
+          AND leave_type = 'ANNUAL'
+          AND deleted = 0
+          AND start_date &gt;= #{yearStart}
+          AND start_date &lt; #{yearEnd}
+        ORDER BY start_date DESC, id DESC
+    </select>
+
+    <select id="selectAnnualLeaveStatsPage" resultType="com.oa.business.attendance.mapper.AnnualLeaveStatEntityRow">
+        SELECT u.id AS user_id,
+               u.username,
+               COALESCE(NULLIF(u.real_name, ''), u.username) AS real_name,
+               u.dept_id,
+               d.dept_name,
+               COALESCE(lb.total_days, #{defaultDays}) AS total_days,
+               COALESCE(lb.used_days, 0.0) AS used_days,
+               COALESCE(lb.frozen_days, 0.0) AS frozen_days,
+               (COALESCE(lb.total_days, #{defaultDays}) - COALESCE(lb.used_days, 0.0)
+                   - COALESCE(lb.frozen_days, 0.0)) AS available_days,
+               CASE WHEN lb.id IS NULL THEN 0 ELSE 1 END AS initialized,
+               COALESCE(app.app_count, 0) AS annual_application_count,
+               COALESCE(app.running_count, 0) AS running_count,
+               COALESCE(app.approved_count, 0) AS approved_count,
+               COALESCE(app.closed_count, 0) AS closed_count
+        FROM sys_user u
+        JOIN sys_dept d ON d.id = u.dept_id AND d.status = 1 AND d.deleted = 0
+        LEFT JOIN leave_balance lb ON lb.user_id = u.id AND lb.balance_year = #{year}
+        LEFT JOIN (
+            SELECT applicant_id,
+                   COUNT(*) AS app_count,
+                   SUM(CASE WHEN status = 'RUNNING' THEN 1 ELSE 0 END) AS running_count,
+                   SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_count,
+                   SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_count
+            FROM biz_leave_apply
+            WHERE leave_type = 'ANNUAL'
+              AND deleted = 0
+              AND start_date &gt;= #{yearStart}
+              AND start_date &lt; #{yearEnd}
+            GROUP BY applicant_id
+        ) app ON app.applicant_id = u.id
+        WHERE u.status = 1
+          AND u.deleted = 0
+        <include refid="employeeScope"/>
+        <if test="deptId != null">
+            AND u.dept_id = #{deptId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (u.username LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY d.id ASC, u.id ASC
+    </select>
+
+    <select id="selectAnnualLeaveStatsSummary" resultType="com.oa.business.attendance.mapper.AnnualLeaveSummaryEntityRow">
+        SELECT COUNT(*) AS employee_count,
+               COALESCE(SUM(CASE WHEN lb.id IS NULL THEN 0 ELSE 1 END), 0) AS initialized_count,
+               COALESCE(SUM(COALESCE(lb.total_days, #{defaultDays})), 0.0) AS total_days,
+               COALESCE(SUM(COALESCE(lb.used_days, 0.0)), 0.0) AS used_days,
+               COALESCE(SUM(COALESCE(lb.frozen_days, 0.0)), 0.0) AS frozen_days,
+               COALESCE(SUM(COALESCE(lb.total_days, #{defaultDays}) - COALESCE(lb.used_days, 0.0)
+                   - COALESCE(lb.frozen_days, 0.0)), 0.0) AS available_days
+        FROM sys_user u
+        JOIN sys_dept d ON d.id = u.dept_id AND d.status = 1 AND d.deleted = 0
+        LEFT JOIN leave_balance lb ON lb.user_id = u.id AND lb.balance_year = #{year}
+        WHERE u.status = 1
+          AND u.deleted = 0
+        <include refid="employeeScope"/>
+        <if test="deptId != null">
+            AND u.dept_id = #{deptId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (u.username LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+    </select>
+</mapper>

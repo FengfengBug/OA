@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task7 协同办公与公告通知
-- 当前子任务：Task7.2
+- 当前子任务：Task7.3
 - 状态：已完成待审批
-- 最近更新：2026-12-25 15:10
+- 最近更新：2026-12-25 16:25
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -40,8 +40,9 @@
   - [x] Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒：后端新增 `WorkflowNotificationType`（11 类）与 `WorkflowNotificationEvent`，`WorkflowService` 在事务提交后 `afterCommit` 发布通知（幂等重放/noop 不重复、异常不影响已提交事务）；`oa-boot` 新增 `notification` 包（`NotificationProperties`/`NotificationDraft`/`RealtimeNotification`/`NotificationConnectedPayload`/`NotificationHeartbeatPayload`/`RealtimeNotificationHub`/`WorkflowNotificationListener`）与 `NotificationStreamController`，`SecurityConfig` 放行 `DispatcherType.ASYNC`，OpenAPI 升至 `v0.14.0`；`GET /api/v1/notifications/stream` 提供 Bearer SSE（`connected`/`notification`/`heartbeat`、`Last-Event-ID` 回放 2 分钟/50 条、心跳 20s、单用户最多 5 连接）；前端新增 `api/notifications.ts`（SSE 解析/时间格式）、`api/notificationStream.ts`（fetch 流 + Bearer + 401 单次刷新 + 心跳看门狗 + 指数退避 + `online` 恢复 + 立即重连）、`stores/notifications.ts`（会话最多 50 条、未读、Dynamic Island toast、动作跳转、注销清理并 `toast.clear()` 防串账号），`AppShell.vue` 增加铃铛/未读 badge/通知面板/连接横幅/全部已读/外部点击与 Esc，`CommandPalette.vue` 增加「打开实时通知」，`ToastIsland.vue` 增加 testid；后端全量单测 250/250（新增 11 项）、全量集成 76/76；前端 `vue-tsc -b --force`、Vitest 16 文件 107/107（新增 20 项）、`vite build` 通过；真实 SSE API 级 E2E 18/18、Edge 真浏览器主场景 14/14、断线重连专项 3/3（0 未捕获异常/0 console.error/0 API 4xx-5xx）
   - [x] Task7.1 公告通知与已读/未读统计：Flyway V9 新增 `cms_notice`/`cms_notice_read` 两表 + `oa-collaboration` 公告实体/Mapper/XML/DTO/事件/服务（19 项单测）+ `oa-boot` `AnnouncementController` 13 个接口与 7 个按钮权限 `collaboration:announcement:{list,manage,create,update,publish,delete,stats}`、写操作 `@OperationLog` 模块“公告管理” + `AnnouncementNotificationListener`（`ANNOUNCEMENT_PUBLISHED` 事务提交后 SSE 提醒，排除操作人、`actionUrl=/announcements`，5 项单测）；状态机 `DRAFT→PUBLISHED→WITHDRAWN`、草稿逻辑删除；发布/下架/阅读/已读标记（幂等）/一键已读/概览/管理列表/统计与接收人明细；`GlobalExceptionHandler` 补齐 SSE 断连 `AsyncRequestNotUsableException` 处理；前端新增 `api/announcements.ts`、`announcement-presenter.ts`、`AnnouncementPagination`/`DetailModal`/`EditorModal`/`StatsModal` 与 `AnnouncementCenterView.vue`（阅读端+管理端双视图、自动已读、一键已读、发布/下架/删除确认、已读统计筛选分页、SSE Toast 动作跳转、无权限/错误/骨架/390px 暗色响应式），`menuRegistry` 映射 `collaboration/index`、`announcements/index`，`ToastIsland` 修复退出动画重复点击空指针；OpenAPI 升至 `v0.15.0`；后端全量单测 **274/274**、全量 `*IT`（14 类）**80/80**；前端 `type-check`、Vitest 19 文件 **132/132**、`build` 通过；Edge 真实浏览器 E2E **60/60 断言**、16 张截图、0 异常/0 console.error/0 API 4xx-5xx
   - [x] Task7.2 会议室预约与时间冲突校验：Flyway V10 新增 `meeting_room`/`meeting_booking` 两表 + `oa-collaboration` 会议室/预约实体、DTO、Mapper/XML（含 `FOR UPDATE` 并发防超订修复）与服务（`MeetingServiceTest` 15 项）+ `oa-boot` `MeetingRoomController` 6 接口与 `MeetingBookingController` 4 接口，共 6 个 `collaboration:meeting:*` 按钮权限、写操作 `@OperationLog` 模块“会议室管理”/“会议室预约” + 前端 `api/meetings.ts`、`meeting-presenter.ts`、`MeetingPagination`/`MeetingBookingModal`/`MeetingRoomModal` 与 `MeetingRoomView.vue`（预约会议室/我的预约/管理三页签，冲突横幅保留表单、取消释放时段、会议室新建编辑启停、无权限空态、390px 与暗色适配）；修复 number 输入 `.trim()` 真实浏览器缺陷；OpenAPI 升至 `v0.16.0`；后端全量单测 **289/289**、全量 `*IT`（15 类）**84/84**、前端 21 文件 **152/152** 与 `type-check`/`build`；Edge 真实浏览器 E2E **19/19 步 PASS**；文档 `MEETING_ROOMS.md`、`API.md`、`ER.md` 同步
+  - [x] Task7.3 考勤与年假统计：Flyway V11 新增 `attendance_record` 考勤日记录表（唯一键 `(user_id, attendance_date)`、日期状态/部门日期索引、7 个 CHECK） + `oa-business/attendance` 实体/Mapper/XML/DTO/配置/`AttendanceService`（打卡按 `oa.attendance.*` 计算迟到/早退/工时；管理员按用户+日期 upsert 补录/修正并新增目标员工数据范围校验防越权 `403/40300`；月度汇总工作日口径；个人年假余额/未初始化默认额度/12 月分布/申请明细；全员年假统计分页汇总） + `oa-boot` `AttendanceController` 9 接口与 4 个按钮权限 `business:attendance:{list,clock,manage,annual:stats}`、写操作 `@OperationLog` 模块“考勤管理” + 前端 `api/attendance.ts`、`attendance-presenter.ts`、`AttendancePagination`/`AttendanceRecordModal` 与 `AttendanceView.vue`（我的考勤/考勤管理/年假统计三权限页签，今日打卡、管理筛选分页、补录修正弹窗、个人年假余额+12 月使用条+申请明细、全员年假汇总与员工分页，无权限空态、390px 与暗色适配） + `menuRegistry` 映射 `attendance/index`、`attendance-records/index`、`navigation` 图标 `Clock3`；OpenAPI 升至 `v0.17.0`（11 个既有 `*HttpIT` 版本断言同步）；后端全量单测 **305/305**（`AttendanceServiceTest` 16）、全量 `*IT`（16 类）**88/88**（`AttendanceHttpIT` 4）、前端 23 文件 **176/176** 与 `type-check`/`build`；Edge 真实浏览器 E2E **49/49 PASS**（0 异常/0 console.error/0 API 4xx-5xx）；文档 `ATTENDANCE.md` 新建，`API.md`、`ER.md`、`PROGRESS.md` 同步
 - 待执行子任务：
-  - （Task7.2 已完成待审批；等待用户回复“批准继续 Task7.3”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task7.3 已完成待审批；等待用户回复“批准继续 Task7.4”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -195,6 +196,11 @@
   - Task7.2：真实浏览器 Edge headless CDP E2E（`oa-boot` jar + JDK 25 + MySQL/Redis/MinIO + Vite 5173，临时 19300–19399 段 RBAC/账号/会议室，13 张临时截图）**19/19 步骤 PASS**、pageErrors=0、唯一 consoleError 为预期 409 网络日志、无其他 API 4xx/5xx：预约 09:00–10:00 → 09:30–10:30 冲突 409 弹窗红色横幅保留表单 → 改 10:00–11:00 相邻成功 → 我的预约筛选/重置/详情/取消（原因「会议改期」）释放时段 → 日期切换刷新为空 → 管理员 3 页签/取消他人 → 新建/编辑「竹影会议室」/快捷停用启用 → 无功能权限空态 → 390×844 无横向溢出 → 暗色令牌生效
   - Task7.2：真实浏览器回归修复 `meeting-presenter.ts` 对 `capacity`/`sortOrder`/`attendeeCount` 兼容 `string | number` 并统一 `String(... ?? '').trim()`，解决 `<input type="number">` 的 Vue `v-model` 自动转 number 后 `.trim is not a function` 的 `TypeError`
   - Task7.2：清理：临时后端/Vite/Edge 已停止；MySQL `meeting_booking`/`meeting_room`、19300–19399 段 RBAC/关联、会议室操作日志与临时登录日志清理复核为 0；Redis `oa:auth:*` 28 键删除；`docker compose --env-file .env down` 保留命名卷，3307/6379/9000/9001/8080/5173/9333 空闲；`.tmp-task72/` 与 `meeting-it.log` 删除
+  - Task7.3：后端 `.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **305/305 PASS**（新增 `AttendanceServiceTest` 16 项，含新增数据范围越权拒绝用例），重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task7.3：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（16 类）**88/88 PASS**（新增 `AttendanceHttpIT` 4 项 + 既有 15 类 84 项；11 个既有 `*HttpIT` 的 OpenAPI 版本断言同步 `v0.17.0`）；`AttendanceHttpIT` 新增部门范围账号越权补录 `403/40300` 断言通过
+  - Task7.3：前端 `pnpm type-check` 通过；`pnpm test` 23 个测试文件 **176/176 PASS**（新增 `attendance-presenter.spec.ts` 11 项、`AttendanceView.spec.ts` 13 项，含 number 输入兼容与无权限零请求回归）；`pnpm build` 通过（`AttendanceView` 分包 JS 54.38 kB / gzip 14.32 kB）
+  - Task7.3：真实浏览器 Edge headless CDP E2E（`oa-boot` jar + JDK 25 + MySQL/Redis/MinIO + Vite 5173，临时 19500–19599 段 RBAC/账号/考勤/年假与截图）**49/49 PASS**、pageErrors=0、consoleErrors=0、browserLogErrors=0、非 2xx/3xx API=0（考勤 API 真实请求 40 次）：管理员三页签/初始未打卡/上班打卡 15:48 迟到 Toast/下班打卡/管理记录与月度汇总/补录空表单校验/补录员工甲 2026-12-03 LATE 09:12–18:05/修正回填并锁定员工与日期/改为 NORMAL 09:00–18:00/补录员工乙 ABSENT/筛选与重置/个人年假 12.0 天与 12 条月度条/全员年假汇总（4 人、总额度 35.0、已用 6.5、冻结 1.0、可用 27.5、使用率 18.57%）/2025 年默认额度 5.0 与使用率 0.00%/关键词筛选员工甲 35.00%/390×844 暗色 mine、manage、modal、annual 无横向溢出且弹窗完整在视口内/员工仅两页签、打卡、个人年假 5.5 天与 3 月 2.0、8 月 1.5 及 4 条明细/无权限账号空态且零考勤请求；E2E 排障确认为复用 Edge profile 缓存导致动态 import 挂起，清理 profile 后通过（非产品缺陷）
+  - Task7.3：清理：临时后端/Vite/Edge 已停止；MySQL 19500–19599 段 RBAC/账号/菜单/关联、`attendance_record`、`leave_balance`、`biz_leave_apply`（`LV-E2E-ATT-%`）、考勤操作日志与临时登录日志清理复核为 0；Redis `oa:auth:*` 清理；`docker compose --env-file .env down` 保留命名卷，3307/6379/9000/9001/8080/5173/9333 空闲；`.tmp-task73/`、`attendance-it.log`、`backend-verify-7.3.log` 删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -381,6 +387,86 @@
 - Task7.2：预约时间按服务端本地时区（Asia/Shanghai）无偏移序列化，不做跨时区换算；不提供周期会议、参会人邀请/通知、会议审批流、会议室图片/签到/候补，持久化消息中心 `msg_message` 仍范围外
 - Task7.2：停用会议室不取消已有预约，已有预约仍可查询/取消；停用后不可新预约。`MeetingRoomService.updateRoom` 状态更新未加前置状态条件（仅名称唯一键与唯一约束兜底），并发启停按最后写入生效，当前业务可接受
 - Task7.2 等待：用户批准继续 Task7.3（不得提前开发后续任务）
+- Task7.3：4 个考勤按钮权限（`business:attendance:list`、`clock`、`manage`、`annual:stats`）与 `attendance/index`、`attendance-records/index` 菜单无种子数据，真实部署需在 Task10.2 下发；前端白名单已同时映射两种组件键
+- Task7.3：月度应出勤工作日仅按周一至周五估算（当月截至今日、过去月整月、未来月 0），不含法定节假日与调休；如后续引入节假日日历需同步扩展 `requiredWorkdays` 与单测/文档；年假 12 月使用分布按申请起始日期归属（非按天拆分），`CLOSED` 扣减已销假天数，余额以 `leave_balance` 为准且本任务不修改余额
+- Task7.3：管理员补录/修正已校验目标员工数据范围（`canManageEmployee`，越权 `403/40300` 且不落库）；后续新增管理端写接口须继续按当前 `AttendanceScope` 校验目标归属，不能仅依赖前端员工下拉选项或读接口过滤
+- Task7.3：打卡/补录时间按服务端时区（`Asia/Shanghai`）秒精度无偏移本地时间处理；配置项 `oa.attendance.{work-start,work-end,late-grace-minutes,early-leave-grace-minutes}` 默认 `09:00/18:00/0/0`（宽限 0–240），修改后需回归迟到/早退/工时单测；补录不改变 `leave_balance` 或请假申请状态
+- Task7.3：真实浏览器 E2E 须清理/重建 Edge `--user-data-dir`（复用旧 profile 可能导致 Vite 模块动态 import 请求挂起、导航停在原路由且无控制台错误）；每个账号登录前清空 `localStorage` 会话，验证后删除临时 19500–19599 段数据
+- Task7.3 等待：用户批准继续 Task7.4（不得提前开发后续任务）
+
+---
+
+## Task7.3 执行记录（2026-12-25 16:25）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task7.3 考勤与年假统计
+- 状态：已完成待审批
+- 下一子任务：Task7.4 文件上传下载与 EasyExcel 导入导出（等待用户回复“批准继续 Task7.4”，不得提前开发）
+
+### 新增/修改文件
+
+- 数据库：`backend/oa-boot/src/main/resources/db/migration/V11__init_attendance_record.sql`（新建：`attendance_record` 考勤日记录表，唯一键、查询索引与 CHECK 约束）
+- 后端 `oa-business`（`com.oa.business.attendance`）：
+  - `config/AttendanceConfiguration.java`、`AttendanceProperties.java`
+  - `entity/AttendanceRecord.java`
+  - `dto/`：`AnnualLeaveApplicationItem`、`AnnualLeaveMineView`、`AnnualLeaveMonthUsage`、`AnnualLeaveStatRow`、`AnnualLeaveStatsSummary`、`AnnualLeaveStatsView`、`AttendanceEmployee`、`AttendanceMonthlyStatsView`、`AttendanceMonthView`、`AttendanceRecordCommand`、`AttendanceRecordView`、`AttendanceScope`、`AttendanceSummary`
+  - `mapper/`：`AttendanceRecordMapper.java`、`AttendanceEmployeeRow`、`AttendanceSummaryRow`、`AnnualLeaveApplicationRow`、`AnnualLeaveStatEntityRow`、`AnnualLeaveSummaryEntityRow`；`resources/mapper/attendance/AttendanceRecordMapper.xml`
+  - `service/AttendanceService.java`（打卡、补录/修正含数据范围校验、月度汇总、个人/全员年假统计）
+- 后端 `oa-boot`：
+  - `controller/AttendanceController.java`（新建，9 接口）、`dto/attendance/SaveAttendanceRecordRequest.java`（新建）
+  - `config/OpenApiConfig.java`（修改：`v0.17.0`）
+  - 11 个既有 `*HttpIT`（Announcement/ExpenseApplication/FormDefinition/LeaveApplication/MeetingRoom/PurchaseSealApplication/WorkflowDefinition/WorkflowDiagram/WorkflowExecution/WorkflowQuery/WorkflowTracking）的 OpenAPI 版本断言同步 `v0.17.0`
+- 后端测试：`oa-boot/src/test/java/com/oa/business/attendance/service/AttendanceServiceTest.java`（16）、`oa-boot/src/test/java/com/oa/boot/it/AttendanceHttpIT.java`（4）
+- 前端：
+  - `frontend/src/api/attendance.ts`（新建：类型 + 9 个 API 函数、`AbortSignal`、空筛选/`ALL` 省略）；`frontend/src/api/index.ts`（修改导出）
+  - `frontend/src/components/attendance/attendance-presenter.ts`（新建：权限/限制/枚举/月份日期工具/格式化/年假条辅助/表单校验与 payload/错误判定；兼容 number 输入）
+  - `AttendancePagination.vue`、`AttendanceRecordModal.vue`（新建）
+  - `frontend/src/views/AttendanceView.vue`（新建：我的考勤/考勤管理/年假统计三权限页签）
+  - `frontend/src/router/menuRegistry.ts`（修改：`attendance/index`、`attendance-records/index`）；`frontend/src/layouts/navigation.ts`（修改：`Clock3` 图标映射）
+  - 测试：`frontend/src/components/attendance/__tests__/attendance-presenter.spec.ts`（11）、`AttendanceView.spec.ts`（13）
+- 文档：`docs/ATTENDANCE.md`（新建）；`docs/API.md`（标题/覆盖范围、新增 §4.28 考勤与年假 API、§7.23 验证口径）；`docs/ER.md`（当前基线加 V11、新增 §3.28 `attendance_record`、Task7.3 衔接与 Task10.2 权限、迁移与验证记录）；`docs/PROGRESS.md`
+
+### 关键设计决策
+
+- **范围控制**：仅实现打卡、管理员补录/修正、月度考勤汇总、个人与全员年假统计；不做请假/年假自动联动考勤、排班/节假日日历、加班调休、导出与看板；4 个按钮权限与 2 个菜单组件键留 Task10.2 种子。
+- **打卡计算**：`lateMinutes = ceil(checkIn - (workStart + lateGrace))`、`earlyLeaveMinutes = ceil((workEnd - earlyGrace) - checkOut)`、`workMinutes = floor(checkOut - checkIn)`，均上限 1440；下班状态优先级 `LATE > EARLY_LEAVE > NORMAL`；同日重复打卡 `409/40900`，唯一键兜底并发。
+- **补录 upsert 与越权修复**：按 `(userId, attendanceDate)` upsert 保留原 ID 并刷新员工/部门快照、来源改为 `MANUAL`；`canManageEmployee(scope, targetUserId, targetDeptId)` 在写库前校验目标员工是否在操作人数据范围内（`ALL/SELF/DEPT/DEPT_AND_CHILD/NONE`），越权返回 `403/40300` 且不落库。
+- **统计口径**：月度应出勤工作日仅按周一至周五（当月截至今日、过去月整月、未来月 0），`presentDays=NORMAL+LATE+EARLY_LEAVE+BUSINESS_TRIP+FIELD`，`REST` 不参与出勤/缺记录；年假余额只读 `leave_balance`（未初始化展示 `oa.leave.annual-default-days` 默认 5.0 并标 `initialized=false`），12 月分布按申请起始日期归属、`APPROVED` 记 `totalDays`、`CLOSED` 记 `totalDays - cancelledDays`。
+- **权限与审计**：`list/clock/manage/annual:stats` 四权限；管理端查询/员工选项/月度汇总/全员年假及补录写入按 `DataScopeService` 实时范围过滤；写操作记“考勤管理”操作日志（CREATE/UPDATE），读接口不记日志。
+- **前端体验**：权限驱动三页签（无权限空态且零考勤请求）、今日打卡卡、月份/年份切换（清空旧数据 + `AbortController` 防竞态）、管理筛选/重置/分页、补录/修正弹窗（编辑锁定员工与日期）、个人年假余额 + 12 月使用条 + 申请明细、全员年假汇总与员工分页；number 输入统一 `String(... ?? '').trim()` 防 `.trim is not a function`。
+- **真实浏览器排障**：复用同一 Edge profile 时无权限账号点击侧栏后动态 import `AttendanceView.vue` 请求无响应（导航停在 `/dashboard`、无 console 错误）；新建 profile 后 49/49 全通过，判定为浏览器本地缓存/连接环境问题而非产品缺陷，E2E 前重建 profile 并清 `localStorage`。
+
+### 对外接口
+
+- 9 个 `/api/v1/attendance` 接口与 4 个权限详见 `docs/API.md` §4.28；OpenAPI `v0.17.0`；Flyway V11；完整设计见 `docs/ATTENDANCE.md`。
+
+### 验证命令
+
+```powershell
+$env:JAVA_HOME='D:\Tools\Java\jdk-25.0.5.1+2'; $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+# 后端全量单测 + 打包（先停止占用 jar 的本机进程）
+cd backend; .\mvnw.cmd -B clean verify
+# 后端真实全量集成（需 deploy 下 MySQL/Redis/MinIO 启动并加载 deploy/.env 环境变量，清理 E2E 临时权限种子后运行）
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 前端
+cd ..\frontend; pnpm type-check; pnpm test; pnpm build
+# 真实浏览器 E2E（临时脚本，最终已删除）
+node .tmp-task73\cdp-e2e.mjs
+```
+
+### 验证结果摘要
+
+- 后端：`clean verify` 7 模块 BUILD SUCCESS，全量单元测试 **305/305 PASS**（`AttendanceServiceTest` 16 项），生成 `oa-boot-0.1.0-SNAPSHOT.jar`；真实全量 `*IT`（16 类）**88/88 PASS**（`AttendanceHttpIT` 4 + 既有 15 类 84）。
+- 前端：`vue-tsc -b` 通过；Vitest 23 个测试文件 **176/176 PASS**；`vite build` 通过（`AttendanceView` 分包 JS 54.38 kB / gzip 14.32 kB）。
+- 真实环境 E2E：Edge headless CDP 经 Vite 代理 + 真实后端/MySQL/Redis/MinIO，**49/49 PASS**、0 未捕获异常、0 `console.error`、0 浏览器错误日志、0 API 4xx/5xx（考勤 API 真实请求 40 次），覆盖管理员/员工/无权限三账号与 390×844 暗色响应式。
+- 清理：临时后端/Vite/Edge 已停止；19500–19599 段 E2E RBAC/账号/菜单/关联、`attendance_record`、`leave_balance`、`biz_leave_apply`（`LV-E2E-ATT-%`）、考勤操作日志与临时登录日志清理复核为 0；Redis `oa:auth:*` 清理；`docker compose down` 后 3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留；`.tmp-task73/`、`attendance-it.log`、`backend-verify-7.3.log` 删除。
+
+### 已知风险/待确认
+
+- 4 个按钮权限与 2 个菜单组件键无种子，真实部署需在 Task10.2 下发；月度应出勤工作日仅按周一至周五，不含节假日/调休；年假 12 月分布按申请起始日期归属且余额只读 `leave_balance`。
+- 补录/修正已校验目标员工数据范围，越权 `403/40300` 不落库；后续新增管理写接口须保持同样校验。
+- 打卡/补录按服务端 `Asia/Shanghai` 本地时间无偏移处理；补录不改变 `leave_balance` 或请假申请状态，考勤与请假审批未自动联动。
 
 ---
 

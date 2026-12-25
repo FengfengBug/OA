@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>覆盖：草稿创建/编辑/发布/下架/删除生命周期；草稿对普通读者隐藏；发布人自动已读与按用户幂等已读/一键已读；
  * 列表置顶与筛选分页；接收人统计（启用用户口径、停用用户排除、已读率两位小数）与已读/未读明细筛选；
- * 权限 401/403、状态冲突 409、参数校验 400、404；操作日志成功/失败记录；OpenAPI v0.16.0 与 Flyway V9 表结构。</p>
+ * 权限 401/403、状态冲突 409、参数校验 400、404；操作日志成功/失败记录；OpenAPI v0.17.0 与 Flyway V9 表结构。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -388,7 +388,7 @@ class AnnouncementHttpIT {
         HttpResponse<String> docsResponse = get("/v3/api-docs", null);
         assertThat(docsResponse.statusCode()).isEqualTo(200);
         JsonNode docs = json(docsResponse);
-        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.16.0");
+        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.17.0");
         JsonNode paths = docs.path("paths");
         assertThat(paths.has("/api/v1/announcements")).isTrue();
         assertThat(paths.has("/api/v1/announcements/manage")).isTrue();

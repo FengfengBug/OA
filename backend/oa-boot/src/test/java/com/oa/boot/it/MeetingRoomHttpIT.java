@@ -42,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：会议室新建/编辑/启停/唯一名；预约创建与各类重叠 409、相邻端点允许、不同会议室互不影响、停用不可约、
  * 容量与时间/时长校验；指定日期占用时段仅返回 BOOKED；取消释放时段、幂等取消、越权取消；列表 scope=MINE/ALL、
  * 筛选分页与排序；详情/取消可见性；401/403/404/400；操作日志成功失败；并发同室重叠创建恰好一成一败；
- * OpenAPI v0.16.0 与 Flyway V10 表结构契约。</p>
+ * OpenAPI v0.17.0 与 Flyway V10 表结构契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -516,7 +516,7 @@ class MeetingRoomHttpIT {
         HttpResponse<String> docsResponse = get("/v3/api-docs", null);
         assertThat(docsResponse.statusCode()).isEqualTo(200);
         JsonNode docs = json(docsResponse);
-        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.16.0");
+        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.17.0");
         JsonNode paths = docs.path("paths");
         assertThat(paths.has("/api/v1/meeting-rooms")).isTrue();
         assertThat(paths.has("/api/v1/meeting-rooms/manage")).isTrue();

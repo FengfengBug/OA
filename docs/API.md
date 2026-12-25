@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告与会议室预约 API 文档（Task3.2–Task7.2）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告、会议室预约与考勤年假统计 API 文档（Task3.2–Task7.3）
 
 - 更新日期：2026-12-25
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）；员工上/下班打卡、考勤记录分页/补录修正/员工选项/月度汇总，个人年假与全员年假统计（Task7.3）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -1925,6 +1925,54 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 
 完整设计、前端交互与验证口径见 `docs/MEETING_ROOMS.md`。
 
+### 4.28 考勤与年假统计（Task7.3）
+
+全部接口挂载在 `/api/v1/attendance`，需要 Bearer 访问令牌；OpenAPI 升至 `v0.17.0`。4 个按钮权限（菜单与权限种子留 Task10.2）：
+
+| 权限标识 | 用途 |
+|---|---|
+| `business:attendance:list` | 本人月度考勤、本人年度年假统计 |
+| `business:attendance:clock` | 上班打卡、下班打卡 |
+| `business:attendance:manage` | 考勤记录分页、补录/修正、员工选项、月度汇总 |
+| `business:attendance:annual:stats` | 全员年假统计分页与汇总 |
+
+**接口一览**
+
+| 方法与路径 | 权限 | 说明 | 操作日志 |
+|---|---|---|---|
+| `GET /api/v1/attendance/records/me` | `list` | 本人月度考勤；`month=yyyy-MM` 缺省当月；返回 `AttendanceMonthView{month,userId,userName,deptName,summary,records[],todayRecord}`，`records` 按 `attendanceDate ASC, id ASC`（每日最多一条） | 否 |
+| `POST /api/v1/attendance/clock-in` | `clock` | 以服务器当前时间（秒精度）生成当天记录；迟到阈值 `work-start + late-grace-minutes`；状态 `LATE`/`NORMAL`；当天已有记录 `409/40900`「今日已打卡上班」 | 是（考勤管理 / 上班打卡 / CREATE） |
+| `POST /api/v1/attendance/clock-out` | `clock` | 必须已完成当天上班打卡；计算早退分钟、工时与状态（优先级 `LATE > EARLY_LEAVE > NORMAL`）；未打卡/重复打卡 `409/40900` | 是（考勤管理 / 下班打卡 / UPDATE） |
+| `GET /api/v1/attendance/records` | `manage` | 分页查询；`month` 缺省当月、`userId`/`deptId` 正整数、`status=ALL/合法状态`、`keyword`（≤64，匹配姓名/用户名/备注）、`page` 默认 1、`size` 默认 10（1–100）；按 `attendance_date DESC, user_id ASC, id DESC`；按数据权限过滤 | 否 |
+| `POST /api/v1/attendance/records` | `manage` | 补录/修正考勤；按 `userId + attendanceDate` upsert；目标员工必须启用且位于操作人数据范围内（越权 `403/40300`） | 是（考勤管理 / 补录考勤记录 / UPDATE） |
+| `GET /api/v1/attendance/employees` | `manage` | 数据范围内可选员工（启用用户且部门启用，最多 200 条，`keyword`≤64，按 `dept_id ASC, user_id ASC`）；返回 `{userId,username,realName,deptId,deptName}` | 否 |
+| `GET /api/v1/attendance/stats/monthly` | `manage` | 月度汇总；`month` 缺省当月、`deptId` 可选；返回 `{month,requiredWorkdays,summary}` | 否 |
+| `GET /api/v1/attendance/annual-leave/me` | `list` | 本人年度年假；`year` 缺省当年（2000–2100）；返回余额（未初始化展示默认额度并标 `initialized=false`）、状态计数、12 月使用分布与年假申请摘要 | 否 |
+| `GET /api/v1/attendance/annual-leave/stats` | `annual:stats` | 全员年假统计；`year`/`deptId`/`keyword`（≤64）/`page`/`size`；返回 `{year,summary{employeeCount,initializedCount,totalDays,usedDays,frozenDays,availableDays,utilizationRate},total,page,size,records[]}` | 否 |
+
+**补录/修正请求字段（`SaveAttendanceRecordRequest`）**
+
+| 字段 | 类型 | 约束 |
+|---|---|---|
+| `userId` | integer | 必填，正整数；员工不存在/停用 `404/40400`；超出当前操作人数据范围 `403/40300` |
+| `attendanceDate` | string | 必填，`yyyy-MM-dd`；年份 2000–2100，不能晚于今天 |
+| `status` | string | 必填，`NORMAL/LATE/EARLY_LEAVE/ABSENT/LEAVE/BUSINESS_TRIP/FIELD/REST`（忽略大小写） |
+| `checkInTime` | string | 可选，ISO 本地时间 `yyyy-MM-ddTHH:mm:ss`；必须落在考勤日期当天；`NORMAL/LATE/EARLY_LEAVE` 必填 |
+| `checkOutTime` | string | 可选，ISO 本地时间；必须落在考勤日期当天且晚于 `checkInTime` |
+| `remark` | string | 可选，≤200 字符；空白存 `null` |
+
+**计算与统计口径**
+
+- **打卡计算**：`lateMinutes = ceil(checkIn - (workStart + lateGrace))` 大于 0 才记迟到；`earlyLeaveMinutes = ceil((workEnd - earlyGrace) - checkOut)` 大于 0 才记早退；`workMinutes = floor(checkOut - checkIn)`，三者均上限 1440。配置项 `oa.attendance.{work-start,work-end,late-grace-minutes,early-leave-grace-minutes}` 默认 `09:00`/`18:00`/`0`/`0`，宽限范围 0–240。
+- **管理员补录**：覆盖已有记录（ID 不变）且 `source=MANUAL`，`userName/deptId/deptName` 刷新为最新快照；`status` 取提交值，迟到/早退/工时按提交时间重新计算；`NORMAL/LATE/EARLY_LEAVE` 必须有上班时间。
+- **月度汇总 `AttendanceSummary`**：`requiredWorkdays` 为当月周一至周五天数（当月截至今日、过去月整月、未来月 0）；`totalExpectedDays = employeeCount × requiredWorkdays`；`presentDays = NORMAL+LATE+EARLY_LEAVE+BUSINESS_TRIP+FIELD`；`missingDays = max(0, totalExpectedDays - 工作日非 REST 记录数)`；`attendanceRate = presentDays / totalExpectedDays × 100` 两位小数（分母 0 为 `0.00`）；`recordDays` 含 REST，`lateOccurrences`/`earlyLeaveOccurrences` 按分钟数 >0 统计，`workMinutes` 为工时合计。
+- **年假口径**：余额读取 `leave_balance`（未初始化时默认额度取 `oa.leave.annual-default-days`，默认 5.0）；`availableDays = max(0, totalDays - usedDays - frozenDays)`；12 个月使用按年假申请**起始日期**月份归属：`APPROVED` 记 `totalDays`，`CLOSED` 记 `totalDays - cancelledDays`（负数截 0），其余状态不计；状态计数含 `APPROVED/RUNNING/REJECTED/WITHDRAWN/CLOSED`；全员统计 `utilizationRate = usedDays / totalDays × 100` 两位小数；员工按 `dept_id ASC, user_id ASC` 排序分页。
+- **数据权限**：管理端记录分页、员工选项、月度汇总、全员年假统计及补录写入均按 `DataScopeService` 实时范围（`ALL/SELF/DEPT/DEPT_AND_CHILD/NONE`）过滤；`DEPT/DEPT_AND_CHILD` 无可见部门时返回空集（写入 `403/40300`），无权限 `NONE` 不泄露数据。
+- **公共错误**：未认证 `401/40100`；缺少权限或补录越权 `403/40300` 且不写操作日志；Bean Validation 参数失败 `400/40001`；领域校验/月份格式/状态非法 `400/40000`；员工不存在或停用 `404/40400`；重复打卡/未先上班打卡/重复下班 `409/40900`。
+- **数据表**：Flyway **V11** `V11__init_attendance_record.sql`，新增 `attendance_record`（唯一键 `uk_attendance_record_user_date`、日期状态/部门日期索引、状态/来源/日期/时间顺序/分钟上限 CHECK）。
+
+完整设计、前端交互与验证口径见 `docs/ATTENDANCE.md`。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -2226,3 +2274,16 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 前端验证：`pnpm type-check` 通过；`pnpm test` 21 个测试文件 **152/152 PASS**（新增 `MeetingRoomView.spec.ts` 9 项、`meeting-presenter.spec.ts` 11 项含数字兼容回归）；`pnpm build` 通过（`MeetingRoomView` 分包 JS 56.76 kB / gzip 14.59 kB）。
 - 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite 5173 + Edge headless CDP，临时 19300–19399 段 RBAC/账号/会议室与 13 张临时截图后删除）：**19/19 步骤 PASS**、pageErrors=0、唯一 consoleError 为预期 409 网络日志、无其他 API 4xx/5xx。覆盖预约人甲创建 09:00–10:00、09:30–10:30 冲突返回 409 且弹窗红色横幅可见并保留标题/表单、改 10:00–11:00 相邻时段成功、我的预约筛选/重置/详情/取消（原因「会议改期」）与取消后释放时段、日期切换刷新占用为空、会议管理员 3 页签/全部预约筛选/取消他人、新建/编辑「竹影会议室」并快捷停用/启用、仅菜单无功能权限账号空态且无页签、390×844 无横向溢出、暗色主题令牌生效。
 - 清理：临时后端/Vite/Edge 已停止；19300–19399 段 RBAC（用户/角色/菜单/部门及关联）、`meeting_booking`、`meeting_room`、`sys_oper_log`（E2E 用户/会议室）、`sys_login_log` 临时账号均清理为 0；Redis `oa:auth:*` 28 键删除；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001/8080/5173/9333 空闲；删除 `.tmp-task72/`、`meeting-it.log`。完整设计与前端说明见 `docs/MEETING_ROOMS.md`。
+
+### 7.23 Task7.3（考勤与年假统计）
+
+- Flyway 升至 **V11**（`V11__init_attendance_record.sql`：`attendance_record` 考勤日记录表，InnoDB + utf8mb4_0900_ai_ci；唯一键 `uk_attendance_record_user_date(user_id, attendance_date)`、索引 `idx_attendance_record_date_status`/`idx_attendance_record_dept_date`、状态/来源/日期/时间顺序/迟到早退工时上限 CHECK）；OpenAPI 升至 `v0.17.0`，新增 9 个接口（§4.28）与 4 个按钮权限 `business:attendance:{list,clock,manage,annual:stats}`；不新增菜单/权限种子（留 Task10.2）。
+- 后端实现：`oa-business` 新增 `attendance` 包（`AttendanceConfiguration`/`AttendanceProperties`、实体/Mapper/XML/DTO/`AttendanceService`）；`oa-boot` 新增 `AttendanceController`（9 接口）与 `SaveAttendanceRecordRequest`；11 个既有 `*HttpIT` 的 OpenAPI 版本断言由 `v0.16.0` 同步至 `v0.17.0`；写操作记 `@OperationLog` 模块“考勤管理”（上班打卡 CREATE、下班打卡 UPDATE、补录考勤记录 UPDATE），读接口不记日志。
+- 关键安全修复：管理端补录/修正新增目标员工数据范围校验 `canManageEmployee(scope, targetUserId, targetDeptId)`，按 `ALL/SELF/DEPT/DEPT_AND_CHILD/NONE` 判定，越权返回 `403/40300` 且不落库；`AttendanceServiceTest` 新增 `saveManualRecordRejectsTargetOutsideDataScope`（16 项），`AttendanceHttpIT` 新增部门范围账号越权补录他人 `403` 断言。
+- 后端验证：`.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **305/305 PASS**（新增 `AttendanceServiceTest` 16 项）；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（16 个测试类）**88/88 PASS**（`AttendanceHttpIT` 4/4 + 既有 15 类 84/84）；重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- `AttendanceHttpIT` 覆盖：OpenAPI `v0.17.0` 与 Flyway V11 结构契约；员工上班打卡（迟到/正常）、重复打卡 `409/40900`、下班打卡（早退/工时/状态优先级）、未上班打卡 `409`、本人月视图与月份校验；管理员补录（迟到/早退/工时/备注 trim）、同用户日期 upsert 保留 ID 与覆盖为 MANUAL、无时间状态（请假/休息/缺勤）、未来日期/缺上班时间/跨日/下班早于上班/非法状态/超长备注 `400`、员工不存在 `404`、无权限 `403`、**数据范围越权补录 `403`**；记录分页筛选/排序/分页/非法参数；员工选项数据范围；月度汇总（要求工作日、出勤率、缺记录、人员数）；个人年假（已初始化/未初始化默认额度、状态计数、12 月分布、申请明细）与全员年假统计（汇总/筛选/分页/数据范围/年份校验）。
+- 前端实现：新增 `api/attendance.ts`（完整类型 + 9 个 API 函数、`AbortSignal`、空筛选/`ALL` 省略）、`components/attendance/attendance-presenter.ts`（权限/限额/枚举/月份日期工具/格式化/年假条宽度/表单校验与 payload/错误判定）、`AttendancePagination.vue`、`AttendanceRecordModal.vue`、`views/AttendanceView.vue`（我的考勤 / 考勤管理 / 年假统计三权限页签；今日打卡卡、月份切换、管理筛选/重置/分页/补录修正、个人年假余额+12 月使用条+申请明细、全员年假汇总与员工分页；无权限空态、390px 与暗色令牌、`AbortController` 防竞态）；`api/index.ts` 导出考勤 API；`router/menuRegistry.ts` 映射 `attendance/index`、`attendance-records/index`；`layouts/navigation.ts` 增加 `Clock3` 图标。
+- 前端验证：`pnpm type-check` 通过；`pnpm test` 23 个测试文件 **176/176 PASS**（新增 `attendance-presenter.spec.ts` 11 项、`AttendanceView.spec.ts` 13 项）；`pnpm build` 通过（`AttendanceView` 分包 JS 54.38 kB / gzip 14.32 kB）。
+- 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite 5173 + Edge headless CDP，临时 19500–19599 段 RBAC/账号/考勤/年假与截图后删除）：**49/49 PASS**、pageErrors=0、consoleErrors=0、browserLogErrors=0、非 2xx/3xx API=0（考勤 API 真实请求 40 次）。覆盖管理员三页签/初始未打卡/上班打卡 15:48 迟到 Toast/下班打卡/管理记录与月度汇总/补录空表单校验/补录员工甲 2026-12-03 LATE 09:12–18:05/修正回填并锁定员工日期/改为 NORMAL 09:00–18:00 备注/补录员工乙 ABSENT/筛选与重置/个人年假 12.0 天与 12 条月度条/全员年假汇总（4 人、总额度 35.0、已用 6.5、冻结 1.0、可用 27.5、使用率 18.57%）/2025 年默认额度 5.0 与使用率 0.00%/关键词筛选员工甲 35.00%/390×844 暗色 mine、manage、modal、annual 无横向溢出且弹窗完整在视口内/员工仅两页签、打卡、个人年假 5.5 天与 3 月 2.0、8 月 1.5 及 4 条明细/无权限账号空态且零考勤请求。
+- E2E 排障记录：复用同一 Edge `--user-data-dir` 曾导致无权限账号页面动态 import `AttendanceView.vue` 的请求无响应（路由停留在 `/dashboard`、无控制台错误）；清理 Edge profile 后复测通过，确认为浏览器本地缓存/连接环境问题而非产品缺陷；E2E 脚本已改为每次运行前重建 profile，并在登录前清空 `localStorage`。
+- 清理：临时后端/Vite/Edge 已停止；19500–19599 段 E2E RBAC/账号/菜单/关联、`attendance_record`、`leave_balance`、`biz_leave_apply`（`LV-E2E-ATT-%`）、考勤操作日志与临时登录日志清理为 0；Redis `oa:auth:*` 清理；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001/8080/5173/9333 空闲；删除 `.tmp-task73/`、`attendance-it.log`、`backend-verify-7.3.log`。完整设计与前端说明见 `docs/ATTENDANCE.md`。
