@@ -33,6 +33,12 @@ const MENU_VIEWS: Record<string, MenuViewDefinition> = {
   'announcements/index': {
     component: () => import('@/views/AnnouncementCenterView.vue'),
   },
+  'meetings/index': {
+    component: () => import('@/views/MeetingRoomView.vue'),
+  },
+  'meeting-rooms/index': {
+    component: () => import('@/views/MeetingRoomView.vue'),
+  },
   'design-system/index': {
     component: () => import('@/views/DesignSystemView.vue'),
   },

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.collaboration.meeting.mapper.MeetingRoomMapper">
+
+    <sql id="BaseColumns">
+        id, name, location, capacity, equipment, description, status, sort_order,
+        created_by, updated_by, created_at, updated_at
+    </sql>
+
+    <select id="selectRooms" resultType="com.oa.collaboration.meeting.entity.MeetingRoom">
+        SELECT <include refid="BaseColumns"/>
+        FROM meeting_room
+        <where>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (name LIKE CONCAT('%', #{keyword}, '%')
+                     OR location LIKE CONCAT('%', #{keyword}, '%')
+                     OR equipment LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <select id="selectRoomById" resultType="com.oa.collaboration.meeting.entity.MeetingRoom">
+        SELECT <include refid="BaseColumns"/>
+        FROM meeting_room
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectRoomByIdForUpdate" resultType="com.oa.collaboration.meeting.entity.MeetingRoom">
+        SELECT <include refid="BaseColumns"/>
+        FROM meeting_room
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
+    <select id="countByName" resultType="int">
+        SELECT COUNT(*)
+        FROM meeting_room
+        WHERE name = #{name}
+        <if test="excludeId != null">
+            AND id != #{excludeId}
+        </if>
+    </select>
+
+    <update id="updateRoom" parameterType="com.oa.collaboration.meeting.entity.MeetingRoom">
+        UPDATE meeting_room
+        SET name = #{name},
+            location = #{location},
+            capacity = #{capacity},
+            equipment = #{equipment},
+            description = #{description},
+            status = #{status},
+            sort_order = #{sortOrder},
+            updated_by = #{updatedBy},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

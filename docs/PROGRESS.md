@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task7 协同办公与公告通知
-- 当前子任务：Task7.1
+- 当前子任务：Task7.2
 - 状态：已完成待审批
-- 最近更新：2026-12-25 13:20
+- 最近更新：2026-12-25 15:10
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -39,8 +39,9 @@
 - [x] Task6.4 发起申请动态表单页，分步渐进披露：`ApplicationStartView.vue` + `api/applications.ts` + `application-forms.ts` + `ApplicationItemsEditor.vue` + `ApplicationReview.vue`；`DynamicFormRenderer.vue` 向后兼容新增 `fieldKeys`/`hideHeader`；统一四类申请四步向导（选择类型→主信息→明细/补充→确认提交），步骤级与条件级渐进披露（请假交接说明、用印合同金额/相对方），报销/采购明细 1–50 条实时合计，摘要栏实时指标与审批路径预览，`business:<type>:create` 权限门控、同签名幂等重试、核对页与成功结果页、390px/暗色主题适配；后端无改动，无新增接口/权限/迁移（OpenAPI 保持 v0.13.0，Flyway V1–V8）；前端 `vue-tsc -b --force` 通过、Vitest **87/87 PASS**（13 个测试文件，新增 15 项）、`vite build` 通过，真实后端 + MySQL/Redis + Edge headless CDP E2E **全部场景 PASS（0 控制台错误）**，4 类申请真实落库并启动审批流程
   - [x] Task6.5 WebSocket/SSE 通知 + Dynamic Island 实时提醒：后端新增 `WorkflowNotificationType`（11 类）与 `WorkflowNotificationEvent`，`WorkflowService` 在事务提交后 `afterCommit` 发布通知（幂等重放/noop 不重复、异常不影响已提交事务）；`oa-boot` 新增 `notification` 包（`NotificationProperties`/`NotificationDraft`/`RealtimeNotification`/`NotificationConnectedPayload`/`NotificationHeartbeatPayload`/`RealtimeNotificationHub`/`WorkflowNotificationListener`）与 `NotificationStreamController`，`SecurityConfig` 放行 `DispatcherType.ASYNC`，OpenAPI 升至 `v0.14.0`；`GET /api/v1/notifications/stream` 提供 Bearer SSE（`connected`/`notification`/`heartbeat`、`Last-Event-ID` 回放 2 分钟/50 条、心跳 20s、单用户最多 5 连接）；前端新增 `api/notifications.ts`（SSE 解析/时间格式）、`api/notificationStream.ts`（fetch 流 + Bearer + 401 单次刷新 + 心跳看门狗 + 指数退避 + `online` 恢复 + 立即重连）、`stores/notifications.ts`（会话最多 50 条、未读、Dynamic Island toast、动作跳转、注销清理并 `toast.clear()` 防串账号），`AppShell.vue` 增加铃铛/未读 badge/通知面板/连接横幅/全部已读/外部点击与 Esc，`CommandPalette.vue` 增加「打开实时通知」，`ToastIsland.vue` 增加 testid；后端全量单测 250/250（新增 11 项）、全量集成 76/76；前端 `vue-tsc -b --force`、Vitest 16 文件 107/107（新增 20 项）、`vite build` 通过；真实 SSE API 级 E2E 18/18、Edge 真浏览器主场景 14/14、断线重连专项 3/3（0 未捕获异常/0 console.error/0 API 4xx-5xx）
   - [x] Task7.1 公告通知与已读/未读统计：Flyway V9 新增 `cms_notice`/`cms_notice_read` 两表 + `oa-collaboration` 公告实体/Mapper/XML/DTO/事件/服务（19 项单测）+ `oa-boot` `AnnouncementController` 13 个接口与 7 个按钮权限 `collaboration:announcement:{list,manage,create,update,publish,delete,stats}`、写操作 `@OperationLog` 模块“公告管理” + `AnnouncementNotificationListener`（`ANNOUNCEMENT_PUBLISHED` 事务提交后 SSE 提醒，排除操作人、`actionUrl=/announcements`，5 项单测）；状态机 `DRAFT→PUBLISHED→WITHDRAWN`、草稿逻辑删除；发布/下架/阅读/已读标记（幂等）/一键已读/概览/管理列表/统计与接收人明细；`GlobalExceptionHandler` 补齐 SSE 断连 `AsyncRequestNotUsableException` 处理；前端新增 `api/announcements.ts`、`announcement-presenter.ts`、`AnnouncementPagination`/`DetailModal`/`EditorModal`/`StatsModal` 与 `AnnouncementCenterView.vue`（阅读端+管理端双视图、自动已读、一键已读、发布/下架/删除确认、已读统计筛选分页、SSE Toast 动作跳转、无权限/错误/骨架/390px 暗色响应式），`menuRegistry` 映射 `collaboration/index`、`announcements/index`，`ToastIsland` 修复退出动画重复点击空指针；OpenAPI 升至 `v0.15.0`；后端全量单测 **274/274**、全量 `*IT`（14 类）**80/80**；前端 `type-check`、Vitest 19 文件 **132/132**、`build` 通过；Edge 真实浏览器 E2E **60/60 断言**、16 张截图、0 异常/0 console.error/0 API 4xx-5xx
+  - [x] Task7.2 会议室预约与时间冲突校验：Flyway V10 新增 `meeting_room`/`meeting_booking` 两表 + `oa-collaboration` 会议室/预约实体、DTO、Mapper/XML（含 `FOR UPDATE` 并发防超订修复）与服务（`MeetingServiceTest` 15 项）+ `oa-boot` `MeetingRoomController` 6 接口与 `MeetingBookingController` 4 接口，共 6 个 `collaboration:meeting:*` 按钮权限、写操作 `@OperationLog` 模块“会议室管理”/“会议室预约” + 前端 `api/meetings.ts`、`meeting-presenter.ts`、`MeetingPagination`/`MeetingBookingModal`/`MeetingRoomModal` 与 `MeetingRoomView.vue`（预约会议室/我的预约/管理三页签，冲突横幅保留表单、取消释放时段、会议室新建编辑启停、无权限空态、390px 与暗色适配）；修复 number 输入 `.trim()` 真实浏览器缺陷；OpenAPI 升至 `v0.16.0`；后端全量单测 **289/289**、全量 `*IT`（15 类）**84/84**、前端 21 文件 **152/152** 与 `type-check`/`build`；Edge 真实浏览器 E2E **19/19 步 PASS**；文档 `MEETING_ROOMS.md`、`API.md`、`ER.md` 同步
 - 待执行子任务：
-  - （Task7.1 已完成待审批；等待用户回复“批准继续 Task7.2”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task7.2 已完成待审批；等待用户回复“批准继续 Task7.3”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -188,6 +189,12 @@
   - Task7.1：Edge headless CDP 真实浏览器 E2E **60/60 断言 PASS**、16 张截图、0 未捕获异常/0 `console.error`/0 浏览器错误日志/0 API 4xx-5xx：经理新建本地校验→草稿→编辑→发布→统计弹窗与接收人未读/关键词筛选；读者 1 阅读视图/打开未读自动已读/概览刷新；读者 2 一键全部已读；经理 API 发布紧急公告 → 读者 2 收到 `ANNOUNCEMENT_PUBLISHED` SSE Toast → 点击「查看公告」跳 `/announcements` 并刷新见 2 条已发布；经理填写原因下架、创建并删除临时草稿；读者全读后经理统计 100.00%；390×844 暗色主题下管理/阅读/统计弹窗/编辑弹窗无横向溢出
   - Task7.1：真实浏览器联调修复两项回归：`ToastIsland` 退出动画期间重复点击关闭导致 `dismiss(current.id)` 空引用（改为按事件所属 `data-toast-id` 查找 toast），后端 `GlobalExceptionHandler` 处理 SSE 客户端断开（避免向已提交 `text/event-stream` 再写 JSON 的 ERROR 噪声）
   - Task7.1：清理：临时后端/Vite/Edge 已停止；E2E 19100–19199 段 RBAC 与临时账号/公告/已读/操作日志/登录日志、后端 IT 19000–19099 段数据清理复核为 0；`docker compose down` 保留命名卷，3307/6379/9000/9001/8080/5173/9333 空闲；临时目录 `.tmp-task71/` 与 `announcement-it.log` 删除
+  - Task7.2：后端 `.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **289/289 PASS**（新增 `MeetingServiceTest` 15 项），重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task7.2：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（15 类）**84/84 PASS**（新增 `MeetingRoomHttpIT` 4 项 + 既有 14 类 80 项；10 个既有 `*HttpIT` 的 17 处 OpenAPI 版本断言同步 `v0.16.0`）；`MeetingBookingMapper.xml#selectConflictingBooking` 追加 `FOR UPDATE` 防止 MySQL REPEATABLE READ 下并发重叠预约双成功
+  - Task7.2：前端 `pnpm type-check` 通过；`pnpm test` 21 个测试文件 **152/152 PASS**（新增 `MeetingRoomView.spec.ts` 9 项、`meeting-presenter.spec.ts` 11 项含 number 输入兼容回归）；`pnpm build` 通过（`MeetingRoomView` 分包 JS 56.76 kB / gzip 14.59 kB）
+  - Task7.2：真实浏览器 Edge headless CDP E2E（`oa-boot` jar + JDK 25 + MySQL/Redis/MinIO + Vite 5173，临时 19300–19399 段 RBAC/账号/会议室，13 张临时截图）**19/19 步骤 PASS**、pageErrors=0、唯一 consoleError 为预期 409 网络日志、无其他 API 4xx/5xx：预约 09:00–10:00 → 09:30–10:30 冲突 409 弹窗红色横幅保留表单 → 改 10:00–11:00 相邻成功 → 我的预约筛选/重置/详情/取消（原因「会议改期」）释放时段 → 日期切换刷新为空 → 管理员 3 页签/取消他人 → 新建/编辑「竹影会议室」/快捷停用启用 → 无功能权限空态 → 390×844 无横向溢出 → 暗色令牌生效
+  - Task7.2：真实浏览器回归修复 `meeting-presenter.ts` 对 `capacity`/`sortOrder`/`attendeeCount` 兼容 `string | number` 并统一 `String(... ?? '').trim()`，解决 `<input type="number">` 的 Vue `v-model` 自动转 number 后 `.trim is not a function` 的 `TypeError`
+  - Task7.2：清理：临时后端/Vite/Edge 已停止；MySQL `meeting_booking`/`meeting_room`、19300–19399 段 RBAC/关联、会议室操作日志与临时登录日志清理复核为 0；Redis `oa:auth:*` 28 键删除；`docker compose --env-file .env down` 保留命名卷，3307/6379/9000/9001/8080/5173/9333 空闲；`.tmp-task72/` 与 `meeting-it.log` 删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -369,9 +376,87 @@
 - Task7.1：`ToastIsland` 退出动画期间 DOM 仍保留旧节点，事件处理已改为基于 `data-toast-id` 查找当前队列 toast；后续修改 Toast 交互时不得恢复直接引用 `current.value`
 - Task7.1：集成测试 `AnnouncementHttpIT` 使用 19000–19099 临时 RBAC/数据并在结束时清理；执行全量 IT 前需确保 E2E 临时 19100–19199 段 RBAC 已清理（权限标识唯一约束会导致 IT 种子重复），真实浏览器 E2E 使用独立临时 19100–19199 段数据并已清理
 - Task7.1 等待：用户批准继续 Task7.2（不得提前开发后续任务）
+- Task7.2：会议室与预约接口 6 个按钮权限（`collaboration:meeting:room:list`、`room:manage`、`booking:list`、`booking:manage`、`booking:create`、`booking:cancel`）无种子数据，菜单 `meetings/index` 与按钮权限留 Task10.2；前端 `meetings/index` 与 `meeting-rooms/index` 均映射 `MeetingRoomView.vue`
+- Task7.2：时间冲突保护依赖 MySQL InnoDB 行锁：创建事务先对 `meeting_room` 行 `FOR UPDATE`，冲突查询 `selectConflictingBooking` 末尾 `FOR UPDATE` 不可删；若未来更换数据库或去除事务，需改用唯一约束/分布式锁重新保证并发安全
+- Task7.2：预约时间按服务端本地时区（Asia/Shanghai）无偏移序列化，不做跨时区换算；不提供周期会议、参会人邀请/通知、会议审批流、会议室图片/签到/候补，持久化消息中心 `msg_message` 仍范围外
+- Task7.2：停用会议室不取消已有预约，已有预约仍可查询/取消；停用后不可新预约。`MeetingRoomService.updateRoom` 状态更新未加前置状态条件（仅名称唯一键与唯一约束兜底），并发启停按最后写入生效，当前业务可接受
+- Task7.2 等待：用户批准继续 Task7.3（不得提前开发后续任务）
 
 ---
 
+## Task7.2 执行记录（2026-12-25 15:10）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task7.2 会议室预约与时间冲突校验
+- 状态：已完成待审批
+- 下一子任务：Task7.3 考勤与年假统计（等待用户回复“批准继续 Task7.3”，不得提前开发）
+
+### 新增/修改文件
+
+- 数据库：`backend/oa-boot/src/main/resources/db/migration/V10__init_meeting_booking.sql`（新建）—— `meeting_room` 会议室主表 + `meeting_booking` 预约记录表，唯一键/外键/索引/CHECK 约束
+- 后端 `oa-collaboration`（`com.oa.collaboration.meeting`）：
+  - `entity/MeetingRoom.java`、`MeetingBooking.java`
+  - `dto/MeetingRoomCommand.java`、`MeetingRoomView.java`、`MeetingBookingSlot.java`、`MeetingRoomAvailability.java`、`MeetingBookingCommand.java`、`MeetingBookingView.java`
+  - `mapper/MeetingRoomMapper.java`、`MeetingBookingMapper.java`、`MeetingUserRow.java`、`MeetingBookingRow.java`；`resources/mapper/meeting/MeetingRoomMapper.xml`、`MeetingBookingMapper.xml`
+  - `service/MeetingConstants.java`、`MeetingRoomService.java`、`MeetingBookingService.java`
+- 后端 `oa-boot`：
+  - `controller/MeetingRoomController.java`（新建，6 接口）、`MeetingBookingController.java`（新建，4 接口，`RbacQueryService.hasPermission` 判断 `booking:manage`）
+  - `dto/meeting/SaveMeetingRoomRequest.java`、`CreateMeetingBookingRequest.java`、`CancelMeetingBookingRequest.java`（新建）
+  - `config/OpenApiConfig.java`（修改：`v0.16.0`）
+  - 10 个既有 `*HttpIT`（Announcement/ExpenseApplication/FormDefinition/LeaveApplication/PurchaseSealApplication/WorkflowDefinition/WorkflowDiagram/WorkflowExecution/WorkflowQuery/WorkflowTracking）的 17 处版本断言由 `v0.15.0` 同步至 `v0.16.0`
+- 后端测试：`oa-boot/src/test/java/com/oa/collaboration/meeting/service/MeetingServiceTest.java`（15）、`oa-boot/src/test/java/com/oa/boot/it/MeetingRoomHttpIT.java`（4）
+- 前端：
+  - `frontend/src/api/meetings.ts`（新建：类型 + 10 个 API 函数、`AbortSignal`、空筛选/`ALL` 省略）；`frontend/src/api/index.ts`（修改导出）
+  - `frontend/src/components/meetings/meeting-presenter.ts`（新建：权限/状态/时间/校验/payload/错误判定；兼容 number 输入）
+  - `MeetingPagination.vue`、`MeetingBookingModal.vue`、`MeetingRoomModal.vue`（新建）
+  - `frontend/src/views/MeetingRoomView.vue`（新建：预约会议室/我的预约/管理三页签）
+  - `frontend/src/router/menuRegistry.ts`（修改：`meetings/index`、`meeting-rooms/index`）；`frontend/src/layouts/navigation.ts`（修改：`CalendarDays` 图标映射）
+  - 测试：`frontend/src/components/meetings/__tests__/meeting-presenter.spec.ts`（11）、`MeetingRoomView.spec.ts`（9）
+- 文档：`docs/MEETING_ROOMS.md`（新建）；`docs/API.md`（标题/覆盖范围/Task7.2 覆盖项、新增 §4.27 会议室 API 与 §7.22 验证口径）；`docs/ER.md`（当前基线加 V9/V10、新增 §3.26–§3.27、Task7.2 衔接与 Task10.2 权限、迁移与验证记录）；`docs/PROGRESS.md`
+
+### 关键设计决策
+
+- **范围控制**：仅实现会议室资料维护、预约与时间冲突校验；会议审批流、参会人通知、周期会议、持久化消息中心不在范围；6 个按钮权限与 `/meetings` 菜单种子留 Task10.2。
+- **冲突语义**：同一会议室、仅 `BOOKED`、半开区间 `[start_time, end_time)`；`existing.start_time < newEnd AND existing.end_time > newStart` 即冲突；相邻端点允许；取消即释放；开始必须晚于当前时间，单次最长 12 小时，参会人数不得超会议室容量。
+- **并发防超订**：创建事务先 `SELECT ... FROM meeting_room WHERE id=? FOR UPDATE`，冲突查询 `MeetingBookingMapper.xml#selectConflictingBooking` 末尾再 `FOR UPDATE`，将同一会议室并发创建串行化，避免 MySQL REPEATABLE READ 下两个事务同时读到无冲突而双写入。
+- **状态与权限**：会议室不物理删除，`ENABLED/DISABLED` 启停控制可预约性；停用不影响已有预约。读接口受 `room:list`/`room:manage`、`booking:list` 门控；`scope=ALL`、查看/取消他人预约或取消非本人预约需 `booking:manage`；越权 `403/40300`。
+- **写操作审计**：新建/更新会议室记“会议室管理”操作日志，创建/取消预约记“会议室预约”操作日志；读接口不记日志；`@PreAuthorize` 拒绝不进入切面。
+- **前端体验**：预约页按日期加载当日占用；409 冲突在弹窗红色横幅展示并保留输入；我的预约支持筛选/详情/取消原因；管理端支持会议室新建/编辑/快捷启停与全部预约筛选/取消；无权限空态、骨架、错误重试、390px 与暗色令牌。
+- **真实浏览器修复**：`meeting-presenter.ts` 兼容 `<input type="number">` 的 Vue `v-model` 数字转换，避免 `.trim is not a function` 的 `TypeError`。
+
+### 对外接口
+
+- 10 个 `/api/v1/meeting-rooms`、`/api/v1/meeting-bookings` 接口与 6 个权限详见 `docs/API.md` §4.27；OpenAPI `v0.16.0`；Flyway V10。
+
+### 验证命令
+
+```powershell
+$env:JAVA_HOME='D:\Tools\Java\jdk-25.0.5.1+2'; $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+# 后端全量单测 + 打包
+.\backend\mvnw.cmd -B clean verify
+# 后端真实全量集成（需 deploy 下 MySQL/Redis/MinIO 启动并加载 deploy/.env 环境变量）
+.\backend\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+# 前端
+cd frontend; pnpm type-check; pnpm test; pnpm build
+# 真实浏览器 E2E（临时脚本，最终已删除）
+node .tmp-task72\cdp-e2e.mjs
+```
+
+### 验证结果摘要
+
+- 后端：`clean verify` 7 模块 BUILD SUCCESS，全量单元测试 **289/289 PASS**，生成 `oa-boot-0.1.0-SNAPSHOT.jar`；真实全量 `*IT`（15 类）**84/84 PASS**（`MeetingRoomHttpIT` 4 + 既有 14 类 80）。
+- 前端：`vue-tsc -b` 通过；Vitest 21 个测试文件 **152/152 PASS**；`vite build` 通过（`MeetingRoomView` 分包 JS 56.76 kB / gzip 14.59 kB）。
+- 真实环境 E2E：Edge headless CDP 经 Vite 代理 + 真实后端/MySQL/Redis/MinIO，**19/19 步骤 PASS**、13 张截图（已删）、0 未捕获异常、唯一 consoleError 为预期 409 网络日志、无其他 API 4xx/5xx。
+- 清理：临时后端/Vite/Edge 已停止；19300–19399 段 RBAC、`meeting_booking`/`meeting_room`、E2E 操作/登录日志复核为 0；Redis 28 键删除；`docker compose down` 后 3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留；`.tmp-task72/` 与 `meeting-it.log` 删除。
+
+### 已知风险/待确认
+
+- 6 个会议室/预约按钮权限与 `/meetings` 菜单无种子，真实部署需在 Task10.2 下发；无审批流/通知/周期会议，时间按服务端本地时区解释。
+- 并发安全依赖 MySQL 行锁（`meeting_room` 行锁 + 冲突查询 `FOR UPDATE`），不可删除；换库或去事务需重做并发方案。
+- 停用会议室不取消已有预约；`updateRoom` 未加前置状态条件，并发启停按最后写入生效，当前业务可接受。
+
+---
 ## Task7.1 执行记录（2026-12-25 13:20）
 
 ### 当前执行子任务与状态

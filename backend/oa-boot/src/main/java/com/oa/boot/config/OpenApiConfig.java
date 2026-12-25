@@ -25,7 +25,7 @@ public class OpenApiConfig {
                         .description("企业级 OA 工作流协同办公系统后端接口文档，统一接口前缀 /api/v1。"
                                 + "除健康检查、登录与刷新令牌外，其余接口需携带 Bearer 访问令牌；"
                                 + "按钮级权限通过 Spring Security @PreAuthorize + hasAuthority('权限标识') 校验。")
-                        .version("v0.15.0")
+                        .version("v0.16.0")
                         .contact(new Contact().name("OA Team"))
                         .license(new License().name("Proprietary")))
                 .components(new Components()

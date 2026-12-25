@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知与公告 API 文档（Task3.2–Task7.1）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告与会议室预约 API 文档（Task3.2–Task7.2）
 
 - 更新日期：2026-12-25
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -1861,6 +1861,70 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 
 完整设计、前端页面与验证口径见 `docs/ANNOUNCEMENTS.md`。
 
+
+### 4.27 会议室与会议预约（Task7.2）
+
+会议室与预约接口分别挂载在 `/api/v1/meeting-rooms`、`/api/v1/meeting-bookings`，全部需要 Bearer 访问令牌；OpenAPI 升至 `v0.16.0`。6 个按钮权限（菜单与权限种子仍留 Task10.2）：
+
+| 权限标识 | 用途 |
+|---|---|
+| `collaboration:meeting:room:list` | 启用会议室列表、会议室详情、指定日期占用时段 |
+| `collaboration:meeting:room:manage` | 管理端全部会议室列表、新建/编辑/启停会议室；亦可用于详情与占用时段 |
+| `collaboration:meeting:booking:list` | 预约分页查询（默认仅本人）与预约详情（本人或管理权限） |
+| `collaboration:meeting:booking:manage` | `scope=ALL` 查询全部预约、查看/取消他人预约 |
+| `collaboration:meeting:booking:create` | 创建会议室预约 |
+| `collaboration:meeting:booking:cancel` | 取消预约（本人；取消他人需另具 `booking:manage`） |
+
+**接口一览**
+
+| 方法与路径 | 权限 | 说明 | 操作日志 |
+|---|---|---|---|
+| `GET /api/v1/meeting-rooms` | `room:list` 或 `room:manage` | 查询 `ENABLED` 会议室；`keyword`（≤64，匹配名称/位置/设备）；按 `sortOrder ASC, id ASC` | 否 |
+| `GET /api/v1/meeting-rooms/manage` | `room:manage` | 查询全部会议室（含 `DISABLED`）；过滤与排序同上 | 否 |
+| `GET /api/v1/meeting-rooms/{id}` | `room:list` 或 `room:manage` | 会议室详情；不存在 `404/40400` | 否 |
+| `GET /api/v1/meeting-rooms/{id}/availability` | `room:list` 或 `room:manage` | 指定自然日占用时段；`date=yyyy-MM-dd` 必填；仅返回 `BOOKED` 且满足 `start_time < 次日00:00 AND end_time > 当日00:00` 的预约，按 `startTime ASC, id ASC`；返回会议室快照与 `bookings[]` | 否 |
+| `POST /api/v1/meeting-rooms` | `room:manage` | 新建会议室；`status` 缺省 `ENABLED`、`sortOrder` 缺省 0；名称重复 `409/40900`「会议室名称已存在」 | 是（会议室管理 / 新建会议室 / CREATE） |
+| `PUT /api/v1/meeting-rooms/{id}` | `room:manage` | 更新会议室资料、排序值与启停状态（快捷启用/停用复用）；`status` 为空保持原状态、`sortOrder` 为空保持原值；名称与其他会议室重复 `409/40900` | 是（会议室管理 / 更新会议室 / UPDATE） |
+| `GET /api/v1/meeting-bookings` | `booking:list` | 分页查询；`page` 默认 1（≥1）、`size` 默认 10（1–100）、`scope` 缺省 `MINE`（仅本人）或 `ALL`（需 `booking:manage`，否则 `403/40300`）、`roomId`（正整数）、`status=ALL/BOOKED/CANCELLED`、`keyword`（≤64，匹配编号/主题/说明/预约人/会议室）、`date`（匹配预约开始时间所在自然日）；按 `startTime DESC, id DESC` | 否 |
+| `GET /api/v1/meeting-bookings/{id}` | `booking:list` | 预约详情；仅预约人本人或 `booking:manage` 可查看，否则 `403/40300`；不存在 `404/40400` | 否 |
+| `POST /api/v1/meeting-bookings` | `booking:create` | 创建预约；请求体 `{roomId, title, purpose, attendeeCount, startTime, endTime}`；成功返回预约视图 | 是（会议室预约 / 创建会议室预约 / CREATE） |
+| `POST /api/v1/meeting-bookings/{id}/cancel` | `booking:cancel` | 取消预约；请求体可选 `{reason}`（≤200）；仅预约人本人或 `booking:manage`；已取消再次调用幂等返回当前预约；取消释放时段 | 是（会议室预约 / 取消会议室预约 / UPDATE） |
+
+**新建/编辑会议室请求字段（`SaveMeetingRoomRequest`）**
+
+| 字段 | 类型 | 约束 |
+|---|---|---|
+| `name` | string | 必填，trim 后 1–64 字符；全局唯一 |
+| `location` | string | 必填，trim 后 1–128 字符 |
+| `capacity` | integer | 必填，1–500 |
+| `equipment` | string | 可选，≤255 字符；空白存 `null` |
+| `description` | string | 可选，≤500 字符；空白存 `null` |
+| `status` | string | 可选，`ENABLED` 可用 / `DISABLED` 停用（忽略大小写）；新建缺省 `ENABLED`，更新缺省保持原状态 |
+| `sortOrder` | integer | 可选，-9999–9999，越小越靠前；新建缺省 0，更新缺省保持原值 |
+
+**创建预约请求字段（`CreateMeetingBookingRequest`）**
+
+| 字段 | 类型 | 约束 |
+|---|---|---|
+| `roomId` | integer | 必填，正整数；会议室不存在 `404/40400` |
+| `title` | string | 必填，trim 后 1–100 字符 |
+| `purpose` | string | 可选，≤500 字符；空白存 `null` |
+| `attendeeCount` | integer | 可选，1–500 且不得超过会议室容量（超容量 `400/40000`，消息含容量） |
+| `startTime` | string | 必填，ISO 本地时间 `yyyy-MM-ddTHH:mm:ss`；必须晚于当前服务器时间 |
+| `endTime` | string | 必填，ISO 本地时间；必须晚于 `startTime`；单次预约时长不超过 12 小时 |
+
+**冲突、状态与并发口径**
+
+- **时间冲突**：同一会议室、仅 `BOOKED` 预约按半开区间 `[start_time, end_time)` 判断；`existing.start_time < newEnd AND existing.end_time > newStart` 即冲突，返回 `409/40900`，消息形如 `该时间段与已有预约冲突（09:00-10:00），请选择其他时间`；相邻端点（前一场结束=后一场开始）允许；`CANCELLED` 不占用时段。
+- **并发防超订**：创建事务先 `SELECT ... FROM meeting_room WHERE id=? FOR UPDATE`，再执行同样带 `FOR UPDATE` 的冲突查询，将同一会议室并发创建串行化（MySQL REPEATABLE READ 下普通快照读存在双成功风险）；`MeetingBookingMapper.xml#selectConflictingBooking` 的 `FOR UPDATE` 不可删除。
+- **状态与停用**：`meeting_room.status` 为 `ENABLED/DISABLED`，不物理删除；停用会议室不可新预约（`409/40900`「会议室已停用，暂不可预约」），已有预约仍可查询与取消；停用不修改已有预约。预约状态 `BOOKED → CANCELLED`，取消使用 `WHERE id=? AND status='BOOKED'` 条件更新，并发取消按幂等返回最新已取消记录；`reason` trim 后空串存 `null`。
+- **编号与时间**：`bookingNo=MB-yyyyMMdd-8位大写十六进制`（唯一键兜底，极低概率冲突返回 `409/40900`「预约号生成冲突，请重试」）；`organizerName` 为创建时 `COALESCE(NULLIF(real_name,''), username)` 快照；服务端统一秒精度 `LocalDateTime.now().withNano(0)`；列表/详情的时间均按服务端本地时区（Asia/Shanghai）序列化为无偏移 ISO 本地时间。
+- **响应结构**：`MeetingRoomView` 字段 `id,name,location,capacity,equipment,description,status,sortOrder,createdAt,updatedAt`；`MeetingRoomAvailability` 字段 `roomId,roomName,location,capacity,equipment,roomStatus,date,bookings[{id,bookingNo,title,organizerName,startTime,endTime}]`；`MeetingBookingView` 字段 `id,bookingNo,roomId,roomName,roomLocation,roomCapacity,title,purpose,attendeeCount,organizerId,organizerName,startTime,endTime,status,cancelledAt,cancelledBy,cancelReason,createdAt,updatedAt`。
+- **公共错误**：未认证 `401/40100`；缺少对应权限 `403/40300` 且不写操作日志；路径 `id` 非正整数、分页/筛选参数越界或超长 `400/40001`；资源不存在 `404/40400`；名称/预约号/时段/停用冲突 `409/40900`；请求字段业务校验失败 `400/40000`。
+- **数据表**：Flyway **V10** `V10__init_meeting_booking.sql`，新增 `meeting_room`（唯一键 `uk_meeting_room_name`、索引 `idx_meeting_room_status`、容量/状态/长度 CHECK）与 `meeting_booking`（唯一键 `uk_meeting_booking_no`、`room_id` 外键、时间/标题/人数/状态/取消一致性 CHECK、三个查询索引）。
+
+完整设计、前端交互与验证口径见 `docs/MEETING_ROOMS.md`。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -2149,3 +2213,16 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 前端验证：`pnpm type-check`（`vue-tsc -b`）通过；`pnpm test` 19 个测试文件 **132/132 PASS**（原 107 + `api/__tests__/announcements.spec.ts` 4 + `announcement-presenter.spec.ts` 6 + `AnnouncementCenterView.spec.ts` 15 = 25 项）；`pnpm build` 通过（`AnnouncementCenterView` 懒加载分包 JS 52.32 KB、CSS 29.51 KB）。
 - 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite + Edge headless CDP，临时 19100–19199 段 RBAC 与 3 个账号、16 张截图）：**60/60 断言 PASS、0 未捕获异常、0 `console.error`、0 浏览器错误日志、0 API 4xx/5xx**。覆盖经理登录落地公告中心、空态、新建弹窗本地校验、创建草稿、管理列表草稿状态/置顶/重要、编辑回填与保存、发布确认/接收人 3/已读 1/已读率 33.33%、统计弹窗总数/已读/未读/已读率与接收人筛选（未读 2 行、关键词命中 1 人）、读者 1 仅阅读视图与打开未读自动已读/概览刷新、读者 2 一键已读、经理 API 创建并发布紧急公告触发读者 2 实时 SSE Toast（标题/「新公告」/「查看公告」）、点击 Toast 跳转 `/announcements` 并刷新可见 2 条已发布公告（紧急未读）、经理下架填写原因与状态/动作校验、经理创建并删除临时草稿、读者全部已读后经理端统计更新为 100.00%、390×844 暗色主题 `data-theme=dark` 下管理/阅读/统计弹窗/编辑弹窗无横向溢出且截图通过、桌面与移动端真实点击均验证面板可见性。
 - 清理：临时后端/Vite/Edge 已停止；19100–19199 段 E2E RBAC、`cms_notice`/`cms_notice_read`、`sys_oper_log` 模块“公告管理”、`sys_login_log` 临时账号、19000–19099 后端 IT 数据均已清理；最终执行 `docker compose down`（保留命名卷），确认 3307/6379/9000/9001/8080/5173/9333 端口空闲；删除 `.tmp-task71/`、`announcement-it.log` 等临时文件。完整设计与前端说明见 `docs/ANNOUNCEMENTS.md`。
+
+### 7.22 Task7.2（会议室预约与时间冲突校验）
+
+- Flyway 升至 **V10**（`V10__init_meeting_booking.sql`：`meeting_room` 会议室主表 + `meeting_booking` 预约记录表，InnoDB + utf8mb4_0900_ai_ci；唯一键 `uk_meeting_room_name`/`uk_meeting_booking_no`，`room_id` 外键 `fk_meeting_booking_room`，容量/状态/长度/时间/参会人数/取消一致性 CHECK，`idx_meeting_room_status` 与 3 个预约查询索引）；OpenAPI 升至 `v0.16.0`，新增 10 个接口（§4.27）与 6 个按钮权限 `collaboration:meeting:{room:list,room:manage,booking:list,booking:manage,booking:create,booking:cancel}`；不新增菜单/权限种子（留 Task10.2）。
+- 后端实现：`oa-collaboration` 新增 `meeting` 包（实体/DTO/Mapper/XML/`MeetingConstants`/`MeetingRoomService`/`MeetingBookingService`）；`oa-boot` 新增 `MeetingRoomController`（6 接口）、`MeetingBookingController`（4 接口）与 3 个请求 DTO；写操作记 `@OperationLog` 模块“会议室管理”/“会议室预约”，读接口不记日志；10 个既有 `*HttpIT` 的 17 处版本断言同步至 `v0.16.0`。
+- 关键并发修复：`MeetingBookingMapper.xml#selectConflictingBooking` 末尾追加 `FOR UPDATE`，配合创建事务中的 `selectRoomByIdForUpdate` 会议室行锁，在 MySQL REPEATABLE READ 下阻止两个并发事务同时判定无冲突后双写入；相邻端点允许、已取消不占用、停用不可新预约、单次最长 12 小时。
+- 后端验证：`.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **289/289 PASS**（新增 `MeetingServiceTest` 15）；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（15 个测试类）**84/84 PASS**（新增 `MeetingRoomHttpIT` 4/4，既有 14 类 80/80）；重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- `MeetingRoomHttpIT` 覆盖：OpenAPI `v0.16.0` 与 Flyway V10 结构契约；会议室新建/列表/管理端/详情/更新与停用/启用/重复名称 `409/40900`/权限 `403/40300` 不写日志/参数校验 `400/40001`；预约创建编号格式与预约人快照、时间重叠 `409/40900`、相邻端点允许、取消与释放时段、重复取消幂等、停用会议室不可预约、参会人数超容量、超过 12 小时、开始时间早于当前、`scope=MINE/ALL` 隔离与 `booking:manage` 校验、关键词/状态/日期筛选分页、他人详情与取消越权 `403/40300`、操作日志字段。
+- 前端实现：新增 `api/meetings.ts`（类型 + 10 个 API 函数、`AbortSignal`、空筛选/`ALL` 省略）、`components/meetings/meeting-presenter.ts`（权限/枚举/格式化/校验/payload/错误判定）、`MeetingPagination.vue`、`MeetingBookingModal.vue`、`MeetingRoomModal.vue`、`views/MeetingRoomView.vue`（预约会议室 / 我的预约 / 管理三页签；关键字查询重置、按日期刷新占用、冲突错误横幅保留表单、详情与取消原因、管理端全部会议室新建/编辑/快捷启停与全部预约筛选/取消；无权限空态、骨架、失败重试、390px 无横向溢出、暗色令牌）；`api/index.ts` 导出会议 API；`router/menuRegistry.ts` 映射 `meetings/index`、`meeting-rooms/index`；`layouts/navigation.ts` 增加 `CalendarDays` 图标。
+- 真实浏览器回归修复：`meeting-presenter.ts` 中 `RoomFormState.capacity`、`RoomFormState.sortOrder`、`BookingFormState.attendeeCount` 改为 `string | number` 并在校验时 `String(... ?? '').trim()`，修复 `<input type="number">` 的 Vue `v-model` 自动转 number 后调用 `.trim()` 抛出 `TypeError` 的真实缺陷；`meeting-presenter.spec.ts` 增加对应回归用例。
+- 前端验证：`pnpm type-check` 通过；`pnpm test` 21 个测试文件 **152/152 PASS**（新增 `MeetingRoomView.spec.ts` 9 项、`meeting-presenter.spec.ts` 11 项含数字兼容回归）；`pnpm build` 通过（`MeetingRoomView` 分包 JS 56.76 kB / gzip 14.59 kB）。
+- 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite 5173 + Edge headless CDP，临时 19300–19399 段 RBAC/账号/会议室与 13 张临时截图后删除）：**19/19 步骤 PASS**、pageErrors=0、唯一 consoleError 为预期 409 网络日志、无其他 API 4xx/5xx。覆盖预约人甲创建 09:00–10:00、09:30–10:30 冲突返回 409 且弹窗红色横幅可见并保留标题/表单、改 10:00–11:00 相邻时段成功、我的预约筛选/重置/详情/取消（原因「会议改期」）与取消后释放时段、日期切换刷新占用为空、会议管理员 3 页签/全部预约筛选/取消他人、新建/编辑「竹影会议室」并快捷停用/启用、仅菜单无功能权限账号空态且无页签、390×844 无横向溢出、暗色主题令牌生效。
+- 清理：临时后端/Vite/Edge 已停止；19300–19399 段 RBAC（用户/角色/菜单/部门及关联）、`meeting_booking`、`meeting_room`、`sys_oper_log`（E2E 用户/会议室）、`sys_login_log` 临时账号均清理为 0；Redis `oa:auth:*` 28 键删除；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001/8080/5173/9333 空闲；删除 `.tmp-task72/`、`meeting-it.log`。完整设计与前端说明见 `docs/MEETING_ROOMS.md`。

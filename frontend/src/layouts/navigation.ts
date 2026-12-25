@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import {
   BookOpen,
+  CalendarDays,
   Circle,
   ClipboardCheck,
   FileText,
@@ -37,6 +38,7 @@ export interface ShellNavGroup {
 /** 图标注册表：sys_menu.icon 填 Lucide 图标组件名（PascalCase），未命中回退 Circle。 */
 const ICON_MAP: Record<string, Component> = {
   BookOpen,
+  CalendarDays,
   Circle,
   ClipboardCheck,
   FileText,

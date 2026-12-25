@@ -1,6 +1,6 @@
 # 数据库设计（ER）
 
-> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）+ `V7__init_expense_application.sql`（`biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 3 张报销业务表）+ `V8__init_purchase_and_seal_application.sql`（`wf_process_variable` 类型约束扩展 `LIST`；`biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 3 张采购/用印业务表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
+> 当前基线：Flyway `V1__init_baseline.sql`（`sys_config`）+ `V2__init_rbac.sql`（认证与 RBAC 六表）+ `V3__init_audit_log.sql`（登录日志与操作日志两表）共 9 张 `sys_*` 表 + `V4__init_workflow_tracking.sql`（`wf_business_binding`、`wf_process_variable`、`biz_approval_record` 3 张工作流追踪表）+ `V5__init_form_definition.sql`（`wf_form_definition` 动态表单定义表）+ `V6__init_leave_application.sql`（`leave_balance`、`biz_leave_apply`、`biz_leave_apply_detail` 3 张请假业务表）+ `V7__init_expense_application.sql`（`biz_expense_apply`、`biz_expense_item`、`biz_expense_invoice` 3 张报销业务表）+ `V8__init_purchase_and_seal_application.sql`（`wf_process_variable` 类型约束扩展 `LIST`；`biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 3 张采购/用印业务表）+ `V9__init_announcement.sql`（`cms_notice`、`cms_notice_read` 2 张公告表）+ `V10__init_meeting_booking.sql`（`meeting_room`、`meeting_booking` 2 张会议室与预约表）；Flowable 8.0.0 引擎表 `ACT_*`（39 张）由 Flowable 在启动时自动创建/升级，不由 Flyway 管理（详见 §3.9 与 `docs/FLOWABLE.md`）。
 > 迁移脚本位于 `backend/oa-boot/src/main/resources/db/migration/`，OA 业务表结构以迁移脚本为准，禁止手工改库不入脚本；Flowable 引擎表由引擎 schema 版本（`ACT_GE_PROPERTY.schema.version=8.0.0.0`）管理。
 
 ## 1. RBAC 实体关系
@@ -550,6 +550,49 @@ V9 新增，一条 `(notice_id, user_id)` 唯一回执对应一个用户对一�
 
 索引/约束：唯一键 `uk_cms_notice_read_notice_user(notice_id, user_id)`；普通索引 `idx_cms_notice_read_user(user_id, read_at)`；外键 `fk_cms_notice_read_notice`。统计口径：接收人 = 当前启用且未删除 `sys_user`，`readRate = round(readCount / totalRecipients × 100, 2)`；不持久化 `msg_message` 消息中心。
 
+### 3.26 `meeting_room` 会议室主表（Task7.2）
+
+V10 新增，保存会议室资料与启停状态；不物理删除，停用用 `DISABLED` 表示。
+
+| 列名 | 类型 | 约束/默认 | 说明 |
+|---|---|---|---|
+| `id` | BIGINT UNSIGNED | PK AUTO_INCREMENT | 主键 |
+| `name` | VARCHAR(64) | NOT NULL, UNIQUE `uk_meeting_room_name`, CHECK 1–64 字符 | 会议室名称（全局唯一） |
+| `location` | VARCHAR(128) | NOT NULL, CHECK 1–128 字符 | 位置（楼栋/楼层/房间号） |
+| `capacity` | INT UNSIGNED | NOT NULL, CHECK 1–500 | 容纳人数 |
+| `equipment` | VARCHAR(255) | NULL | 设备说明（电视、白板、视频会议等） |
+| `description` | VARCHAR(500) | NULL | 补充说明 |
+| `status` | VARCHAR(16) | NOT NULL DEFAULT `ENABLED`, CHECK `ENABLED/DISABLED` | 可用 / 停用（停用不可新预约，不影响已有预约） |
+| `sort_order` | INT | NOT NULL DEFAULT 0 | 排序值（越小越靠前；服务层校验 -9999–9999） |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | `created_by NOT NULL`, `updated_by NULL` | 创建/更新人 |
+| `created_at` / `updated_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP（`updated_at` ON UPDATE） | 创建/更新时间 |
+
+索引：`idx_meeting_room_status(status, sort_order, id)` 支撑启用会议室列表排序与管理端筛选。
+
+### 3.27 `meeting_booking` 会议室预约记录表（Task7.2）
+
+V10 新增；同一会议室、状态 `BOOKED` 的预约按半开区间 `[start_time, end_time)` 由服务层校验不重叠，并通过对 `meeting_room` 行和冲突查询加 `FOR UPDATE` 串行化并发创建。
+
+| 列名 | 类型 | 约束/默认 | 说明 |
+|---|---|---|---|
+| `id` | BIGINT UNSIGNED | PK AUTO_INCREMENT | 主键 |
+| `booking_no` | VARCHAR(32) | NOT NULL, UNIQUE `uk_meeting_booking_no` | 预约编号 `MB-yyyyMMdd-8位大写十六进制` |
+| `room_id` | BIGINT UNSIGNED | NOT NULL, FK `fk_meeting_booking_room` → `meeting_room(id)` | 会议室 ID |
+| `title` | VARCHAR(100) | NOT NULL, CHECK 1–100 字符 | 会议主题 |
+| `purpose` | VARCHAR(500) | NULL | 会议说明/用途 |
+| `attendee_count` | INT UNSIGNED | NULL, CHECK 1–500 | 参会人数（可选，另由服务层校验不超过会议室容量） |
+| `organizer_id` | BIGINT UNSIGNED | NOT NULL | 预约人用户 ID |
+| `organizer_name` | VARCHAR(64) | NOT NULL | 预约人显示名快照（`COALESCE(NULLIF(real_name,''), username)`） |
+| `start_time` | DATETIME | NOT NULL | 预约开始时间（含） |
+| `end_time` | DATETIME | NOT NULL, CHECK `end_time > start_time` | 预约结束时间（不含） |
+| `status` | VARCHAR(16) | NOT NULL DEFAULT `BOOKED`, CHECK `BOOKED/CANCELLED` | 已预约 / 已取消 |
+| `cancelled_at` | DATETIME | NULL；CHECK `status='BOOKED' OR cancelled_at IS NOT NULL` | 取消时间 |
+| `cancelled_by` | BIGINT UNSIGNED | NULL | 取消操作人用户 ID |
+| `cancel_reason` | VARCHAR(200) | NULL | 取消原因（可选） |
+| `created_by` / `updated_by` | BIGINT UNSIGNED | `created_by NOT NULL`, `updated_by NULL` | 创建/更新人 |
+| `created_at` / `updated_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP（`updated_at` ON UPDATE） | 创建/更新时间 |
+
+索引：`idx_meeting_booking_room_time(room_id, status, start_time, end_time)`（冲突/占用查询）、`idx_meeting_booking_organizer(organizer_id, start_time)`（我的预约）、`idx_meeting_booking_start(status, start_time)`（分页筛选）。冲突口径：`existing.start_time < newEnd AND existing.end_time > newStart`，相邻端点允许，已取消不占用。
 ## 4. 与后续子任务的衔接
 
 - **Task3.2 登录与鉴权**：按 `username` 查询 `sys_user`（`deleted = 0 AND status = 1`），校验 `password` 哈希；通过 `sys_user_role` + `sys_role` 装载启用角色与数据权限范围，登录成功更新 `last_login_at`、`last_login_ip`。
@@ -564,11 +607,12 @@ V9 新增，一条 `(notice_id, user_id)` 唯一回执对应一个用户对一�
 - **Task5.3 报销申请（已完成）**：新增 §3.17–§3.19 三张表与 `ExpenseAmountCalculator`/`ExpenseInvoiceService`/`ExpenseApplicationService`/`ExpenseApplicationController` 6 个操作（5 个路径）；提交按明细服务端汇总金额写入主子表，先上传发票元数据（MinIO 存对象）再在提交时原子绑定并同事务启动 `expenseFlow` 流程（>5000 经部门负责人后流转财务，否则部门审批后直接结束），`Idempotency-Key` 重放不重复写库/绑定/启动；列表/详情经 `@DataPermission(table="biz_expense_apply")` 按 `created_by`/`dept_id` 过滤，已绑定发票下载按所属报销申请数据权限校验；权限 `business:expense:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调已由 Task5.5 实现（流程终态自动更新 `status`，`payment_status` 保持 `UNPAID`）；`payment_status` 打款流转与前端报销页留待后续任务。详见 `docs/EXPENSE.md`。
 - **Task5.4 采购/用印申请（已完成）**：新增 §3.20–§3.22 三张表与 §3.23 `wf_process_variable` 类型扩展；`PurchaseApplicationService`/`SealApplicationService`/`PurchaseApplicationController`/`SealApplicationController` 各 3 个接口（共 6 路径）；采购按明细「数量 × 单价」计算行金额并汇总写入主子表，用印写入单表；两者均预留归档编号 `archive_no`（`ARC-` + 单号），提交同事务启动 `purchaseFlow`/`sealFlow`（部门负责人 → 财务并行多实例会签全员同意 → `${highAmount}` 决定是否总经理审批，阈值默认 `50000.00` 严格大于），`Idempotency-Key` 重放不重复写库/启动；列表/详情经 `@DataPermission(table="biz_purchase_apply"/"biz_seal_apply")` 过滤；权限 `business:purchase:list/create`、`business:seal:list/create`，写操作记 `@OperationLog`，无种子数据。审批回调、状态自动更新与审批通过时 `archived_at` 归档写入已由 Task5.5 实现（驳回/撤回不归档），前端页面留待后续任务。详见 `docs/PROCUREMENT.md` 与 `docs/CALLBACK.md`。
 - **Task7.1 公告通知（已完成）**：新增 §3.24–§3.25 `cms_notice`/`cms_notice_read` 两表与 V9 迁移；`AnnouncementService` 实现公告草稿→发布→下架/逻辑删除状态机、发布人自动已读、幂等标记已读/一键已读、概览、管理列表、已读/未读统计与接收人分页；`AnnouncementController` 提供 13 个接口与 7 个 `collaboration:announcement:*` 权限，写操作记“公告管理”操作日志；发布后 `afterCommit` 经 Task6.5 SSE 通道推送 `ANNOUNCEMENT_PUBLISHED`（排除发布人）。不创建 `msg_message`，菜单/权限种子留 Task10.2。详见 `docs/ANNOUNCEMENTS.md` 与 `docs/API.md` §4.26。
-- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`、`business:expense:list/create`、`business:purchase:list/create`、`business:seal:list/create`、`collaboration:announcement:list/manage/create/update/publish/delete/stats` 及公告中心菜单）及两张关联表授权记录。
+- **Task7.2 会议室预约（已完成）**：新增 §3.26–§3.27 `meeting_room`/`meeting_booking` 两表与 V10 迁移；`MeetingRoomService` 维护启用/停用会议室、唯一名称与指定日期占用时段，`MeetingBookingService` 实现预约创建（开始晚于当前、单次≤12 小时、参会人数≤容量、停用不可预约）、半开区间冲突校验（重叠 `409/40900`、相邻端点允许）、分页/详情（本人或 `collaboration:meeting:booking:manage`）与取消（本人或管理权限，取消释放时段、重复取消幂等）；`MeetingRoomController` 6 接口与 `MeetingBookingController` 4 接口，共 6 个 `collaboration:meeting:*` 权限，写操作记“会议室管理”/“会议室预约”操作日志；创建事务对会议室行加 `FOR UPDATE` 且冲突查询带 `FOR UPDATE`，防止并发双成功。无审批流/SSE 集成，菜单与权限种子留 Task10.2。详见 `docs/MEETING_ROOMS.md` 与 `docs/API.md` §4.27。
+- **Task10.2 演示数据**：初始化部门树（含 `ancestors` 与 `leader_user_id`）、五个角色（对应员工/部门主管/财务/总经理/系统管理员）、演示用户（密码仅为 BCrypt 哈希）、菜单与按钮权限（含 `system:log:list`、流程管理相关按钮权限、`business:form:list/create/publish`、`business:leave:list/create/cancel`、`business:expense:list/create`、`business:purchase:list/create`、`business:seal:list/create`、`collaboration:announcement:list/manage/create/update/publish/delete/stats`、`collaboration:meeting:room:list/room:manage/booking:list/booking:manage/booking:create/booking:cancel` 及公告中心、会议室预约菜单）及两张关联表授权记录。
 
 ## 5. 迁移与验证
 
-- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`、`V7__init_expense_application.sql`、`V8__init_purchase_and_seal_application.sql`、`V9__init_announcement.sql`
+- 迁移脚本：`backend/oa-boot/src/main/resources/db/migration/V2__init_rbac.sql`、`V3__init_audit_log.sql`、`V4__init_workflow_tracking.sql`、`V5__init_form_definition.sql`、`V6__init_leave_application.sql`、`V7__init_expense_application.sql`、`V8__init_purchase_and_seal_application.sql`、`V9__init_announcement.sql`、`V10__init_meeting_booking.sql`
 - 依赖前置：`V1__init_baseline.sql`（`sys_config`）
 - 2026-12-23 在 MySQL 8.4.13 实测：Flyway 从 V1 增量迁移至 V3（`Migrating schema oa to version "3 - init audit log"`），`flyway_schema_history` 显示 V1/V2/V3 均 `success=1`；应用启动与 `GET /api/v1/baseline` 正常。
 - 结构验证：V2 六表与 V3 两表均为 InnoDB + utf8mb4_0900_ai_ci；V3 两表含 2 个主键、8 个二级索引与 3 个 CHECK 约束（登录结果、操作结果、操作类型枚举）。
@@ -582,3 +626,4 @@ V9 新增，一条 `(notice_id, user_id)` 唯一回执对应一个用户对一�
 - 2026-12-24 采购/用印申请实测（Task5.4）：Flyway 增量应用 `V8__init_purchase_and_seal_application.sql`，新增 `biz_purchase_apply`、`biz_purchase_item`、`biz_seal_apply` 三张表（InnoDB + utf8mb4_0900_ai_ci、6 个唯一键共 8 个唯一键列、1 个 `ON DELETE CASCADE` 外键、11 个表级 CHECK 约束），并将 `chk_wf_process_variable_type` 扩展包含 `LIST`；`PurchaseSealApplicationHttpIT` 6/6 与全量 `*HttpIT`（10 个测试类）57/57 验证采购主子表与金额汇总、用印低/高额分支与空合同金额、财务两人并行会签全员同意、阈值边界（50000.01 进总经理、恰好 50000.00 跳过）、流程启动失败整体回滚与同键重试、数据权限与过滤分页；测试后三表、13000 段临时 RBAC、工作流追踪/Flowable 业务表与日志均为 0 行，Redis `oa:*` 无残留，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173 均空闲，命名卷保留）。
 - 2026-12-24 审批终态回调实测（Task5.5）：无新增表/列与 Flyway 迁移（仍 V1–V8），状态与归档时间沿用既有列由回调同事务更新；`WorkflowBusinessCallbackHttpIT` 5/5 与全量 `*IT`（13 类）76/76 验证请假终态状态与年假 `frozen_days ↔ used_days` 结算/释放/销假恢复、报销终态且 `payment_status` 保持 `UNPAID`、采购/用印终态与审批通过写 `archived_at`（驳回/撤回为空）、年假余额异常 409 整笔回滚且同幂等键重试成功；测试后业务表、14000 段临时 RBAC、追踪表、Flowable 运行/历史/部署表与日志表均为 0 行，Redis `oa:*` 0 个，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173 均空闲，命名卷保留）。
 - 2026-12-25 公告通知实测（Task7.1）：Flyway 增量应用 `V9__init_announcement.sql`，新增 `cms_notice`、`cms_notice_read` 两表（InnoDB + utf8mb4_0900_ai_ci，2 个唯一键、1 个 `ON DELETE CASCADE` 外键、8 个表级 CHECK 约束）；`AnnouncementHttpIT` 4/4 与全量 `*IT`（14 类）80/80 验证公告生命周期、发布人自动已读、读者隔离、幂等已读/一键已读、统计口径与接收人分页、状态冲突/权限/审计/OpenAPI `v0.15.0` 及 V9 结构契约；测试后 `cms_notice`/`cms_notice_read`、19000–19099/19100–19199 临时段 RBAC、公告操作日志与临时登录日志均清理复核为 0，Redis 无残留，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留）。
+- 2026-12-25 会议室预约实测（Task7.2）：Flyway 增量应用 `V10__init_meeting_booking.sql`，新增 `meeting_room`、`meeting_booking` 两表（InnoDB + utf8mb4_0900_ai_ci，2 个唯一键、1 个外键、9 个 CHECK 约束）；`MeetingRoomHttpIT` 4/4 与全量 `*IT`（15 类）84/84 验证会议室 CRUD/启停/唯一名、占用时段、预约编号与预约人快照、时段重叠 `409/40900`、相邻端点允许、取消释放与幂等、停用不可预约、容量/时长/开始时间校验、`scope=MINE/ALL` 隔离、权限/审计/OpenAPI `v0.16.0` 及 V10 结构契约；测试后 `meeting_room`/`meeting_booking`、19000–19399 临时段 RBAC、会议室操作日志与临时登录日志均清理复核为 0，Redis 无残留，容器已 `docker compose down`（3307/6379/9000/9001/8080/5173/9333 空闲，命名卷保留）。

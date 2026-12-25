@@ -120,3 +120,28 @@ export type {
   AnnouncementSummary,
   SaveAnnouncementPayload,
 } from './announcements'
+export {
+  cancelMeetingBookingApi,
+  createMeetingBookingApi,
+  createMeetingRoomApi,
+  getMeetingBookingApi,
+  getMeetingRoomApi,
+  getMeetingRoomAvailabilityApi,
+  listManageMeetingRoomsApi,
+  listMeetingBookingsApi,
+  listMeetingRoomsApi,
+  updateMeetingRoomApi,
+} from './meetings'
+export type {
+  CreateMeetingBookingPayload,
+  MeetingBookingQuery,
+  MeetingBookingScope,
+  MeetingBookingSlot,
+  MeetingBookingStatus,
+  MeetingBookingStatusFilter,
+  MeetingBookingView,
+  MeetingRoomAvailability,
+  MeetingRoomStatus,
+  MeetingRoomView,
+  SaveMeetingRoomPayload,
+} from './meetings'

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.collaboration.meeting.mapper.MeetingBookingMapper">
+
+    <sql id="ViewColumns">
+        b.id,
+        b.booking_no,
+        b.room_id,
+        r.name AS room_name,
+        r.location AS room_location,
+        r.capacity AS room_capacity,
+        b.title,
+        b.purpose,
+        b.attendee_count,
+        b.organizer_id,
+        b.organizer_name,
+        b.start_time,
+        b.end_time,
+        b.status,
+        b.cancelled_at,
+        b.cancelled_by,
+        b.cancel_reason,
+        b.created_at,
+        b.updated_at
+    </sql>
+
+    <select id="selectActiveUser" resultType="com.oa.collaboration.meeting.mapper.MeetingUserRow">
+        SELECT u.id AS user_id,
+               u.username,
+               COALESCE(NULLIF(u.real_name, ''), u.username) AS real_name
+        FROM sys_user u
+        WHERE u.id = #{userId}
+          AND u.deleted = 0
+          AND u.status = 1
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveById" resultType="com.oa.collaboration.meeting.entity.MeetingBooking">
+        SELECT id, booking_no, room_id, title, purpose, attendee_count, organizer_id, organizer_name,
+               start_time, end_time, status, cancelled_at, cancelled_by, cancel_reason,
+               created_by, updated_by, created_at, updated_at
+        FROM meeting_booking
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectConflictingBooking" resultType="com.oa.collaboration.meeting.entity.MeetingBooking">
+        SELECT id, booking_no, room_id, title, purpose, attendee_count, organizer_id, organizer_name,
+               start_time, end_time, status, cancelled_at, cancelled_by, cancel_reason,
+               created_by, updated_by, created_at, updated_at
+        FROM meeting_booking
+        WHERE room_id = #{roomId}
+          AND status = 'BOOKED'
+          AND start_time &lt; #{endTime}
+          AND end_time &gt; #{startTime}
+        ORDER BY start_time ASC, id ASC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="selectBookingPage" resultType="com.oa.collaboration.meeting.mapper.MeetingBookingRow">
+        SELECT <include refid="ViewColumns"/>
+        FROM meeting_booking b
+        JOIN meeting_room r ON r.id = b.room_id
+        <where>
+            <if test="organizerId != null">
+                AND b.organizer_id = #{organizerId}
+            </if>
+            <if test="roomId != null">
+                AND b.room_id = #{roomId}
+            </if>
+            <if test="status != null and status != ''">
+                AND b.status = #{status}
+            </if>
+            <if test="dayStart != null and dayEnd != null">
+                AND b.start_time &gt;= #{dayStart}
+                AND b.start_time &lt; #{dayEnd}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (b.booking_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR b.title LIKE CONCAT('%', #{keyword}, '%')
+                     OR b.purpose LIKE CONCAT('%', #{keyword}, '%')
+                     OR b.organizer_name LIKE CONCAT('%', #{keyword}, '%')
+                     OR r.name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY b.start_time DESC, b.id DESC
+    </select>
+
+    <select id="selectBookingRowById" resultType="com.oa.collaboration.meeting.mapper.MeetingBookingRow">
+        SELECT <include refid="ViewColumns"/>
+        FROM meeting_booking b
+        JOIN meeting_room r ON r.id = b.room_id
+        WHERE b.id = #{id}
+    </select>
+
+    <select id="selectSlots" resultType="com.oa.collaboration.meeting.dto.MeetingBookingSlot">
+        SELECT b.id,
+               b.booking_no,
+               b.title,
+               b.organizer_name,
+               b.start_time,
+               b.end_time
+        FROM meeting_booking b
+        WHERE b.room_id = #{roomId}
+          AND b.status = 'BOOKED'
+          AND b.start_time &lt; #{dayEnd}
+          AND b.end_time &gt; #{dayStart}
+        ORDER BY b.start_time ASC, b.id ASC
+    </select>
+
+    <update id="cancelBooking">
+        UPDATE meeting_booking
+        SET status = 'CANCELLED',
+            cancelled_at = #{now},
+            cancelled_by = #{operatorId},
+            cancel_reason = #{reason},
+            updated_by = #{operatorId},
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND status = 'BOOKED'
+    </update>
+
+</mapper>
