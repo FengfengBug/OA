@@ -114,8 +114,8 @@ router.beforeEach(async (to) => {
     return auth.firstAccessiblePath
   }
   if (routesChanged) {
-    // 当前地址可能刚被注册为动态路由（此前匹配到 404 兜底），重新解析一次
-    return { path: to.fullPath, replace: true }
+    // 当前地址可能刚被注册为动态路由（此前匹配到 404 兜底），重新解析一次并保留 query/hash
+    return { path: to.path, query: to.query, hash: to.hash, replace: true }
   }
   return true
 })

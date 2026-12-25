@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task9 测试与质量
-- 当前子任务：Task9.1
+- 当前子任务：Task9.2
 - 状态：已完成待审批
-- 最近更新：2026-12-25 22:14
+- 最近更新：2026-12-25 22:40
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -47,8 +47,9 @@
   - [x] Task8.3 背景极光、噪点、模块变色、数字 spring 计数：`tokens.css` 新增 180×180 灰度 SVG 噪点纹理 `--env-noise-texture`（强度复用 `--env-noise-opacity` 暗 0.025/亮 0.02）；`AppShell.vue` 双层极光（24s 主层 + 28.8s 面纱层 `calc(var(--duration-ambient) * 1.2)`）、`::before` 网格遮罩、`::after` 噪点（soft-light）、`data-testid="app-ambient"`；`LoginView.vue` 24s 极光漂移 + `::before` 噪点 + 保留网格；新增 `components/dashboard/spring-number.ts`（二阶弹簧 stiffness 300 / damping 28 / mass 1、半隐式欧拉 ≤4ms 子步进、dt≤0.05s、epsilon 0.005 吸附）与 `SpringNumber.vue`（rAF、fallback、`animated`、`formatKey` 归零/同单位续接、`data-settled`/`data-animating`、终值 `aria-label`、卸载取消帧）；`dashboard-presenter.ts` 新增 `resolveApprovalDurationCounter`；`DashboardView.vue` 4 张 KPI 改为 `SpringNumber`、4 个面板新增专属类与双色 token/26s 交叉呼吸、KPI 22s 顶栏变色 + 24s 光斑、eyebrow `TASK 8.3`、`prefers-reduced-motion` 关闭全部环境/模块动画且数字直接吸附；无后端/接口/迁移改动（OpenAPI 保持 `v0.19.0`、Flyway V12）；前端新增/扩展测试 12 项，全量 **33 文件 233/233 PASS**、`type-check`、`build` 通过（`DashboardView` chunk 604.12 kB / gzip 203.73 kB、CSS 22.14 kB，>500 kB 警告留 Task8.4）；Edge 真实浏览器 E2E **63/63 PASS**（0 异常/0 console.error/0 非 2xx API）；文档 `DASHBOARD.md`、`PROGRESS.md` 同步
   - [x] Task8.4 微交互打磨与性能预算检查：新增 `components/dashboard/echarts-loader.ts`（动态 import + 单次 `use` 注册 Bar/Line/Pie、Grid/Legend/Title/Tooltip、SVGRenderer，Promise 缓存/失败重置），`EChartCanvas.vue` 改为异步加载（`data-chart-state=loading/ready/error`，加载中显示“图表加载中…”占位与 `aria-busy`，失败显示降级文案、`重试`按钮与刷新提示，加载中 option 更新应用最新值，`loadToken`/`disposed` 防竞态）；`DashboardView.vue` KPI 卡新增 `.kpi-card__spotlight` 鼠标追踪柔光（`--kpi-pointer-x/y`，触摸与 reduced-motion 跳过）、悬停图标上浮放大 + 背景增亮、4 个 GlassSurface 面板启用 `glow` 鼠标追踪、刷新图标加载时 `.is-spinning` 旋转 0.9s、reduced-motion 关闭过渡/位移/动画并覆盖预设芯片/输入框/按压缩放；`GlassSurface.vue` 触摸与 reduced-motion 跳过指针坐标写入并处理 `pointercancel`；eyebrow `TASK 8.4`；无后端/接口/迁移改动（OpenAPI 保持 `v0.19.0`、Flyway V12）；前端测试 **238/238**（新增 5 项）、`type-check`、`build` 通过（`DashboardView` JS 46.48 kB / gzip 14.53 kB、CSS 24.99 kB / gzip 4.17 kB，无 >500 kB chunk 警告）；Edge 真实浏览器 E2E **39/39 PASS**（玻璃 6 个、关键帧动画 18 个且模块动画 16 个全在伪元素、DOM 713 节点、Lenis `scrollY=318`、390px 排行表容器内横滚 `0→35` 且页面纵向不动、reduced-motion 0 动画/原生滚动/数字仅旧值-占位-新终值且 30 天筛选后 `1.56 小时 / 100.00% / ¥4,600.00 / 20.00%`/图表立即可用、访客无权限 0 看板请求、0 异常/0 console.error/0 非 2xx）；文档 `DASHBOARD.md`、`PROGRESS.md` 同步（2026-12-25 21:54 重新执行并复测）
   - [x] Task9.1 后端单元测试与集成测试：工作流、权限、业务回调：无生产代码/接口/迁移改动（Flyway V12、OpenAPI v0.19.0）；新增/扩展 6 个单元测试类（+12 项：`RbacQueryServiceTest` 6→8、`AuthServiceTest` 4→7、`WorkflowServiceTest` 26→27 显式幂等键不跨任务重放、`WorkflowBusinessCallbackListenerTest` 4→5 异常传播回滚、新增 `SecurityErrorHandlerTest` 3 项与 `SecurityExceptionHandlerTest` 2 项），全量单元测试 **344/344 PASS**（`oa-common` 5 + `oa-boot` 339）；扩展 `PermissionHttpIT` 10→12（刷新令牌一次性/旧令牌重放 401/停用用户访问与刷新即时 401；停用角色/解绑角色后同一访问令牌立即 403、`/auth/me` 角色权限清空、恢复后 200）；真实 Docker MySQL/Redis/MinIO 全量 `*IT`（18 类）**97/97 PASS**（`PermissionHttpIT` 12、`DataPermissionMysqlIT` 12、`WorkflowBusinessCallbackHttpIT` 5、`WorkflowExecutionHttpIT` 7、`WorkflowQueryHttpIT` 5、`WorkflowTrackingHttpIT` 4、`WorkflowDefinitionHttpIT` 7、`WorkflowDiagramHttpIT` 3、`FlowableIntegrationIT` 2 等）；新增 `docs/BACKEND_TESTING.md` 测试矩阵；清理后 MySQL 临时数据/业务表/Flowable 表均为 0、Redis `DBSIZE=0`、`docker compose down` 容器移除（保留命名卷）
+  - [x] Task9.2 前端组件测试与 E2E smoke：无依赖/后端/接口/迁移改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；新增 11 个 Vitest 测试文件 +84 项（`GlassSurface` 5、`MagneticButton` 6、`ApprovalCard` 5、`FluidTabs` 4、`ToastIsland` 4、`auth` store 10、`v-permission` 指令 5、`dynamicRoutes` 6、路由守卫 15、`LoginView` 16、`AppShell` 8），补齐基础组件、认证状态、动态路由/守卫、按钮权限与登录/壳层核心交互；全量前端测试 **44 文件 322/322 PASS**（基线 33 文件 238 项），`pnpm type-check` 与 `pnpm build`（5.96s，无 >500 kB chunk 告警）通过；修复路由守卫首次命中动态路由时 `path: to.fullPath` 导致 query/hash 丢失（改为显式 `path/query/hash` 重新解析，守卫测试覆盖 `?tab=todo`）；新增零依赖 Edge CDP smoke（`frontend/e2e/smoke.mjs` + `smoke-seed.sql`/`smoke-cleanup.sql` + `scripts/e2e-smoke.ps1`），真实 MySQL/Redis/MinIO + JDK 25 后端 + Vite + Edge headless **10/10 步骤 PASS**（约 7.4s，0 未捕获异常/0 console.error/0 非预期失败请求），覆盖未登录守卫与 redirect、空/错/对登录、看板动态菜单空数据态、Ctrl+K 命令面板跳转设计系统、Toast/主题切换、刷新恢复、退出登录与退出后守卫；清理后 MySQL 固定测试数据 8 项计数均为 0、Redis `DBSIZE=0`、`docker compose down` 完成（保留命名卷）；新增 `docs/FRONTEND_TESTING.md` 测试矩阵
 - 待执行子任务：
-  - （Task9.1 已完成待审批；等待用户回复“批准继续 Task9.2”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task9.2 已完成待审批；等待用户回复“批准继续 Task9.3”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -230,6 +231,10 @@
   - Task9.1：新增/扩展单元测试 6 类共 +12 项（`RbacQueryServiceTest` +2、`AuthServiceTest` +3、`WorkflowServiceTest` +1、`WorkflowBusinessCallbackListenerTest` +1、新增 `SecurityErrorHandlerTest` 3、`SecurityExceptionHandlerTest` 2）；定向运行相关 6 类 **52/52 PASS**（`WorkflowServiceTest` 27/27），随后全量 `.\mvnw.cmd -B test` → **344/344 PASS**（`oa-common` 5 + `oa-boot` 339），BUILD SUCCESS
   - Task9.1：`PermissionHttpIT` 10→12 项定向真实服务集成 → **12/12 PASS**；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（`OA_RUN_MYSQL_IT=true`，18 类）→ **97/97 PASS**（Announcement 4、Attendance 4、Dashboard 4、DataPermissionMysql 12、ExpenseApplication 6、FileCenter 3、FlowableIntegration 2、FormDefinition 4、LeaveApplication 5、MeetingRoom 4、Permission 12、PurchaseSealApplication 6、WorkflowBusinessCallback 5、WorkflowDefinition 7、WorkflowDiagram 3、WorkflowExecution 7、WorkflowQuery 5、WorkflowTracking 4），BUILD SUCCESS
   - Task9.1：清理核对 MySQL `sys_dept/sys_user/sys_role/sys_menu`（ID≥9000）、`sys_oper_log`/`sys_login_log`、`wf_business_binding`/`wf_process_variable`/`biz_approval_record`、`biz_leave_apply`/`biz_expense_apply`/`biz_purchase_apply`/`biz_seal_apply`、`attendance_record`/`meeting_booking`/`cms_notice`/`sys_file`/`wf_form_definition`、Flowable `ACT_RU_EXECUTION/ACT_RU_TASK/ACT_HI_PROCINST/ACT_HI_TASKINST/ACT_RE_DEPLOYMENT` 均为 **0**；Redis `DBSIZE=0`；`docker compose down` 容器移除（保留命名卷）；基线日志删除、工作区仅含本次测试与文档改动
+  - Task9.2：新增 11 个前端测试文件共 +84 项（设计系统 `GlassSurface` 5 / `MagneticButton` 6 / `ApprovalCard` 5 / `FluidTabs` 4 / `ToastIsland` 4，`auth` store 10，`permission` 指令 5，`dynamicRoutes` 6，路由守卫 15，`LoginView` 16，`AppShell` 8）；`pnpm type-check`（`vue-tsc -b`）通过；全量 `pnpm test` → **44 个测试文件 322/322 PASS**（基线 33 文件 238 项，0 失败/0 跳过，duration 27.65s）；`pnpm build` 通过（`✓ built in 5.96s`，无 >500 kB chunk 提示）
+  - Task9.2：修复 `frontend/src/router/index.ts` 守卫首次命中动态路由 `return { path: to.fullPath, replace: true }` 丢失查询串/hash 的缺陷，改为 `{ path: to.path, query: to.query, hash: to.hash, replace: true }`；守卫测试验证首次访问 `/approvals?tab=todo` 保留 `tab=todo`、未知路径 `/does-not-exist?from=smoke` 完整进入 404 且不循环
+  - Task9.2：`scripts/e2e-smoke.ps1`（真实 Docker MySQL/Redis/MinIO + JDK 25 既有后端 jar + Vite 5173 + Edge headless CDP）→ **10/10 步骤 PASS**（`SMOKE_OK steps=10 durationMs=7379`，0 未捕获异常、0 console.error、0 非预期失败请求）：未登录守卫与 `redirect`、空表单校验、错误密码统一提示并清空密码、正确登录进入看板空数据态与动态菜单、Ctrl+K 命令面板搜索“设计系统”回车跳转、Toast 展示关闭与主题切换持久化、刷新恢复会话/动态路由/主题、侧栏返回看板并退出登录、退出后访问 `/dashboard` 再次重定向登录、运行期诊断无异常
+  - Task9.2：清理复核：MySQL `sys_dept`/`sys_user`/`sys_role`/`sys_menu`/`sys_user_role`/`sys_role_menu`/`sys_login_log`/`sys_oper_log` 的固定测试数据计数均为 **0**；Redis `DBSIZE=0`（脚本按测试前后键差集仅删本次新增 1 个令牌黑名单键，未执行全库 `FLUSHDB`）；`docker compose down` 完成（保留命名卷），8080/5173/9333 进程已停止，临时目录删除；后端代码、接口、OpenAPI（v0.19.0）、Flyway（V12）与依赖清单均未改动
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -450,7 +455,72 @@
 - Task9.1：无状态 JWT 下用户停用/删除后已有访问令牌立即 401、刷新令牌也无法换新（已由 `PermissionHttpIT` 实测）；但若之后重新启用同一用户，未被登出且尚未过期的旧访问令牌会恢复有效，当前依赖 30 分钟 TTL 与登出黑名单控制；若需“停用即永久失效历史令牌”需新增按用户令牌版本号/全量撤销机制（本任务未擅自改表）
 - Task9.1：业务回调依赖审批命令事务回滚 + 客户端同幂等键重试（`WorkflowBusinessCallbackHttpIT` 已验证），暂无自动重试/告警；高并发审批与并发幂等压测留 Task9.3
 - Task9.1：后端测试未引入 JaCoCo 覆盖率门禁；测试矩阵与运行方式见 `docs/BACKEND_TESTING.md`，`*IT` 默认跳过、需 `OA_RUN_MYSQL_IT=true` 与真实 MySQL/Redis/MinIO 才执行
-- Task9.1 等待：用户批准继续 Task9.2（不得提前开发后续任务）
+- Task9.2：E2E smoke 依赖本机 PowerShell 7、Docker、JDK 25、Node 22+ 与 Microsoft Edge（可用 `-EdgePath` / `OA_E2E_EDGE_PATH` 覆盖），固定使用 8080/5173/9333 并在运行前检测占用；未引入 Playwright/Cypress，无内置 trace/video/CI 浏览器矩阵，后续如接入 Linux CI 需适配或迁移
+- Task9.2：`frontend/e2e/smoke-seed.sql` 使用固定测试 ID 19800–19899 与本地测试账号 `e2e_smoke_admin / DashE2e#2026`（固定 BCrypt 哈希），仅用于本地测试库；`smoke-cleanup.sql` 可重复执行；生产角色/菜单/看板权限种子仍留 Task10.2，不得把 smoke 种子当作生产种子
+- Task9.2：前端组件测试未设置覆盖率阈值门禁；新增测试重点补基础组件、认证状态、动态路由/守卫、登录与 AppShell，`SystemAccessView` 与 `CommandPalette` 内部键盘细节分别由既有功能/真实 E2E（Ctrl+K 搜索回车跳转）覆盖，尚未做组件级逐项覆盖；a11y 专项留 Task9.4，越权/幂等/并发专项留 Task9.3
+- Task9.2 等待：用户批准继续 Task9.3（不得提前开发后续任务）
+
+---
+
+## Task9.2 执行记录（2026-12-25 22:40）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task9.2 前端组件测试与 E2E smoke（用户回复“继续 Task9.2”）
+- 状态：已完成待审批
+- 起始提交：`65ea542`（Task9.1）
+- 下一子任务：Task9.3 越权访问、幂等与重复提交、并发安全专项测试（等待用户回复“批准继续 Task9.3”，不得提前开发）
+
+### 新增/修改文件
+
+- 数据库/后端/接口/依赖：无改动（Flyway 保持 **V12**，OpenAPI 保持 **v0.19.0**，`frontend/package.json` 依赖未增减）
+- `frontend/src/router/index.ts`（修改）：全局守卫在首次访问动态路由、注册后重新解析时，由 `{ path: to.fullPath, replace: true }` 改为 `{ path: to.path, query: to.query, hash: to.hash, replace: true }`，修复查询参数/hash 丢失
+- 新增 11 个测试文件（共 84 项，首行 `// @vitest-environment happy-dom`）：
+  - `frontend/src/design-system/__tests__/GlassSurface.spec.ts`（5）
+  - `frontend/src/design-system/__tests__/MagneticButton.spec.ts`（6）
+  - `frontend/src/design-system/__tests__/ApprovalCard.spec.ts`（5）
+  - `frontend/src/design-system/__tests__/FluidTabs.spec.ts`（4）
+  - `frontend/src/design-system/__tests__/ToastIsland.spec.ts`（4）
+  - `frontend/src/stores/__tests__/auth.spec.ts`（10）
+  - `frontend/src/directives/__tests__/permission.spec.ts`（5）
+  - `frontend/src/router/__tests__/dynamicRoutes.spec.ts`（6）
+  - `frontend/src/router/__tests__/guard.spec.ts`（15）
+  - `frontend/src/views/__tests__/LoginView.spec.ts`（16）
+  - `frontend/src/layouts/__tests__/AppShell.spec.ts`（8）
+- `frontend/e2e/smoke.mjs`（新增）：零第三方依赖的 Node 22 + Edge headless CDP E2E smoke 脚本（原生 `fetch`/`WebSocket`，10 步断言、诊断日志、失败截图、临时 profile 清理）
+- `frontend/e2e/smoke-seed.sql`（新增）：固定测试 ID 19800–19899 的本地临时种子（部门/用户/角色 19801、菜单 19800–19803、测试账号 `e2e_smoke_admin`）
+- `frontend/e2e/smoke-cleanup.sql`（新增）：幂等清理固定测试 ID 与账号相关 8 张表数据
+- `scripts/e2e-smoke.ps1`（新增）：一键编排（Compose 复用/启动、灌种子、JDK 25 后端 jar、Vite 5173、Edge CDP、清理 SQL 与 Redis 新增键、停止本次容器与进程）；修复脚本内 JDBC URL 字符串插值（`${database}?useUnicode`）
+- `docs/FRONTEND_TESTING.md`（新增）：前端测试结果、11 个新测试文件矩阵、守卫缺陷修复、E2E smoke 组成/10 步/运行方式与限制
+- `docs/PROGRESS.md`（更新）：当前状态、已完成列表、验证记录、风险、Task9.2 执行记录与下一步
+
+### 执行命令
+
+```powershell
+# 前端类型检查、全量组件测试、生产构建
+cd D:\Project\Java\OA\frontend
+pnpm type-check
+pnpm test
+pnpm build
+
+# 真实后端 + Docker 基础设施 + Edge headless E2E smoke（脚本自动启停与清理）
+cd D:\Project\Java\OA
+pwsh -NoProfile -File .\scripts\e2e-smoke.ps1
+```
+
+### 验证结果摘要
+
+- 新增 11 个测试文件 84 项全部通过；全量 `pnpm test` → **44 个测试文件 322/322 PASS**（基线 33 文件 238 项 + 新增 84 项），0 失败/0 跳过。
+- `pnpm type-check`（`vue-tsc -b`）通过；`pnpm build` 通过（`✓ built in 5.96s`），无 >500 kB chunk 告警。
+- `scripts/e2e-smoke.ps1` → **10/10 步骤 PASS**（`SMOKE_OK steps=10 durationMs=7379`）；0 未捕获异常、0 `console.error`、0 非预期失败请求（仅允许故意错误登录 401）；覆盖未登录守卫与 redirect、空表单/错密码/正确登录、看板空数据态与动态菜单、Ctrl+K 命令面板搜索回车跳转、Toast 展示与关闭、主题切换持久化、刷新恢复会话/动态路由/主题、退出登录、退出后再次访问被守卫拦截。
+- 清理复核：MySQL `sys_dept`/`sys_user`/`sys_role`/`sys_menu`/`sys_user_role`/`sys_role_menu`/`sys_login_log`/`sys_oper_log` 固定测试数据计数均为 **0**；Redis `DBSIZE=0`（脚本按测试前后键差集仅删除本次新增 1 个键，不执行全库 `FLUSHDB`）；`docker compose down` 完成（保留命名卷），8080/5173/9333 进程停止。
+- 测试过程修复：测试自身断言/夹具 6 项问题；`guard.spec.ts` 因重型视图动态 import 并行超时，使用 `vi.hoisted` 轻量视图 stub 后守卫 15 项约 31–53ms；生产代码修复路由守卫动态路由重解析保留 `path/query/hash`。
+
+### 已知风险/待确认
+
+- 新增测试未纳入覆盖率门禁；E2E smoke 未纳入 CI 且依赖本机 Edge 与固定端口，详见 `docs/FRONTEND_TESTING.md` 第 5 节。
+- E2E 使用固定本地测试账号与种子，非生产种子；生产种子留 Task10.2。
+- 越权/幂等/并发专项 Task9.3 与可访问性专项 Task9.4 尚未开始。
 
 ---
 
@@ -3242,7 +3312,8 @@ OA/
 - Task8.3：`docs/DASHBOARD.md` 标题/范围扩至 Task8.1+8.2+8.3，新增第 10 节（范围与代码结构、极光/噪点参数、模块变色、数字 spring、测试与构建、真实浏览器 E2E、已知限制与衔接）；`docs/PROGRESS.md` 更新当前状态、已完成/待执行列表、验证记录、风险、Task8.3 执行记录与下一步；`docs/API.md` 无接口/版本变化未改（保持 OpenAPI v0.19.0）。
 - Task8.4（重新执行 21:54）：`EChartCanvas.vue` 增加加载占位/`aria-busy`、失败态 `重试`按钮与竞态清理；`DashboardView.vue` reduced-motion 补齐预设与日期输入过渡/按压缩放降级；`EChartCanvas.spec.ts` 扩至 5 项；`docs/DASHBOARD.md` 第 11 节与 `docs/PROGRESS.md` 更新为重执行实测（238/238、build 5.62s、E2E 39/39、DOM 713、关键帧动画 18、scrollY 318、移动端横滚 0→35、30 天 KPI 1.56 小时 / 100.00% / ¥4,600.00 / 20.00%）；`docs/API.md` 无接口/版本变化未改（保持 OpenAPI v0.19.0）。
 - Task9.1：新建 `docs/BACKEND_TESTING.md`（分层命令、+14 新增用例、工作流/权限/业务回调测试矩阵、限制）；扩展 6 个单元测试类（+12）与 `PermissionHttpIT`（+2）；`docs/PROGRESS.md` 更新状态、验证记录、风险与执行记录；生产代码、接口、依赖与数据库迁移均无改动（`docs/API.md` 未改，保持 OpenAPI v0.19.0 / Flyway V12）。
+- Task9.2：新建 `docs/FRONTEND_TESTING.md`（最新结果、11 个新增测试文件 84 项矩阵、路由守卫 query/hash 缺陷修复、E2E smoke 组成/10 步/运行方式/限制）；新增 11 个组件测试文件与 `frontend/e2e/{smoke.mjs,smoke-seed.sql,smoke-cleanup.sql}`、`scripts/e2e-smoke.ps1`；修改 `frontend/src/router/index.ts` 守卫重新解析保留 `path/query/hash`；`docs/PROGRESS.md` 更新状态、验证记录、风险与执行记录；后端代码、接口、依赖与数据库迁移均无改动（`docs/API.md` 未改，保持 OpenAPI v0.19.0 / Flyway V12）。
 
 ## 下一步
 
-- 下一子任务：Task9.2 前端组件测试与 E2E smoke（等待用户回复“批准继续 Task9.2”后才可执行；不得提前开发）。
+- 下一子任务：Task9.3 越权访问、幂等与重复提交、并发安全专项测试（等待用户回复“批准继续 Task9.3”后才可执行；不得提前开发）。
