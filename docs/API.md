@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请与实时通知 API 文档（Task3.2–Task6.5）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知与公告 API 文档（Task3.2–Task7.1）
 
-- 更新日期：2026-12-24
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）
+- 更新日期：2026-12-25
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -775,7 +775,7 @@ Header：`{"alg":"HS256","typ":"JWT"}`。Payload 声明：
 - 允许人：流程发起人、当前任务办理人、加签参与人；否则 `403/40300` `只有流程发起人或当前任务办理人可以催办`。
 - 任务局部变量 `wfUrgeCount` 累加 1（兼容已有数值），写入 `urge` 类型 Flowable 评论。成功返回 `action=URGE`、`status=URGED`、`urgeCount=<累计次数>`、`assignee` 为当前办理人。
 - 同一操作人 60 秒内重复催办命中幂等记录（自然键 `urge` 或相同 `Idempotency-Key`）直接重放首次结果并置 `idempotentReplay=true`，次数与评论不增加；幂等键 TTL 60 秒。
-- Task4.3 不发送站内信/WebSocket 推送；Task6.5 已接入 SSE 催办提醒（`TASK_URGED`，见 §4.25），持久化站内消息中心留 Task7.1。
+- Task4.3 不发送站内信；Task6.5 已接入 SSE 催办提醒（`TASK_URGED`，见 §4.25）；公告发布实时提醒由 Task7.1 接入（`ANNOUNCEMENT_PUBLISHED`，见 §4.26），持久化站内消息中心（`msg_message`）不在 Task7.1 范围、留后续任务。
 
 **常见错误码汇总**
 
@@ -1802,10 +1802,64 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 每个用户保留有界回放缓冲：默认最多 50 条、有效期 2 分钟；无在线连接时仍写入缓冲，短时间断线重连可携带 `Last-Event-ID` 补发遗漏通知。
 - 每个用户最多 5 条并发 SSE 连接，超出时淘汰最旧连接；心跳周期默认 20 秒，发送失败清理死连接。
 - 配置前缀 `oa.notification`：`sse-timeout`（默认 `30m`）、`heartbeat-interval`（`20s`）、`replay-ttl`（`2m`）、`max-connections-per-user`（`5`）、`replay-buffer-size`（`50`）。
-- 当前为单实例 JVM 内存通知中心，不持久化、不落库；多实例部署可替换为 Redis Pub/Sub，持久化站内消息中心由后续 Task7.1 实现。
+- 当前为单实例 JVM 内存通知中心，不持久化、不落库；多实例部署可替换为 Redis Pub/Sub。公告正文与已读回执由 Task7.1 的 `cms_notice`/`cms_notice_read` 持久化（见 §4.26），持久化站内消息中心（`msg_message`）留后续任务。
 - 错误：未登录/令牌无效/账号停用返回 `401/40100` JSON；JWT `sub` 非正整数同样按未认证处理。
 
 完整设计、前端断线重连与 Dynamic Island 交互说明见 `docs/NOTIFICATIONS.md`。
+
+### 4.26 公告通知与已读/未读统计（Task7.1）
+
+公告接口统一挂载在 `/api/v1/announcements`，全部需要 Bearer 访问令牌；OpenAPI 升至 `v0.15.0`。权限标识（7 个按钮权限，菜单与权限种子仍留 Task10.2）：
+
+| 权限标识 | 用途 |
+|---|---|
+| `collaboration:announcement:list` | 阅读列表、概览、已发布详情、标记已读、一键全部已读 |
+| `collaboration:announcement:manage` | 管理端公告列表、草稿/已下架详情 |
+| `collaboration:announcement:create` | 新建公告草稿 |
+| `collaboration:announcement:update` | 编辑公告草稿 |
+| `collaboration:announcement:publish` | 发布公告、下架公告 |
+| `collaboration:announcement:delete` | 删除公告草稿 |
+| `collaboration:announcement:stats` | 已读/未读统计与接收人明细 |
+
+**接口一览**
+
+| 方法与路径 | 权限 | 说明 | 操作日志 |
+|---|---|---|---|
+| `GET /api/v1/announcements` | `list` | 分页查询已发布公告；`page`（默认 1，≥1）、`size`（默认 10，1–100）、`category`（≤16）、`priority`（≤16）、`readStatus`（`ALL`/`READ`/`UNREAD`，缺省或 `ALL` 不过滤）、`keyword`（≤64，匹配编号/标题/摘要/正文）；置顶优先、`published_at DESC, id DESC`；每条含当前用户 `read/readAt` | 否 |
+| `GET /api/v1/announcements/overview` | `list` | 当前用户概览：`publishedCount`、`readCount`、`unreadCount`、`urgentUnreadCount` | 否 |
+| `GET /api/v1/announcements/{id}` | `list` 或 `manage` | 公告详情（含正文与 `read/readAt`）；`PUBLISHED` 对登录读者可见，`DRAFT`/`WITHDRAWN` 仅 `manage` 可见，否则返回 `404/40400` | 否 |
+| `POST /api/v1/announcements/{id}/read` | `list` | 标记单条已读；仅 `PUBLISHED` 可标记（否则 `409/40900`）；幂等：已读返回首次 `readAt` 且 `alreadyRead=true`，新标记返回 `alreadyRead=false` | 否 |
+| `POST /api/v1/announcements/read-all` | `list` | 为当前用户补齐全部已发布公告的已读回执；返回 `{markedCount, unreadCount: 0}` | 否 |
+| `POST /api/v1/announcements` | `create` | 新建 `DRAFT` 公告；请求体 `{title, category, priority, pinned, summary, content}`；生成 `noticeNo=AN-yyyyMMdd-8位大写十六进制` | 是（公告管理 / 新建公告草稿 / CREATE） |
+| `PUT /api/v1/announcements/{id}` | `update` | 编辑公告；仅 `DRAFT` 可编辑，非草稿返回 `409/40900`，不存在/已删除返回 `404/40400` | 是（公告管理 / 编辑公告草稿 / UPDATE） |
+| `POST /api/v1/announcements/{id}/publish` | `publish` | 发布草稿；仅 `DRAFT` 可发布；写入 `publishedAt` 并为发布人自动写已读回执；事务提交后发送 SSE 公告提醒 | 是（公告管理 / 发布公告 / UPDATE） |
+| `POST /api/v1/announcements/{id}/withdraw` | `publish` | 下架公告；仅 `PUBLISHED` 可下架；请求体可选 `{reason}`（≤200），空请求体或空串等价于无原因 | 是（公告管理 / 下架公告 / UPDATE） |
+| `DELETE /api/v1/announcements/{id}` | `delete` | 逻辑删除草稿；仅 `DRAFT` 可删除，已发布/已下架返回 `409/40900` | 是（公告管理 / 删除公告草稿 / DELETE） |
+| `GET /api/v1/announcements/manage` | `manage` | 管理端分页查询全部未删除公告；`page`/`size` 同阅读端，过滤 `status`（`DRAFT`/`PUBLISHED`/`WITHDRAWN`）、`category`、`priority`、`keyword`（编号/标题/摘要/发布人）；每条返回接收人总数/已读/未读/已读率 | 否 |
+| `GET /api/v1/announcements/{id}/stats` | `stats` | 已读/未读统计；草稿 `409/40900`，已发布/已下架可查 | 否 |
+| `GET /api/v1/announcements/{id}/readers` | `stats` | 接收人明细分页；`page`（默认 1）、`size`（默认 20，1–100）、`readStatus`（`ALL`/`READ`/`UNREAD`）、`keyword`（≤64，匹配用户名/姓名/部门名）；未读优先、已读时间倒序 | 否 |
+
+**新建/编辑请求字段（`SaveAnnouncementRequest`）**
+
+| 字段 | 类型 | 约束 |
+|---|---|---|
+| `title` | string | 必填，trim 后 1–150 字符 |
+| `category` | string | 必填，`NOTICE` 通知 / `POLICY` 制度 / `ACTIVITY` 活动 / `SYSTEM` 系统 |
+| `priority` | string | 可选，缺省 `NORMAL`；`NORMAL` 普通 / `IMPORTANT` 重要 / `URGENT` 紧急 |
+| `pinned` | boolean | 可选，缺省 `false` |
+| `summary` | string | 可选，≤255 字符；为空时存 `null`，列表展示时由正文截取 120 字兜底 |
+| `content` | string | 必填，trim 后 1–20000 字符，纯文本 |
+
+**状态与关键口径**
+
+- 状态机：`DRAFT`（草稿）→ `PUBLISHED`（已发布）→ `WITHDRAWN`（已下架）；仅草稿可编辑/发布/删除，仅已发布可下架，均通过带状态条件的原子 SQL 更新，并发变更返回 `409/40900`。
+- 接收人范围：当前启用且未删除的 `sys_user`；已读率 `readRate = round(readCount / totalRecipients × 100, 2)`（`BigDecimal`，两位小数，0–100；总人数为 0 时为 `0.00`）。接收人明细仅列当前启用用户，`read` 表示是否存在 `cms_notice_read` 记录。
+- 已读记录以 `(notice_id, user_id)` 唯一，重复标记/并发标记幂等；数据库 `DATETIME` 为秒精度，服务层统一使用 `LocalDateTime.now().withNano(0)`，接口序列化为 UTC `Instant`（如 `2026-12-25T04:17:38Z`），确保首次标记返回值与后续查询一致。
+- 发布公告触发 `ANNOUNCEMENT_PUBLISHED` SSE 通知（复用 §4.25 的 `GET /api/v1/notifications/stream`）：接收人为全部启用用户去重并排除发布操作人；`title=新公告 · <标题摘要>`（标题压缩空白并截断 32 个 Unicode 码点），`description=<发布人> 发布了公告：<摘要或正文预览 100 码点>`，`tone` 按优先级映射 `NORMAL→info`、`IMPORTANT→warning`、`URGENT→danger`，`businessKey=noticeNo`，`actionLabel=查看公告`，`actionUrl=/announcements`；事件在公告发布事务提交后 `afterCommit` 发布，投递异常仅记日志不影响已提交发布。
+- 公共错误：未认证 `401/40100`；缺少对应权限 `403/40300` 且不写操作日志；路径 `id` 非正整数 `400/40001`；分页/筛选参数越界或超长 `400/40001`；公告不存在或已逻辑删除 `404/40400`。
+- 数据表：Flyway **V9** `V9__init_announcement.sql`，新增 `cms_notice`（公告主表，含唯一键 `uk_cms_notice_no`、阅读排序索引、状态/分类/优先级/置顶/删除/长度/发布时间 CHECK 约束）与 `cms_notice_read`（已读回执表，`uk_cms_notice_read_notice_user`、`user_id` 索引、`ON DELETE CASCADE` 外键）。不创建持久化消息中心 `msg_message`。
+
+完整设计、前端页面与验证口径见 `docs/ANNOUNCEMENTS.md`。
 
 ## 5. 鉴权与密码实现说明
 
@@ -2078,8 +2132,20 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 
 - 后端接口：新增 `GET /api/v1/notifications/stream`（§4.25），OpenAPI 升至 `v0.14.0`，无新增 Flyway 迁移（仍 V1–V8）；`WorkflowService` 在事务提交后发布 11 类工作流通知事件，幂等重放/noop 不重复、异常仅记日志不影响已提交审批；`RealtimeNotificationHub` 提供每用户 SSE 连接、50 条/2 分钟回放缓冲、20 秒心跳、单用户最多 5 连接；`SecurityConfig` 放行 `DispatcherType.ASYNC`。
 - 前端实现：新增 `api/notifications.ts`（SSE 增量解析/载荷解析/相对时间）、`api/notificationStream.ts`（fetch 流 + Bearer、401 单次刷新、`Last-Event-ID`、心跳看门狗、指数退避、`online` 恢复与立即重连）、`stores/notifications.ts`（当前会话最多 50 条、未读计数、Dynamic Island Toast、动作跳转、登出/切账号 `reset()` 并 `toast.clear()` 防串账号）；`AppShell.vue` 增加顶栏通知铃铛/未读 badge/通知面板/连接横幅/立即重连/全部已读/外部点击与 Esc；`CommandPalette.vue` 增加「打开实时通知」；`ToastIsland.vue` 增加 `data-testid` 与通知 ID 属性。
-- 接口语义：事件 `connected`/`notification`/`heartbeat`；通知 ID 为 `ntf-<seq>`；`actionUrl` 统一 `/approvals`；订阅仅要求有效 Bearer，任意启用用户均可订阅本人通知；通知不持久化，服务重启或超过 2 分钟回放窗口后历史通知不补发，持久化消息中心留 Task7.1。
+- 接口语义：事件 `connected`/`notification`/`heartbeat`；通知 ID 为 `ntf-<seq>`；`actionUrl` 统一 `/approvals`；订阅仅要求有效 Bearer，任意启用用户均可订阅本人通知；通知不持久化，服务重启或超过 2 分钟回放窗口后历史通知不补发，持久化消息中心（`msg_message`）不在 Task7.1 范围、留后续任务。
 - 后端验证：`.\mvnw.cmd clean verify` → 7 模块 BUILD SUCCESS，单元测试 **250/250 PASS**（新增 `RealtimeNotificationHubTest` 6 + `WorkflowNotificationListenerTest` 5，`WorkflowServiceTest` 26 项）；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT` **76/76 PASS**（13 个测试类；9 个 HTTP IT 的 15 处版本断言同步 `v0.14.0`）；重新打包 `oa-boot-0.1.0-SNAPSHOT.jar`。
 - 真实环境验证：SSE API 级端到端 **18/18 PASS**（未登录 401、3 条长连接响应头与 `connected` 载荷、11 类通知场景、`Last-Event-ID` 回放、真实心跳、关闭无异常）；Edge headless CDP 真浏览器主场景 **14/14 PASS**（经 Vite 代理 `connected`、空态、新待办 Toast/未读 badge/标已读并跳转 `/approvals`、催办警告色与累计/全部已读、抄送跳转、命令面板「打开实时通知」+Esc、暗色面板实色、390×844 无横向溢出、登出/切账号旧 Toast 与通知清空、0 异常/0 `console.error`/0 API 4xx-5xx）；断线重连专项 **3/3 PASS**（停后端进入 `reconnecting` 与横幅/立即重连、新随机 JWT 密钥重启后经 401 刷新恢复 `connected`、重连后新抄送实时到达）。
 - 前端验证：`vue-tsc -b --force` 通过；`vitest run` 16 个测试文件 **107/107 PASS**（原 87 + 新增 20 项）；`vite build` 通过。
 - 清理：临时后端/Vite/Edge 已停止；MySQL 18000–18999 段 RBAC 临时数据、业务表、`wf_process_variable`/`wf_business_binding`、Flowable 非元数据表均清空，`ACT_GE_PROPERTY`/`ACT_ID_PROPERTY` 元数据 8 行保留，`sys_oper_log`/`sys_login_log` 0 行；Redis `DBSIZE=0`；`docker compose down` 后 3307/6379/9000/9001/8080/5173/9333 均空闲，命名卷保留；临时目录 `.tmp-task65` 已删除。详细设计与前端说明见 `docs/NOTIFICATIONS.md`。
+
+### 7.21 Task7.1（公告通知与已读/未读统计）
+
+- Flyway 升至 **V9**（`V9__init_announcement.sql`：`cms_notice` 公告主表 + `cms_notice_read` 已读回执表，InnoDB + utf8mb4_0900_ai_ci，唯一键 `notice_no` / `(notice_id, user_id)`、阅读排序/发布人/时间索引、已读外键 `ON DELETE CASCADE`、公告状态/分类/优先级/置顶/删除/长度/发布时间 CHECK 约束）；OpenAPI 升至 `v0.15.0`，新增 13 个接口（见 §4.26）与 7 个按钮权限 `collaboration:announcement:{list,manage,create,update,publish,delete,stats}`；不新增菜单/权限种子（留 Task10.2），不创建 `msg_message` 持久化消息中心表。
+- 后端实现：新增 `oa-collaboration` 公告实体/Mapper/XML/DTO/事件/服务（`AnnouncementServiceTest` 19 项）、`oa-boot` 控制器（`AnnouncementController`、`SaveAnnouncementRequest`、`WithdrawAnnouncementRequest`）、`AnnouncementNotificationListener`（5 项单测）与 `AnnouncementPublishedEvent` 事务提交后 SSE 投递（`ANNOUNCEMENT_PUBLISHED`，`actionLabel=查看公告`，`actionUrl=/announcements`，排除发布操作人）；写操作均记 `@OperationLog` 模块“公告管理”（新建草稿/编辑草稿/发布公告/下架公告/删除公告草稿），读接口不记日志；草稿/已下架详情与统计受权限与状态保护；所有服务端写入时间统一秒精度，保证已读回执首次返回值与后续查询一致。
+- 后端验证：`.\mvnw.cmd clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **274/274 PASS**（含新增 `AnnouncementServiceTest` 19、`AnnouncementNotificationListenerTest` 5、`GlobalExceptionHandlerTest` 6（新增 1 项异步断连用例）），重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`；真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（14 个测试类）**80/80 PASS**（`AnnouncementHttpIT` 4 + 既有 13 类 76/76：`*HttpIT` 12 类 66/66、`DataPermissionMysqlIT` 12、`FlowableIntegrationIT` 2）；9 个既有 HTTP IT 的 15 处 OpenAPI 版本断言由 `v0.14.0` 同步至 `v0.15.0`。
+- `AnnouncementHttpIT` 覆盖：OpenAPI `v0.15.0` 与 Flyway V9 结构契约；草稿创建/编辑/发布/下架/删除全生命周期、`noticeNo` 格式、发布人自动已读、阅读列表置顶优先/已读筛选/关键词/分页、详情对普通读者隐藏草稿与已下架、标记已读幂等与时间一致、一键已读、概览统计、管理列表与统计口径（接收人=启用未删用户、已读率两位小数）、接收人筛选/关键词/分页、状态冲突 `409/40900`、无权限 `403/40300` 不写日志、未认证 `401/40100`、参数校验 `400/40001`、操作日志字段、发布后 SSE 通知事件与接收人解析。
+- 前端实现：新增 `api/announcements.ts`（完整类型 + 13 个 API 函数、`ALL`/空筛选省略、下架原因可选、`AbortSignal` 透传）、`components/announcements/announcement-presenter.ts`（权限/枚举/文案/tone/时间/已读率/表单验证与 payload/错误判定）、`AnnouncementPagination.vue`、`AnnouncementDetailModal.vue`、`AnnouncementEditorModal.vue`、`AnnouncementStatsModal.vue`、`views/AnnouncementCenterView.vue`（阅读端公告中心 + 管理端双视图：概览卡、已读筛选/分页、打开未读自动已读、一键全部已读、新建/编辑/发布/下架/删除确认、已读统计与接收人筛选分页、SSE 公告 Toast 动作跳转 `/announcements`、无权限空态、错误重试、骨架、390px 响应式与暗色令牌、`prefers-reduced-motion`）；`api/index.ts` 导出公告 API/类型；`router/menuRegistry.ts` 将 `collaboration/index` 与 `announcements/index` 映射至公告中心；`layouts/navigation.ts` 增加 `Megaphone` 图标映射。
+- 前端回归修复（真实浏览器发现）：`ToastIsland.vue` 关闭/展开/动作按钮改为按事件所属的 `data-toast-id` 查找 toast，避免退出动画期间再次点击或队列切换时 `current` 为空/已指向下一条导致 `TypeError` 或误关闭新通知；`GlobalExceptionHandler` 新增 `AsyncRequestNotUsableException` 处理器并记 debug 日志，避免浏览器刷新/离开页面断开 SSE 后尝试向 `text/event-stream` 响应写 JSON 产生 ERROR 噪声。
+- 前端验证：`pnpm type-check`（`vue-tsc -b`）通过；`pnpm test` 19 个测试文件 **132/132 PASS**（原 107 + `api/__tests__/announcements.spec.ts` 4 + `announcement-presenter.spec.ts` 6 + `AnnouncementCenterView.spec.ts` 15 = 25 项）；`pnpm build` 通过（`AnnouncementCenterView` 懒加载分包 JS 52.32 KB、CSS 29.51 KB）。
+- 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite + Edge headless CDP，临时 19100–19199 段 RBAC 与 3 个账号、16 张截图）：**60/60 断言 PASS、0 未捕获异常、0 `console.error`、0 浏览器错误日志、0 API 4xx/5xx**。覆盖经理登录落地公告中心、空态、新建弹窗本地校验、创建草稿、管理列表草稿状态/置顶/重要、编辑回填与保存、发布确认/接收人 3/已读 1/已读率 33.33%、统计弹窗总数/已读/未读/已读率与接收人筛选（未读 2 行、关键词命中 1 人）、读者 1 仅阅读视图与打开未读自动已读/概览刷新、读者 2 一键已读、经理 API 创建并发布紧急公告触发读者 2 实时 SSE Toast（标题/「新公告」/「查看公告」）、点击 Toast 跳转 `/announcements` 并刷新可见 2 条已发布公告（紧急未读）、经理下架填写原因与状态/动作校验、经理创建并删除临时草稿、读者全部已读后经理端统计更新为 100.00%、390×844 暗色主题 `data-theme=dark` 下管理/阅读/统计弹窗/编辑弹窗无横向溢出且截图通过、桌面与移动端真实点击均验证面板可见性。
+- 清理：临时后端/Vite/Edge 已停止；19100–19199 段 E2E RBAC、`cms_notice`/`cms_notice_read`、`sys_oper_log` 模块“公告管理”、`sys_login_log` 临时账号、19000–19099 后端 IT 数据均已清理；最终执行 `docker compose down`（保留命名卷），确认 3307/6379/9000/9001/8080/5173/9333 端口空闲；删除 `.tmp-task71/`、`announcement-it.log` 等临时文件。完整设计与前端说明见 `docs/ANNOUNCEMENTS.md`。

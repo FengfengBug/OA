@@ -1,7 +1,7 @@
 # OA 实时通知（SSE + Dynamic Island）设计与使用说明（Task6.5）
 
-> 适用版本：Task6.5（2026-12-24），OpenAPI `v0.14.0`。
-> 相关文档：`docs/API.md` §4.25、`docs/PROGRESS.md` Task6.5 执行记录、`docs/FLOWABLE.md`。
+> 适用版本：Task6.5（2026-12-24），OpenAPI `v0.14.0`；Task7.1 复用本通道新增公告发布通知 `ANNOUNCEMENT_PUBLISHED`（OpenAPI `v0.15.0`，详见 `docs/ANNOUNCEMENTS.md` 与 `docs/API.md` §4.26）。
+> 相关文档：`docs/API.md` §4.25/§4.26、`docs/PROGRESS.md` Task6.5/Task7.1 执行记录、`docs/FLOWABLE.md`、`docs/ANNOUNCEMENTS.md`。
 
 ## 1. 目标与边界
 
@@ -10,7 +10,7 @@ Task6.5 为审批流程增加**会话级实时通知**：审批待办、驳回�
 边界：
 
 - 当前为**单实例 JVM 内存通知中心**，不落库、不持久化；多实例部署可把 `RealtimeNotificationHub` 的发布/订阅替换为 Redis Pub/Sub，调用方接口保持不变。
-- 完整持久化站内消息中心、消息已读落库、邮件/短信等渠道留给后续 Task7.1；本任务只负责实时通道与当次页面会话内展示。
+- 本任务是**实时通道**：工作流通知不落库，只负责当次页面会话内展示与 2 分钟内存回放；Task7.1 已用 `cms_notice`/`cms_notice_read` 持久化公告正文与已读回执并复用本通道推送 `ANNOUNCEMENT_PUBLISHED`，但**持久化站内消息中心 `msg_message`、全量消息已读落库、邮件/短信等渠道不在 Task7.1 范围，留后续任务**。
 - 通知仅对**当前登录用户本人**可见：订阅接口按 JWT `sub` 确定频道，不接收客户端传入的用户 ID。
 
 ## 2. 后端架构

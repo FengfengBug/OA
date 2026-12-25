@@ -1,5 +1,6 @@
 package com.oa.common.exception;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -16,6 +17,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 import com.oa.common.api.Result;
 import com.oa.common.api.ResultCode;
@@ -81,6 +83,12 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(40001, response.getBody().code());
         assertEquals("name: 不能为空", response.getBody().message());
+    }
+
+    @Test
+    void disconnectedAsyncRequestIsSwallowedWithoutWritingJson() {
+        AsyncRequestNotUsableException ex = new AsyncRequestNotUsableException("Response not usable after response errors");
+        assertDoesNotThrow(() -> handler.handleAsyncRequestNotUsable(ex));
     }
 
     private static class DummyTarget {

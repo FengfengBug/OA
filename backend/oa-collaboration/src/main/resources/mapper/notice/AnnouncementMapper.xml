@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.collaboration.notice.mapper.AnnouncementMapper">
+
+    <sql id="BaseColumns">
+        id, notice_no, title, category, priority, pinned, summary, content, status,
+        publisher_id, publisher_name, published_at, withdrawn_at, withdrawn_by, withdraw_reason,
+        deleted, created_by, updated_by, created_at, updated_at
+    </sql>
+
+    <select id="selectPublishedPage" resultType="com.oa.collaboration.notice.entity.Announcement">
+        SELECT a.id, a.notice_no, a.title, a.category, a.priority, a.pinned, a.summary, a.content, a.status,
+               a.publisher_id, a.publisher_name, a.published_at, a.withdrawn_at, a.withdrawn_by,
+               a.withdraw_reason, a.deleted, a.created_by, a.updated_by, a.created_at, a.updated_at
+        FROM cms_notice a
+        LEFT JOIN cms_notice_read r ON r.notice_id = a.id AND r.user_id = #{userId}
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+        <if test="category != null and category != ''">
+            AND a.category = #{category}
+        </if>
+        <if test="priority != null and priority != ''">
+            AND a.priority = #{priority}
+        </if>
+        <if test="readStatus == 'READ'">
+            AND r.id IS NOT NULL
+        </if>
+        <if test="readStatus == 'UNREAD'">
+            AND r.id IS NULL
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (a.notice_no LIKE CONCAT('%', #{keyword}, '%')
+                 OR a.title LIKE CONCAT('%', #{keyword}, '%')
+                 OR a.summary LIKE CONCAT('%', #{keyword}, '%')
+                 OR a.content LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY a.pinned DESC, a.published_at DESC, a.id DESC
+    </select>
+
+    <select id="selectManagePage" resultType="com.oa.collaboration.notice.entity.Announcement">
+        SELECT <include refid="BaseColumns"/>
+        FROM cms_notice
+        WHERE deleted = 0
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        <if test="category != null and category != ''">
+            AND category = #{category}
+        </if>
+        <if test="priority != null and priority != ''">
+            AND priority = #{priority}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (notice_no LIKE CONCAT('%', #{keyword}, '%')
+                 OR title LIKE CONCAT('%', #{keyword}, '%')
+                 OR summary LIKE CONCAT('%', #{keyword}, '%')
+                 OR publisher_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY id DESC
+    </select>
+
+    <select id="selectActiveById" resultType="com.oa.collaboration.notice.entity.Announcement">
+        SELECT <include refid="BaseColumns"/>
+        FROM cms_notice
+        WHERE id = #{id}
+          AND deleted = 0
+    </select>
+
+    <update id="updateDraft" parameterType="com.oa.collaboration.notice.entity.Announcement">
+        UPDATE cms_notice
+        SET title = #{title},
+            category = #{category},
+            priority = #{priority},
+            pinned = #{pinned},
+            summary = #{summary},
+            content = #{content},
+            updated_by = #{updatedBy},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+          AND status = 'DRAFT'
+          AND deleted = 0
+    </update>
+
+    <update id="publishDraft">
+        UPDATE cms_notice
+        SET status = 'PUBLISHED',
+            published_at = #{now},
+            updated_by = #{operatorId},
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND status = 'DRAFT'
+          AND deleted = 0
+    </update>
+
+    <update id="withdrawPublished">
+        UPDATE cms_notice
+        SET status = 'WITHDRAWN',
+            withdrawn_at = #{now},
+            withdrawn_by = #{operatorId},
+            withdraw_reason = #{reason},
+            updated_by = #{operatorId},
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND status = 'PUBLISHED'
+          AND deleted = 0
+    </update>
+
+    <update id="softDeleteDraft">
+        UPDATE cms_notice
+        SET deleted = 1,
+            updated_by = #{operatorId},
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND status = 'DRAFT'
+          AND deleted = 0
+    </update>
+
+    <select id="selectReadCounts" resultType="com.oa.collaboration.notice.mapper.AnnouncementReadCount">
+        SELECT r.notice_id, COUNT(*) AS read_count
+        FROM cms_notice_read r
+        JOIN sys_user u ON u.id = r.user_id AND u.status = 1 AND u.deleted = 0
+        WHERE r.notice_id IN
+        <foreach collection="noticeIds" item="noticeId" open="(" separator="," close=")">
+            #{noticeId}
+        </foreach>
+        GROUP BY r.notice_id
+    </select>
+
+</mapper>

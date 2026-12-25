@@ -102,8 +102,25 @@ function handleFocusOut(event: FocusEvent) {
   resume()
 }
 
-function handleAction() {
-  const toast = current.value
+function toastIdFromEvent(event: Event): string | null {
+  const target = event.currentTarget as HTMLElement | null
+  const host = target?.closest<HTMLElement>('[data-toast-id]')
+  return host?.dataset.toastId ?? null
+}
+
+function toggleExpanded(event: MouseEvent) {
+  const id = toastIdFromEvent(event)
+  if (id && current.value?.id === id) expanded.value = !expanded.value
+}
+
+function dismissFromEvent(event: MouseEvent) {
+  const id = toastIdFromEvent(event)
+  if (id) dismiss(id)
+}
+
+function handleAction(event: MouseEvent) {
+  const id = toastIdFromEvent(event)
+  const toast = toasts.value.find((item) => item.id === id)
   if (!toast) return
   toast.onAction?.()
   dismiss(toast.id)
@@ -179,7 +196,7 @@ onBeforeUnmount(clearTimer)
                 class="toast-island__toggle"
                 :disabled="!hasDetails"
                 :aria-expanded="expanded"
-                @click="expanded = !expanded"
+                @click="toggleExpanded"
               >
                 <span class="toast-island__title">{{ current.title }}</span>
                 <ChevronDown
@@ -204,7 +221,7 @@ onBeforeUnmount(clearTimer)
                 type="button"
                 class="toast-island__close"
                 aria-label="关闭通知"
-                @click="dismiss(current.id)"
+                @click="dismissFromEvent"
               >
                 <X :size="14" :stroke-width="1.75" aria-hidden="true" />
               </button>

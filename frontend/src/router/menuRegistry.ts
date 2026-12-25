@@ -28,12 +28,10 @@ const MENU_VIEWS: Record<string, MenuViewDefinition> = {
     component: () => import('@/views/DynamicFormLabView.vue'),
   },
   'collaboration/index': {
-    component: () => import('@/views/PlaceholderView.vue'),
-    props: {
-      stage: 'Task7 · 协同办公模块',
-      title: '协同办公',
-      description: '公告通知、会议室预约、考勤与文件中心将在 Task7 中实现。',
-    },
+    component: () => import('@/views/AnnouncementCenterView.vue'),
+  },
+  'announcements/index': {
+    component: () => import('@/views/AnnouncementCenterView.vue'),
   },
   'design-system/index': {
     component: () => import('@/views/DesignSystemView.vue'),
