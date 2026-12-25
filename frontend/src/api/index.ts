@@ -195,3 +195,21 @@ export type {
   AttendanceSummary,
   SaveAttendanceRecordPayload,
 } from './attendance'
+export {
+  getApprovalMetricsApi,
+  getAttendanceDashboardApi,
+  getExpenseRankingApi,
+} from './dashboard'
+export type {
+  ApprovalMetricsQuery,
+  ApprovalMetricsSummary,
+  ApprovalMetricsView,
+  ApprovalProcessMetric,
+  AttendanceDailyMetric,
+  AttendanceDashboardQuery,
+  AttendanceDashboardView,
+  AttendanceStatusCount,
+  ExpenseDeptRankItem,
+  ExpenseRankingQuery,
+  ExpenseRankingView,
+} from './dashboard'

@@ -1,9 +1,10 @@
-# 数据看板指标 API（Task8.1）
+# 数据看板（Task8.1 指标 API + Task8.2 ECharts 玻璃主题页面）
 
 > 实现日期：2026-12-25 · Flyway 保持 `V12__init_sys_file.sql`（无新增迁移）· OpenAPI `v0.19.0`
-> 后端入口：`DashboardController`（`/api/v1/dashboard`，3 个只读接口）、`DashboardMetricsService`、`DashboardMetricsMapper`/XML
-> 相关文档：`docs/API.md` §4.30 / §7.25、`docs/ER.md` §4、`docs/PROGRESS.md` Task8.1 执行记录
-> 范围说明：本任务仅交付后端聚合指标 API；ECharts 玻璃主题看板页面、背景动效与微交互在 Task8.2–Task8.4 实现，未提前开发。
+> 后端入口：`DashboardController`（`/api/v1/dashboard`，3 个只读接口）、`DashboardMetricsService`、`DashboardMetricsMapper`/XML（Task8.1）
+> 前端入口：`DashboardView.vue`（路由 `/dashboard`、菜单组件 `dashboard/index`）、`EChartCanvas.vue`、`dashboard-charts.ts`、`dashboard-presenter.ts`、`api/dashboard.ts`（Task8.2，按需引入 `echarts@6.1.0`）
+> 相关文档：`docs/API.md` §4.30 / §7.25、`docs/ER.md` §4、`docs/PROGRESS.md` Task8.1 / Task8.2 执行记录
+> 范围说明：Task8.1 交付后端聚合指标 API；Task8.2 交付 ECharts 玻璃主题看板页面并接入上述三接口；背景极光/噪点/数字 spring 计数留 Task8.3，微交互打磨与性能预算收口留 Task8.4。
 
 ## 1. 范围与边界
 
@@ -17,7 +18,7 @@
 
 - 不新建表/列、不新增 Flyway 迁移、不写入任何业务或审计数据（只读接口不记 `@OperationLog`）。
 - 不修改审批流程、报销或考勤写入逻辑。
-- 不提供前端页面/图表/筛选器；不提供权限菜单种子（留 Task10.2）。
+- Task8.1 本身不提供前端页面/图表/筛选器；不提供权限菜单种子（留 Task10.2）。Task8.2 已在前端单独交付看板页面，见本文第 9 节。
 
 ## 2. 数据来源与聚合方式
 
@@ -146,3 +147,79 @@
 - 月度考勤 `requiredWorkdays` 仍按周一至周五估算，不含法定节假日与调休；`daily` 对未来日期也输出 0 值以便图表 X 轴连续。
 - 部门报销排行以申请金额为主排序，同时给出已通过金额；不按打款状态（`payment_status`）过滤或统计。
 - `dashboard:metrics:view` 与看板菜单/路由种子留待 Task10.2；Task8.2 前端图表应接入本节三个接口并按统一响应信封与 `code` 解析错误。
+
+## 9. Task8.2 前端看板（2026-12-25 20:37）
+
+### 9.1 范围与代码结构
+
+Task8.2 交付 `/dashboard` 数据看板页，复用 Task8.1 三个只读指标接口，不新增后端接口、权限、表或迁移（Flyway 保持 **V12**，OpenAPI 保持 **v0.19.0**）。
+
+| 文件 | 职责 |
+|---|---|
+| `frontend/src/api/dashboard.ts` | 3 个看板请求函数与类型（`ApprovalMetricsQuery/View/Summary/ProcessMetric`、`ExpenseRankingQuery/View/DeptRankItem`、`AttendanceDashboardQuery/View/StatusCount/DailyMetric`）；查询参数跳过 `null/undefined/空白`，透传 `AbortSignal` |
+| `frontend/src/api/index.ts` | 统一导出上述函数与类型 |
+| `frontend/src/components/dashboard/dashboard-presenter.ts` | 日期预设（近 30 天/90 天/今年/全部）、日期校验、月份工具、近 6 个月滚动窗口、金额/百分比/耗时格式化、流程名称映射、错误判定（abort/403/状态码） |
+| `frontend/src/components/dashboard/dashboard-charts.ts` | 纯函数图表配置构造器与 `resolveChartPalette()`（从 CSS 令牌读取颜色，无硬编码色值）；5 类图表 option 与 tooltip HTML 转义 |
+| `frontend/src/components/dashboard/EChartCanvas.vue` | ECharts 通用容器：按需注册 `BarChart/LineChart/PieChart`、`Grid/Legend/Title/Tooltip` 组件与 `SVGRenderer`；`ResizeObserver` + window resize 自适应；卸载 `dispose()`；`role="img"` + `aria-label` |
+| `frontend/src/views/DashboardView.vue` | 看板页面：筛选栏、4 张实色 KPI 卡、4 个 `GlassSurface` 面板、加载/错误/空态/无权限态、主题与 reduced-motion 响应 |
+| `frontend/package.json` / `pnpm-lock.yaml` | 新增精确版本 `echarts@6.1.0`（按需 tree-shaking，不引入 `vue-echarts`） |
+
+### 9.2 页面结构与数据流
+
+- **筛选栏**：快捷预设「近 30 天 / 近 90 天 / 今年 / 全部」+ 自定义 `from/to` 日期输入 +「应用」；默认近 90 天（以浏览器本地日期计算）。前端校验 `yyyy-MM-dd`、年份 2000–2100 与 `from <= to`，非法时显示 `filter-error` 且不发请求。
+- **4 张 KPI 卡**（实色 `--surface-card`，不用玻璃）：平均审批耗时（小时 + 已决单数/通过率）、审批通过率、报销申请总额（已通过金额 + 部门数）、月度出勤率（月份 + 已出勤/应出勤）。
+- **审批效率面板**（`GlassSurface`）：状态环形图（通过/驳回/进行中/已撤回）+ 单列完整图例（数量与占比）+ 按流程拆分表（流程、实例数、通过率徽标、平均耗时）。
+- **报销趋势面板**（`GlassSurface`）：按申请创建月份汇总近 6 个月，两条系列为「申请总额」「已通过金额」；结束月份取当前筛选 `to` 所在月，不新增后端接口。
+- **部门报销排行面板**（`GlassSurface`）：横向双系列柱状图（申请总额/已通过金额）+ 排行明细表（前 10 个部门，展示申请/通过单量、申请总额、已通过金额、未截断总计）。
+- **月度考勤看板面板**（`GlassSurface`）：4 项摘要（出勤率、已出勤/应出勤、记录天数、缺勤天数）+ 8 状态环形图与图例 + 每日堆叠柱状图（正常/异常/假勤外勤/休息分组，tooltip 展开 8 状态）；月份在面板内独立切换（上一月/下一月/月份输入/本月），只重载考勤接口。
+- **报销趋势取数**：以 `appliedFilters.to` 所在月为终点取近 6 个月，并行调用 `GET /api/v1/dashboard/expense-ranking?from=月初&to=月末&limit=1`（6 个请求），读取未截断的 `grandTotalAmount/grandApprovedAmount`，按月份写入 `Map<month, amounts>` 缓存后组装折线数据；手动刷新时清空缓存重新请求。筛选应用只刷新审批/排行/趋势（不重复加载考勤）。
+- **请求数量**：首次加载/手动刷新为 9 个请求（审批 1 + 排行 1 + 趋势 6 + 考勤 1）；仅修改日期筛选为 8 个（不含考勤）；切换考勤月份为 1 个（仅 `attendance-monthly`）。
+
+### 9.3 权限、状态与竞态处理
+
+- 权限标识 `dashboard:metrics:view`：无权限时不发起任何看板请求，直接显示 `dashboard-forbidden`（保留 App Shell 与侧栏）；接口返回 403 时置 `forbiddenByApi=true` 并 `abortAll()` 中止全部在途请求，切换到同一无权限态。
+- 四个数据区各自维护 `loading / error / data`：首次加载展示骨架；错误显示原因与重试按钮（只重试当前区）；审批/趋势/排行/考勤各有独立空态（如 0 实例、0 报销、无记录）。
+- 每个数据区使用独立 `AbortController`，通过 controller 身份判断避免旧请求覆盖 loading；新请求前 abort 同区旧请求。
+- 应用新日期筛选时先清空审批/排行/趋势数据再请求；考勤切换月份时先清空考勤数据再请求；顶部「刷新数据」保留旧数据并用按钮 loading 表达刷新状态，同时清空趋势缓存。
+- 工具函数 `isAbortError/isForbiddenError` 统一识别取消与 403；统一响应信封 `code/message/data` 错误消息经 `errorMessageOf` 展示。
+
+### 9.4 主题、无障碍与降级
+
+- **主题**：`MutationObserver` 监听 `html[data-theme]` 变更并递增 `themeVersion`；`resolveChartPalette()` 通过 `getComputedStyle` 读取 `--text-*`、`--surface-*`、`--border-*`、`--accent-*` 等令牌，主题切换后 5 张图表重新生成 option 并重绘。
+- **动效降级**：监听 `matchMedia('(prefers-reduced-motion: reduce)')`，命中时传入 ECharts `animation=false`（含更新动画）；CSS 中关闭骨架 shimmer 与 KPI 悬浮位移。
+- **自适应**：`ResizeObserver` + window resize 触发图表 `resize()`；桌面端 1440px 无横向溢出；390px 下 KPI 单列、筛选栏换行、图表面板纵向堆叠，5 张图表宽度均缩至 306px；排行明细表在容器内横向滚动（`data-lenis-prevent`）。
+- **可访问性**：每个 `EChartCanvas` 输出 `role="img"` 与描述数据的 `aria-label`；图表 tooltip 内容全部 HTML 转义；筛选/月份错误使用 `role="alert"`；按钮保留 `aria-label`。
+- **玻璃预算与颜色约束**：4 个数据面板使用 `GlassSurface`，叠加 App Shell 侧栏与顶栏，桌面端可见 `backdrop-filter` 元素实测 **6 个**（预算 5–8）；KPI 卡、筛选栏、图表井与表格使用 `--surface-card/--bg-subtle` 实色保证可读性。新文件经检查除 `tokens.css` 外无硬编码 hex/rgba 颜色。
+
+### 9.5 前端测试与构建
+
+- 新增 5 个测试文件共 **25 项**：
+  - `src/api/__tests__/dashboard.spec.ts`（3：3 接口路径/参数、跳过空查询参数、`AbortSignal` 与响应解包）
+  - `src/components/dashboard/__tests__/dashboard-presenter.spec.ts`（6：日期预设/校验/滚动月份/趋势组装/格式化/错误与流程名）
+  - `src/components/dashboard/__tests__/dashboard-charts.spec.ts`（6：5 类图表 option 关键系列/系列色/数据与 8 状态考勤 tooltip；转义）
+  - `src/components/dashboard/__tests__/EChartCanvas.spec.ts`（1：按需注册、SVG 渲染初始化、option 更新/清空、ResizeObserver 与 dispose）
+  - `src/components/dashboard/__tests__/DashboardView.spec.ts`（9：无权限零请求、默认加载与 5 图表、日期校验与应用、全部预设、错误重试、空态、考勤月份切换/非法月份、403 降级、刷新清缓存）
+- 全量前端测试：`pnpm test` → **31 个测试文件 221/221 PASS**（原基线 26 文件 196/196 + 新增 25）；`pnpm type-check` 通过；`pnpm build` 通过。
+- 构建产物：`DashboardView-*.js` 约 **600.15 kB（gzip 202.51 kB）**、`DashboardView-*.css` 19.26 kB（gzip 3.26 kB）。因 ECharts 体积，Vite 输出单 chunk >500 kB 警告；未在 Task8.2 处理，记入 Task8.4 性能预算（评估路由内异步加载/拆包）。
+
+### 9.6 真实浏览器 E2E（2026-12-25）
+
+- 环境：JDK 25 运行 `oa-boot-0.1.0-SNAPSHOT.jar` + Docker MySQL 8.4.13/Redis 7.4.12/MinIO + Vite `127.0.0.1:5173` + Edge headless CDP（9333，1440×1000 与 390×844）。临时种子使用 **19900–19999** 段（5 部门、7 用户含管理员/无权限访客、3 菜单、2 角色、9 审批绑定、27 报销申请、65 条考勤记录），`e2e_dash_manager` 拥有 `dashboard:metrics:view`，`e2e_dash_noperm` 可进入 `/dashboard` 但未绑定按钮权限。
+- **Edge headless CDP E2E：36/36 PASS**：
+  - 登录管理员进入 `/dashboard`；首次加载 9 个看板 API 请求；KPI 显示 `2.64 小时 / 71.43% / ¥111,700.50 / 36.84%`；5 张 ECharts SVG 图表全部渲染（环形图 2、折线图 1、横向柱状图 1、每日堆叠柱状图 1）；审批图例 4 项标签完整无截断；流程拆分表与排行表内容正确；趋势范围 `2026-07 至 2026-12`；考勤 8 状态图例正确。
+  - 悬浮趋势图出现 tooltip（`2026-11 报销金额 / 申请总额 ¥36,400.00 / 已通过金额 ¥33,400.00`）。
+  - 桌面 1440px 无横向溢出；可见 `backdrop-filter` 元素 6 个；默认浅色主题切换到深色后，`html[data-theme]` 与图表文字填充色由 `#1d1d1f` 变为 `#f5f5f7`。
+  - 日期校验：起止倒置显示错误且零请求；空区间（2025-01）审批/排行/趋势进入空态且考勤 KPI 保留；恢复近 90 天预设后数据重新加载；手动刷新产生 9 个请求；切换上一月考勤只发出 1 个 `attendance-monthly?month=2026-11` 请求并显示 5 条记录，月份输入切回 12 月再次只重载考勤。
+  - `prefers-reduced-motion: reduce` 模拟生效且图表仍正常渲染；390px 下 KPI 单列、无横向溢出、5 张图表宽度 306px。
+  - 无权限访客进入 `/dashboard` 显示 `dashboard-forbidden`，无 KPI/图表/刷新按钮，期间看板 API 请求 **0** 个。
+  - 全程 pageErrors=0、consoleErrors=0、非 2xx API 响应=0。
+- 视觉目检：桌面浅色/深色整页、空区间视图、390px 移动端整页与首屏、无权限访客页截图检查；目检发现审批效率图例在双列网格下被截断为「审…」，已将图例调整为单列并补充 E2E 无截断断言，复测通过。
+- 清理：19900–19999 段 E2E 数据（RBAC、角色菜单、审批绑定、报销、考勤、日志）清理为 0，Redis `oa:auth:*` 清空；停止后端/Vite/Edge，`docker compose down`（保留命名卷）后端口释放；删除 `.tmp-task82/` 临时目录。
+
+### 9.7 已知限制与后续衔接
+
+- 背景极光、噪点、模块变色、数字 spring 计数不在 Task8.2 范围，留 Task8.3；微交互打磨与性能预算留 Task8.4。
+- ECharts 按需引入仍使 `DashboardView` 路由 chunk 超过 500 kB 警戒线；Task8.4 评估异步加载、图表模块拆分或调整 chunk 策略。
+- 报销趋势为前端按月调用排行接口聚合（6 次请求/筛选或刷新），当前数据量下可接受；如后续需要更长区间或更低请求数，再评估由后端提供专用趋势聚合接口。
+- 390px 下部门排行明细表采用容器内横向滚动，不强行压缩列宽以保证金额可读性。
+- `dashboard:metrics:view` 与看板菜单/路由种子仍留 Task10.2 统一下发；E2E 临时种子不代表生产种子。
