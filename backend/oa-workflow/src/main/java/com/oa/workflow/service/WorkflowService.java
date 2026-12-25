@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -53,6 +55,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -62,9 +65,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <p>设计要点：</p>
  * <ul>
- *   <li>所有命令先由 {@link WorkflowCommandGuard} 按任务/流程实例/业务单据粒度加短时互斥锁，
- *       再执行幂等检查；成功结果在事务提交后写入幂等存储，重复请求直接重放首次结果。</li>
- *   <li>所有命令在事务内执行，Flowable 乐观锁异常映射为 409 冲突；数据库异常保持原样抛出（500）。</li>
+ *   <li>所有命令先由 {@link WorkflowCommandGuard} 加短时互斥锁：任务级命令先拿任务锁，再按任务所属流程实例加实例锁
+ *       （与撤回/抄送共用同一把实例锁，最多等待 {@value #INSTANCE_LOCK_WAIT_MILLIS}ms），拿到实例锁后重新读取最新任务，
+ *       使同一流程实例内的审批、驳回、转办、加签、委派、催办、撤回与抄送串行执行，避免并行会签或撤回并发触发
+ *       Flowable 乐观锁/数据库死锁；命令事务使用 READ_COMMITTED，保证等待锁后能读到前一个命令已提交的最新流程状态。
+ *       成功结果在事务提交后写入幂等存储，重复请求直接重放首次结果。</li>
+ *   <li>所有命令在事务内执行，Flowable 乐观锁异常与并发锁/死锁类数据库异常统一映射为 409 冲突，避免向客户端暴露 500。</li>
  *   <li>Flowable 线程级认证用户设置为当前 OA 用户 ID，使历史流程发起人、评论作者等归属正确。</li>
  *   <li>启动流程时写入标准变量：{@code initiatorUserId}、{@code initiatorName}、{@code initiatorDeptId}、
  *       {@code initiatorRoles}、{@code businessKey}、{@code formKey}（可选）；业务变量（金额、天数、角色标识等）
@@ -101,6 +107,8 @@ public class WorkflowService {
     public static final Duration LOCK_TTL = Duration.ofSeconds(15);
     public static final Duration IDEMPOTENCY_TTL = Duration.ofMinutes(10);
     public static final Duration URGE_COOLDOWN = Duration.ofSeconds(60);
+    private static final long INSTANCE_LOCK_WAIT_MILLIS = 2_000L;
+    private static final long INSTANCE_LOCK_RETRY_MILLIS = 20L;
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowService.class);
 
@@ -161,7 +169,7 @@ public class WorkflowService {
      * 回退把 {@code formKey} 作为流程定义 key，业务类型回退为流程定义 key。推荐使用显式传入
      * {@code processDefinitionKey} 的重载或 HTTP 接口。</p>
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult startProcess(String businessKey, String formKey, Map<String, Object> variables) {
         String safeBusinessKey = requireText(businessKey, MAX_BUSINESS_KEY_LENGTH,
                 "业务标识 businessKey 不能为空", "业务标识 businessKey 长度不能超过 " + MAX_BUSINESS_KEY_LENGTH);
@@ -183,7 +191,7 @@ public class WorkflowService {
      * @param variables            业务变量（金额、天数、角色标识等，禁止覆盖系统保留变量）
      * @param requestId            调用方幂等键（可选，对应 HTTP 头 Idempotency-Key）
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult startProcess(String processDefinitionKey, String businessKey, String formKey,
             Map<String, Object> variables, String requestId) {
         return startProcessInternal(processDefinitionKey, businessKey, formKey, null, variables, requestId);
@@ -199,7 +207,7 @@ public class WorkflowService {
      * @param variables            业务变量（金额、天数、角色标识等，禁止覆盖系统保留变量）
      * @param requestId            调用方幂等键（可选，对应 HTTP 头 Idempotency-Key）
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult startProcess(String processDefinitionKey, String businessKey, String formKey,
             String businessType, Map<String, Object> variables, String requestId) {
         return startProcessInternal(processDefinitionKey, businessKey, formKey, businessType, variables, requestId);
@@ -301,12 +309,12 @@ public class WorkflowService {
     // 同意
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult approve(String taskId, String comment) {
         return approveInternal(taskId, comment, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult approve(String taskId, String comment, String requestId) {
         return approveInternal(taskId, comment, requestId);
     }
@@ -318,14 +326,14 @@ public class WorkflowService {
                 "审批意见长度不能超过 " + MAX_COMMENT_LENGTH);
         String safeRequestId = normalizeRequestId(requestId);
 
-        return executeLocked("task:" + safeTaskId, operator, ResultCode.CONFLICT,
-                "审批操作失败，请刷新后重试", () -> {
+        return executeTaskLocked(safeTaskId, operator, ResultCode.CONFLICT,
+                "审批操作失败，请刷新后重试", activeTask -> {
                     String idKey = idempotencyKey("approve:" + safeTaskId, operator, "approve", safeRequestId);
                     Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
                     if (replay.isPresent()) {
                         return fromReplay(replay.get());
                     }
-                    Task task = requireActiveTask(safeTaskId);
+                    Task task = activeTask != null ? activeTask : requireActiveTask(safeTaskId);
                     ensureTaskActive(task);
 
                     if (DelegationState.PENDING.equals(task.getDelegationState())) {
@@ -469,12 +477,12 @@ public class WorkflowService {
     // 驳回
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult reject(String taskId, String targetNode, String comment) {
         return rejectInternal(taskId, targetNode, comment, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult reject(String taskId, String targetNode, String comment, String requestId) {
         return rejectInternal(taskId, targetNode, comment, requestId);
     }
@@ -488,15 +496,15 @@ public class WorkflowService {
                 "驳回意见长度不能超过 " + MAX_COMMENT_LENGTH);
         String safeRequestId = normalizeRequestId(requestId);
 
-        return executeLocked("task:" + safeTaskId, operator, ResultCode.CONFLICT,
-                "驳回操作失败，请刷新后重试", () -> {
+        return executeTaskLocked(safeTaskId, operator, ResultCode.CONFLICT,
+                "驳回操作失败，请刷新后重试", activeTask -> {
                     String natural = safeTargetNode == null ? "-" : safeTargetNode;
                     String idKey = idempotencyKey("reject:" + safeTaskId, operator, natural, safeRequestId);
                     Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
                     if (replay.isPresent()) {
                         return fromReplay(replay.get());
                     }
-                    Task task = requireActiveTask(safeTaskId);
+                    Task task = activeTask != null ? activeTask : requireActiveTask(safeTaskId);
                     ensureTaskActive(task);
                     ensureCanAct(task, operator);
 
@@ -565,12 +573,12 @@ public class WorkflowService {
     // 撤回
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult withdraw(String processInstanceId) {
         return withdrawInternal(processInstanceId, null, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult withdraw(String processInstanceId, String reason, String requestId) {
         return withdrawInternal(processInstanceId, reason, requestId);
     }
@@ -595,23 +603,24 @@ public class WorkflowService {
                             .processInstanceId(safePid).singleResult();
                     HistoricProcessInstance historic = historyService.createHistoricProcessInstanceQuery()
                             .processInstanceId(safePid).singleResult();
-                    if (instance == null) {
-                        if (historic == null) {
-                            throw new BusinessException(ResultCode.NOT_FOUND, "流程实例不存在: " + safePid);
-                        }
-                        throw new BusinessException(ResultCode.CONFLICT, "流程实例已结束，无法撤回");
+                    if (instance == null && historic == null) {
+                        throw new BusinessException(ResultCode.NOT_FOUND, "流程实例不存在: " + safePid);
                     }
 
-                    String starter = instance.getStartUserId();
-                    if (starter == null && historic != null) {
+                    // 先校验发起人权限再看流程是否已结束，避免非发起人通过状态差异探测流程/重放他人结果
+                    String starter = instance == null ? null : instance.getStartUserId();
+                    if ((starter == null || starter.isBlank()) && historic != null) {
                         starter = historic.getStartUserId();
                     }
-                    if (starter == null) {
+                    if ((starter == null || starter.isBlank()) && instance != null) {
                         Object variable = runtimeService.getVariable(safePid, WorkflowConstants.VAR_INITIATOR_USER_ID);
                         starter = variable == null ? null : String.valueOf(variable);
                     }
                     if (!operator.equals(starter)) {
                         throw new BusinessException(ResultCode.FORBIDDEN, "只有流程发起人可以撤回");
+                    }
+                    if (instance == null) {
+                        throw new BusinessException(ResultCode.CONFLICT, "流程实例已结束，无法撤回");
                     }
 
                     List<Task> activeTasks = listActiveTasks(safePid);
@@ -644,12 +653,12 @@ public class WorkflowService {
     // 转办
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult transfer(String taskId, Long targetUser) {
         return transferInternal(taskId, targetUser, null, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult transfer(String taskId, Long targetUser, String comment, String requestId) {
         return transferInternal(taskId, targetUser, comment, requestId);
     }
@@ -662,14 +671,14 @@ public class WorkflowService {
                 "转办说明长度不能超过 " + MAX_COMMENT_LENGTH);
         String safeRequestId = normalizeRequestId(requestId);
 
-        return executeLocked("task:" + safeTaskId, operator, ResultCode.CONFLICT,
-                "转办操作失败，请刷新后重试", () -> {
+        return executeTaskLocked(safeTaskId, operator, ResultCode.CONFLICT,
+                "转办操作失败，请刷新后重试", activeTask -> {
                     String idKey = idempotencyKey("transfer:" + safeTaskId, operator, target, safeRequestId);
                     Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
                     if (replay.isPresent()) {
                         return fromReplay(replay.get());
                     }
-                    Task task = requireActiveTask(safeTaskId);
+                    Task task = activeTask != null ? activeTask : requireActiveTask(safeTaskId);
                     ensureTaskActive(task);
                     ensureNotDelegated(task, "转办");
                     ensureCurrentAssignee(task, operator, "转办");
@@ -711,12 +720,12 @@ public class WorkflowService {
     // 加签
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult addSign(String taskId, List<Long> users) {
         return addSignInternal(taskId, users, null, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult addSign(String taskId, List<Long> users, String comment, String requestId) {
         return addSignInternal(taskId, users, comment, requestId);
     }
@@ -730,15 +739,15 @@ public class WorkflowService {
         String safeRequestId = normalizeRequestId(requestId);
         List<String> sortedUsers = newUsers.stream().sorted().toList();
 
-        return executeLocked("task:" + safeTaskId, operator, ResultCode.CONFLICT,
-                "加签操作失败，请刷新后重试", () -> {
+        return executeTaskLocked(safeTaskId, operator, ResultCode.CONFLICT,
+                "加签操作失败，请刷新后重试", activeTask -> {
                     String natural = String.join(",", sortedUsers);
                     String idKey = idempotencyKey("addSign:" + safeTaskId, operator, natural, safeRequestId);
                     Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
                     if (replay.isPresent()) {
                         return fromReplay(replay.get());
                     }
-                    Task task = requireActiveTask(safeTaskId);
+                    Task task = activeTask != null ? activeTask : requireActiveTask(safeTaskId);
                     ensureTaskActive(task);
                     ensureNotDelegated(task, "加签");
                     ensureCurrentAssignee(task, operator, "加签");
@@ -799,12 +808,12 @@ public class WorkflowService {
     // 委派
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult delegate(String taskId, Long targetUser) {
         return delegateInternal(taskId, targetUser, null, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult delegate(String taskId, Long targetUser, String comment, String requestId) {
         return delegateInternal(taskId, targetUser, comment, requestId);
     }
@@ -817,14 +826,14 @@ public class WorkflowService {
                 "委派说明长度不能超过 " + MAX_COMMENT_LENGTH);
         String safeRequestId = normalizeRequestId(requestId);
 
-        return executeLocked("task:" + safeTaskId, operator, ResultCode.CONFLICT,
-                "委派操作失败，请刷新后重试", () -> {
+        return executeTaskLocked(safeTaskId, operator, ResultCode.CONFLICT,
+                "委派操作失败，请刷新后重试", activeTask -> {
                     String idKey = idempotencyKey("delegate:" + safeTaskId, operator, target, safeRequestId);
                     Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
                     if (replay.isPresent()) {
                         return fromReplay(replay.get());
                     }
-                    Task task = requireActiveTask(safeTaskId);
+                    Task task = activeTask != null ? activeTask : requireActiveTask(safeTaskId);
                     ensureTaskActive(task);
                     ensureNotDelegated(task, "委派");
                     ensureCurrentAssignee(task, operator, "委派");
@@ -868,12 +877,12 @@ public class WorkflowService {
     // 催办
     // ---------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult urge(String taskId) {
         return urgeInternal(taskId, null, null);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCommandResult urge(String taskId, String message, String requestId) {
         return urgeInternal(taskId, message, requestId);
     }
@@ -885,14 +894,14 @@ public class WorkflowService {
                 "催办说明长度不能超过 " + MAX_MESSAGE_LENGTH);
         String safeRequestId = normalizeRequestId(requestId);
 
-        return executeLocked("task:" + safeTaskId, operator, ResultCode.CONFLICT,
-                "催办操作失败，请刷新后重试", () -> {
+        return executeTaskLocked(safeTaskId, operator, ResultCode.CONFLICT,
+                "催办操作失败，请刷新后重试", activeTask -> {
                     String idKey = idempotencyKey("urge:" + safeTaskId, operator, "urge", safeRequestId);
                     Optional<Map<String, String>> replay = commandGuard.findReplay(idKey);
                     if (replay.isPresent()) {
                         return fromReplay(replay.get());
                     }
-                    Task task = requireActiveTask(safeTaskId);
+                    Task task = activeTask != null ? activeTask : requireActiveTask(safeTaskId);
                     ensureTaskActive(task);
                     String pid = task.getProcessInstanceId();
                     HistoricProcessInstance historic = historyService.createHistoricProcessInstanceQuery()
@@ -989,7 +998,7 @@ public class WorkflowService {
      * @param comment           抄送说明（可选，未填写时写入“抄送”）
      * @param requestId         调用方幂等键（可选，对应 HTTP 头 Idempotency-Key）
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public WorkflowCcResult cc(String processInstanceId, List<Long> users, String comment, String requestId) {
         String operator = requireOperator();
         String safePid = requireText(processInstanceId, MAX_ID_LENGTH,
@@ -1649,10 +1658,31 @@ public class WorkflowService {
         return "idem:" + actionScope + ":" + operator + ":nat:" + natural;
     }
 
+    /**
+     * 任务级命令的统一加锁入口：先获取任务互斥锁（同一任务的并发请求快速失败），再按任务所属流程实例获取实例互斥锁
+     * （与撤回/抄送共用，允许短暂等待以串行化并行分支会签、同意/驳回/撤回之间的竞争）。
+     */
+    private <T> T executeTaskLocked(String taskId, String operator, ResultCode fallbackCode,
+            String fallbackMessage, Function<Task, T> action) {
+        return executeLocked("task:" + taskId, operator, fallbackCode, fallbackMessage, () -> {
+            Task activeTask = findActiveTask(taskId);
+            if (activeTask == null) {
+                return action.apply(null);
+            }
+            String instanceId = activeTask.getProcessInstanceId();
+            if (instanceId == null || instanceId.isBlank()) {
+                return action.apply(activeTask);
+            }
+            return executeLocked("instance:" + instanceId, operator, fallbackCode, fallbackMessage,
+                    // READ_COMMITTED 下等待实例锁后重新查询，确保拿到前一个并发命令提交后的最新任务状态
+                    () -> action.apply(findActiveTask(taskId)));
+        });
+    }
+
     private <T> T executeLocked(String lockKey, String operator, ResultCode fallbackCode,
             String fallbackMessage, Supplier<T> action) {
         String token = UUID.randomUUID().toString();
-        if (!commandGuard.tryLock(lockKey, token, LOCK_TTL)) {
+        if (!tryAcquireLock(lockKey, token)) {
             throw new BusinessException(ResultCode.CONFLICT, "操作正在处理中，请稍后重试");
         }
         boolean deferUnlock = TransactionSynchronizationManager.isSynchronizationActive();
@@ -1674,6 +1704,33 @@ public class WorkflowService {
             Authentication.setAuthenticatedUserId(previousUser);
             if (!deferUnlock) {
                 unlockQuietly(lockKey, token);
+            }
+        }
+    }
+
+    private boolean tryAcquireLock(String lockKey, String token) {
+        if (commandGuard.tryLock(lockKey, token, LOCK_TTL)) {
+            return true;
+        }
+        if (!lockKey.startsWith("instance:")) {
+            return false;
+        }
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(INSTANCE_LOCK_WAIT_MILLIS);
+        while (true) {
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                return false;
+            }
+            long sleepMillis = Math.min(INSTANCE_LOCK_RETRY_MILLIS,
+                    Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+            try {
+                Thread.sleep(sleepMillis);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            if (commandGuard.tryLock(lockKey, token, LOCK_TTL)) {
+                return true;
             }
         }
     }

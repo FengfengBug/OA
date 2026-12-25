@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 import org.flowable.engine.RepositoryService;
 import org.flowable.engine.RuntimeService;
@@ -417,6 +418,78 @@ class PurchaseSealApplicationHttpIT {
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM biz_purchase_apply WHERE applicant_id = ?", Long.class, USER_A_ID))
                 .isEqualTo(before);
+    }
+
+    @Test
+    void concurrentFinanceCountersignApprovalsAllSucceedAndAdvanceOnce() throws Exception {
+        deployFlow("processes/purchaseFlow.bpmn20.xml");
+        Session applicant = login("it_ps_a");
+        Session manager = login("it_ps_mgr");
+        Session fin1 = login("it_ps_fin1");
+        Session fin2 = login("it_ps_fin2");
+        Session gm = login("it_ps_gm");
+
+        Map<String, Object> highBody = purchaseBody("并发会签大额采购", List.of(purchaseItem(
+                "服务器", "双路", "台", new BigDecimal("1"), new BigDecimal("50000.01"), null)));
+        HttpResponse<String> submitted = submitPurchase(applicant, highBody, "ps-conc-high-1", AUDIT_UA);
+        assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(200);
+        JsonNode application = data(submitted).path("application");
+        String applyNo = application.path("applyNo").asString();
+        String pid = application.path("processInstanceId").asString();
+
+        Task deptTask = singleActiveTask(pid, "deptApprove");
+        JsonNode afterDept = approveTask(manager, deptTask.getId(), "部门同意");
+        assertThat(afterDept.path("activeTaskIds")).hasSize(2);
+        List<Task> financeTasks = taskService.createTaskQuery().processInstanceId(pid).list();
+        assertThat(financeTasks).hasSize(2);
+        Task fin1Task = financeTasks.stream()
+                .filter(t -> Long.toString(USER_FIN1_ID).equals(t.getAssignee())).findFirst().orElseThrow();
+        Task fin2Task = financeTasks.stream()
+                .filter(t -> Long.toString(USER_FIN2_ID).equals(t.getAssignee())).findFirst().orElseThrow();
+
+        List<Callable<HttpResponse<String>>> calls = List.of(
+                () -> request("POST", "/api/v1/workflow/tasks/" + fin1Task.getId() + "/approve",
+                        fin1.accessToken(), jsonMapper.writeValueAsString(Map.of("comment", "财务1并发同意")),
+                        DEFAULT_UA, "ps-conc-fin1"),
+                () -> request("POST", "/api/v1/workflow/tasks/" + fin2Task.getId() + "/approve",
+                        fin2.accessToken(), jsonMapper.writeValueAsString(Map.of("comment", "财务2并发同意")),
+                        DEFAULT_UA, "ps-conc-fin2"));
+        List<HttpResponse<String>> responses = ItConcurrencySupport.runAll(calls);
+        for (HttpResponse<String> response : responses) {
+            assertThat(response.statusCode()).as("财务会签并发同意应全部成功: %s", response.body()).isEqualTo(200);
+            JsonNode body = data(response);
+            assertThat(body.path("idempotentReplay").asBoolean()).isFalse();
+            assertThat(body.path("processEnded").asBoolean()).isFalse();
+            assertThat(body.path("processInstanceId").asString()).isEqualTo(pid);
+        }
+
+        List<Task> afterCountersign = taskService.createTaskQuery().processInstanceId(pid).list();
+        assertThat(afterCountersign).hasSize(1);
+        Task gmTask = afterCountersign.get(0);
+        assertThat(gmTask.getTaskDefinitionKey()).isEqualTo("gmApprove");
+        assertThat(gmTask.getAssignee()).isEqualTo(Long.toString(USER_GM_ID));
+        assertThat(runtimeService.createProcessInstanceQuery().processInstanceId(pid).count()).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ACT_HI_COMMENT WHERE PROC_INST_ID_ = ? AND TYPE_ = 'approve'",
+                Integer.class, pid)).isEqualTo(3);
+        assertThat(jdbc.queryForList("""
+                SELECT operator_id FROM biz_approval_record
+                WHERE business_key = ? AND action = 'APPROVE' ORDER BY id ASC
+                """, Long.class, applyNo))
+                .containsExactly(USER_MANAGER_ID, USER_FIN1_ID, USER_FIN2_ID);
+
+        JsonNode afterGm = approveTask(gm, gmTask.getId(), "总经理同意");
+        assertThat(afterGm.path("processEnded").asBoolean()).isTrue();
+        assertThat(afterGm.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(runtimeService.createProcessInstanceQuery().processInstanceId(pid).count()).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT process_status FROM wf_business_binding WHERE business_key = ?", String.class, applyNo))
+                .isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject(
+                "SELECT status FROM biz_purchase_apply WHERE apply_no = ?", String.class, applyNo))
+                .isEqualTo("APPROVED");
+        assertThat(jdbc.queryForObject(
+                "SELECT archived_at FROM biz_purchase_apply WHERE apply_no = ?", Object.class, applyNo)).isNotNull();
     }
 
     @Test

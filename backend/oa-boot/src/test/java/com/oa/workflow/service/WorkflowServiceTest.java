@@ -460,7 +460,7 @@ class WorkflowServiceTest {
         Task taskA = task("task-a", PID, "deptApprove", "9701");
         Task taskB = task("task-b", PID, "deptApprove", "9701");
         Task next = task("task-2", PID, "gmApprove", "9703");
-        when(taskQuery.singleResult()).thenReturn(taskA, taskB);
+        when(taskQuery.singleResult()).thenReturn(taskA, taskA, taskB, taskB);
         when(taskQuery.list()).thenReturn(List.of(next));
         stubHistoricProcess(PID, "9700");
         stubRunningProcess();
@@ -736,7 +736,15 @@ class WorkflowServiceTest {
 
         when(processQuery.singleResult()).thenReturn(null);
         HistoricProcessInstance ended = mock(HistoricProcessInstance.class);
+        when(ended.getStartUserId()).thenReturn("9700");
         when(historicProcessQuery.singleResult()).thenReturn(ended);
+        // 非发起人访问已结束流程仍先被发起人权限拒绝，不泄露流程状态或重放他人的撤回结果
+        BusinessException endedForbidden = assertThrows(BusinessException.class,
+                () -> service.withdraw(PID));
+        assertEquals(ResultCode.FORBIDDEN, endedForbidden.getResultCode());
+        assertEquals("只有流程发起人可以撤回", endedForbidden.getMessage());
+
+        when(operatorProvider.currentUserId()).thenReturn(STARTER_ID);
         BusinessException conflict = assertThrows(BusinessException.class,
                 () -> service.withdraw(PID));
         assertEquals(ResultCode.CONFLICT, conflict.getResultCode());
@@ -1041,7 +1049,8 @@ class WorkflowServiceTest {
     }
 
     private void stubTaskQuery(Task first, Task second, List<Task> activeTasks) {
-        when(taskQuery.singleResult()).thenReturn(first, second);
+        // 任务级命令先在任务锁内预取一次流程实例 ID，拿到实例锁后再取最新任务，随后业务动作/完成后才使用 second
+        when(taskQuery.singleResult()).thenReturn(first, first, second);
         when(taskQuery.list()).thenReturn(activeTasks);
     }
 

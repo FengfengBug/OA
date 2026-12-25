@@ -355,7 +355,7 @@ public class LeaveApplicationService {
         balanceMapper.ensureBalance(userId, year, properties.annualDefaultDays(), userId);
         int affected = balanceMapper.freezeDays(userId, year, days, userId);
         if (affected == 0) {
-            LeaveBalance balance = balanceMapper.selectByUserAndYear(userId, year);
+            LeaveBalance balance = balanceMapper.selectByUserAndYearForUpdate(userId, year);
             BigDecimal available = balance == null
                     ? ZERO_DAYS
                     : scaleDays(balance.getTotalDays())

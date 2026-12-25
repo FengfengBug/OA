@@ -1,5 +1,6 @@
 package com.oa.common.exception;
 
+import java.sql.SQLException;
 import java.util.stream.Collectors;
 
 import jakarta.validation.ConstraintViolationException;
@@ -146,8 +147,35 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleUnexpectedException(Exception ex) {
+        if (isTransientConcurrencyFailure(ex)) {
+            log.warn("并发冲突（已转换为可重试冲突）: {}", ex.getMessage());
+            return build(ResultCode.CONFLICT, "操作冲突，请稍后重试");
+        }
         log.error("未处理的系统异常", ex);
         return build(ResultCode.INTERNAL_ERROR, ResultCode.INTERNAL_ERROR.message());
+    }
+
+    /**
+     * 数据库死锁/锁等待超时（MySQL 1213/1205、SQLState 40xxx）或 Spring 并发异常属于可重试瞬态错误，统一返回 409。
+     */
+    private boolean isTransientConcurrencyFailure(Throwable error) {
+        Throwable current = error;
+        int depth = 0;
+        while (current != null && depth++ < 20) {
+            if (current instanceof SQLException sql && (sql.getErrorCode() == 1213 || sql.getErrorCode() == 1205
+                    || (sql.getSQLState() != null && sql.getSQLState().startsWith("40")))) {
+                return true;
+            }
+            String className = current.getClass().getName();
+            if ("org.springframework.dao.ConcurrencyFailureException".equals(className)
+                    || "org.springframework.dao.DeadlockLoserDataAccessException".equals(className)
+                    || "org.springframework.dao.CannotAcquireLockException".equals(className)
+                    || "org.springframework.dao.OptimisticLockingFailureException".equals(className)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private ResponseEntity<Result<Void>> buildValidationError(String detail) {

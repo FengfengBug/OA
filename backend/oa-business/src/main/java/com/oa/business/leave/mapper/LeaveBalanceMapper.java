@@ -28,6 +28,19 @@ public interface LeaveBalanceMapper extends BaseMapper<LeaveBalance> {
     LeaveBalance selectByUserAndYear(@Param("userId") Long userId, @Param("year") int year);
 
     /**
+     * 当前读查询余额（锁定该行）：用于原子冻结失败后读取最新已提交余额，避免 REPEATABLE READ 旧快照导致提示的可用天数失真。
+     */
+    @Select("""
+            SELECT *
+            FROM leave_balance
+            WHERE user_id = #{userId}
+              AND balance_year = #{year}
+            LIMIT 1
+            FOR UPDATE
+            """)
+    LeaveBalance selectByUserAndYearForUpdate(@Param("userId") Long userId, @Param("year") int year);
+
+    /**
      * 惰性初始化用户年度余额：不存在时按默认额度插入；已存在时不修改额度与使用情况。
      */
     @Insert("""

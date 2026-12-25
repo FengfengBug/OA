@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 import org.flowable.engine.RepositoryService;
 import org.flowable.engine.RuntimeService;
@@ -593,6 +594,183 @@ class LeaveApplicationHttpIT {
         assertThat(cancelLog.get("status")).isEqualTo(1);
         assertThat(cancelLog.get("error_msg")).isNull();
         assertThat(cancelLog.get("user_agent")).isEqualTo(AUDIT_UA);
+    }
+
+    @Test
+    void concurrentAnnualLeaveSubmissionsNeverOverdrawBalanceWithDifferentKeys() throws Exception {
+        deployLeaveFlow();
+        Session applicant = login("it_lv_a");
+
+        Map<String, Object> first = body(
+                "ANNUAL", "2026-12-21", "2026-12-23", "AM", "PM", "并发年假A", null, null);
+        Map<String, Object> second = body(
+                "ANNUAL", "2026-12-28", "2026-12-30", "AM", "PM", "并发年假B", null, null);
+        List<Callable<HttpResponse<String>>> calls = List.of(
+                () -> submit(applicant, first, "lv-conc-annual-a", DEFAULT_UA),
+                () -> submit(applicant, second, "lv-conc-annual-b", DEFAULT_UA));
+        List<HttpResponse<String>> responses = ItConcurrencySupport.runAll(calls);
+
+        long okCount = responses.stream().filter(r -> r.statusCode() == 200).count();
+        assertThat(okCount).as("年假总额 5 天，两个并发 3 天申请只能成功一个").isEqualTo(1);
+        HttpResponse<String> rejected = responses.stream()
+                .filter(r -> r.statusCode() != 200).findFirst().orElseThrow();
+        assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(400);
+        assertThat(json(rejected).path("code").asInt()).isEqualTo(40000);
+        assertThat(json(rejected).path("message").asString())
+                .startsWith("年假余额不足：当前可用 2.0 天，本次申请 3.0 天");
+
+        JsonNode balance = data(get(BASE_PATH + "/balances/me?year=2026", applicant.accessToken()));
+        assertThat(balance.path("totalDays").asDouble()).isEqualTo(5.0);
+        assertThat(balance.path("usedDays").asDouble()).isEqualTo(0.0);
+        assertThat(balance.path("frozenDays").asDouble()).isEqualTo(3.0);
+        assertThat(balance.path("availableDays").asDouble()).isEqualTo(2.0);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM biz_leave_apply WHERE applicant_id = ?", Integer.class, USER_A_ID))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT frozen_days FROM leave_balance WHERE user_id = ? AND balance_year = 2026",
+                BigDecimal.class, USER_A_ID)).isEqualByComparingTo("3.0");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM biz_leave_apply_detail d
+                JOIN biz_leave_apply a ON a.id = d.apply_id
+                WHERE a.applicant_id = ?
+                """, Integer.class, USER_A_ID)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM biz_leave_apply_detail d
+                LEFT JOIN biz_leave_apply a ON a.id = d.apply_id WHERE a.id IS NULL
+                """, Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ACT_RU_EXECUTION WHERE BUSINESS_KEY_ LIKE 'LV-%'", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM wf_business_binding WHERE business_key LIKE 'LV-%'", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentDuplicateAnnualLeaveSubmissionWithSameKeyCreatesSingleApplication() throws Exception {
+        deployLeaveFlow();
+        Session applicant = login("it_lv_a");
+        Session other = login("it_lv_b");
+        Map<String, Object> requestBody = body(
+                "ANNUAL", "2026-12-28", "2026-12-30", "AM", "PM", "重复提交年假", null, null);
+
+        List<Callable<HttpResponse<String>>> calls = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            calls.add(() -> submit(applicant, requestBody, "lv-dup-same-key", DEFAULT_UA));
+        }
+        List<HttpResponse<String>> responses = ItConcurrencySupport.runAll(calls);
+
+        int executed = 0;
+        Long winnerId = null;
+        for (HttpResponse<String> response : responses) {
+            assertThat(response.statusCode()).as(response.body()).isIn(200, 409);
+            if (response.statusCode() == 409) {
+                assertThat(json(response).path("code").asInt()).isEqualTo(40900);
+                assertThat(json(response).path("message").asString())
+                        .isEqualTo("请假申请正在提交或幂等键冲突，请稍后重试");
+                continue;
+            }
+            JsonNode submitData = data(response);
+            long applicationId = submitData.path("application").path("id").asLong();
+            if (winnerId == null) {
+                winnerId = applicationId;
+            } else {
+                assertThat(applicationId).isEqualTo(winnerId);
+            }
+            if (!submitData.path("idempotentReplay").asBoolean()) {
+                executed++;
+            }
+        }
+        assertThat(executed).isEqualTo(1);
+        assertThat(winnerId).isNotNull();
+
+        // 携带同一幂等键重试：返回首次申请，不重复冻结余额、不重复启动流程
+        HttpResponse<String> retry = submit(applicant, requestBody, "lv-dup-same-key", DEFAULT_UA);
+        assertThat(retry.statusCode()).as(retry.body()).isEqualTo(200);
+        assertThat(data(retry).path("idempotentReplay").asBoolean()).isTrue();
+        assertThat(data(retry).path("application").path("id").asLong()).isEqualTo(winnerId);
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM biz_leave_apply WHERE applicant_id = ?", Integer.class, USER_A_ID))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT frozen_days FROM leave_balance WHERE user_id = ? AND balance_year = 2026",
+                BigDecimal.class, USER_A_ID)).isEqualByComparingTo("3.0");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM biz_leave_apply_detail d
+                JOIN biz_leave_apply a ON a.id = d.apply_id WHERE a.applicant_id = ?
+                """, Integer.class, USER_A_ID)).isEqualTo(3);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ACT_RU_EXECUTION WHERE BUSINESS_KEY_ LIKE 'LV-%'", Integer.class)).isEqualTo(1);
+
+        // 幂等键按申请人隔离：另一员工使用相同字符串提交，必须创建自己的申请而非重放 A 的结果
+        HttpResponse<String> otherSubmitted = submit(other, requestBody, "lv-dup-same-key", DEFAULT_UA);
+        assertThat(otherSubmitted.statusCode()).as(otherSubmitted.body()).isEqualTo(200);
+        JsonNode otherData = data(otherSubmitted);
+        assertThat(otherData.path("idempotentReplay").asBoolean()).isFalse();
+        long otherId = otherData.path("application").path("id").asLong();
+        assertThat(otherId).isNotEqualTo(winnerId);
+        assertThat(otherData.path("application").path("applicantId").asLong()).isEqualTo(USER_B_ID);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM biz_leave_apply WHERE applicant_id IN (?, ?)",
+                Integer.class, USER_A_ID, USER_B_ID)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ACT_RU_EXECUTION WHERE BUSINESS_KEY_ LIKE 'LV-%'", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentCancelApprovedLeaveRestoresBalanceOnlyOnce() throws Exception {
+        deployLeaveFlow();
+        Session applicant = login("it_lv_a");
+        Map<String, Object> requestBody = body(
+                "ANNUAL", "2026-12-28", "2026-12-30", "AM", "PM", "并发销假年假", null, null);
+        HttpResponse<String> submitted = submit(applicant, requestBody, "lv-conc-cancel-create", DEFAULT_UA);
+        assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(200);
+        long applicationId = data(submitted).path("application").path("id").asLong();
+
+        // 模拟审批通过结算完成：APPROVED，frozen 3.0 转入 used 3.0
+        jdbc.update("UPDATE biz_leave_apply SET status = 'APPROVED' WHERE id = ?", applicationId);
+        jdbc.update("""
+                UPDATE leave_balance SET frozen_days = 0.0, used_days = 3.0
+                WHERE user_id = ? AND balance_year = 2026
+                """, USER_A_ID);
+
+        Map<String, Object> cancelBody = cancelBody("2026-12-29", "AM", "并发销假");
+        List<Callable<HttpResponse<String>>> calls = List.of(
+                () -> post(BASE_PATH + "/applications/" + applicationId + "/cancel",
+                        applicant.accessToken(), cancelBody, DEFAULT_UA, "lv-conc-cancel-a"),
+                () -> post(BASE_PATH + "/applications/" + applicationId + "/cancel",
+                        applicant.accessToken(), cancelBody, DEFAULT_UA, "lv-conc-cancel-b"));
+        List<HttpResponse<String>> responses = ItConcurrencySupport.runAll(calls);
+
+        long okCount = responses.stream().filter(r -> r.statusCode() == 200).count();
+        assertThat(okCount).as("同一请假单并发销假只能成功一次").isEqualTo(1);
+        HttpResponse<String> winner = responses.stream()
+                .filter(r -> r.statusCode() == 200).findFirst().orElseThrow();
+        assertThat(data(winner).path("status").asString()).isEqualTo("CLOSED");
+        assertThat(data(winner).path("cancelledDays").asDouble()).isEqualTo(1.5);
+        HttpResponse<String> loser = responses.stream()
+                .filter(r -> r.statusCode() != 200).findFirst().orElseThrow();
+        assertThat(loser.statusCode()).as(loser.body()).isEqualTo(409);
+        assertThat(json(loser).path("code").asInt()).isEqualTo(40900);
+
+        JsonNode balance = data(get(BASE_PATH + "/balances/me?year=2026", applicant.accessToken()));
+        assertThat(balance.path("usedDays").asDouble()).isEqualTo(1.5);
+        assertThat(balance.path("frozenDays").asDouble()).isEqualTo(0.0);
+        assertThat(balance.path("availableDays").asDouble()).isEqualTo(3.5);
+        assertThat(jdbc.queryForObject(
+                "SELECT used_days FROM leave_balance WHERE user_id = ? AND balance_year = 2026",
+                BigDecimal.class, USER_A_ID)).isEqualByComparingTo("1.5");
+        assertThat(jdbc.queryForObject(
+                "SELECT cancelled_days FROM biz_leave_apply WHERE id = ?", BigDecimal.class, applicationId))
+                .isEqualByComparingTo("1.5");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_oper_log
+                WHERE user_id = ? AND operation = '办理销假' AND status = 0
+                """, Integer.class, USER_A_ID)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_oper_log
+                WHERE user_id = ? AND operation = '办理销假' AND status = 1
+                """, Integer.class, USER_A_ID)).isEqualTo(1);
     }
 
     @Test

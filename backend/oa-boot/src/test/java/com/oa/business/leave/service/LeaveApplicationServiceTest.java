@@ -224,7 +224,7 @@ class LeaveApplicationServiceTest {
         balance.setTotalDays(new BigDecimal("5.0"));
         balance.setUsedDays(new BigDecimal("3.0"));
         balance.setFrozenDays(new BigDecimal("1.0"));
-        when(balanceMapper.selectByUserAndYear(APPLICANT_ID, 2026)).thenReturn(balance);
+        when(balanceMapper.selectByUserAndYearForUpdate(APPLICANT_ID, 2026)).thenReturn(balance);
 
         assertBadRequest(() -> service.submit(
                 new LeaveApplyCommand("ANNUAL", MON, WED, "AM", "PM", "休息", null, null),

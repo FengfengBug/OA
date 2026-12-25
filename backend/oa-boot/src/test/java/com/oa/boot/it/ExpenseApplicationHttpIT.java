@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 import com.oa.boot.storage.MinioProperties;
 
@@ -704,6 +705,64 @@ class ExpenseApplicationHttpIT {
                 WHERE user_id = ? AND request_uri LIKE '/api/v1/expenses/applications%' AND request_method = 'GET'
                 """, Integer.class, USER_A_ID)).isZero();
         assertThat(appWithInvoice).isPositive();
+    }
+
+    @Test
+    void concurrentExpenseSubmissionsUsingSameInvoiceAllowOnlyOneBinding() throws Exception {
+        deployExpenseFlow();
+        Session applicant = login("it_ex_a");
+        long invoiceId = uploadPdf(applicant, "concurrent-invoice.pdf",
+                pdfBytes("concurrent-invoice"), "concurrent-invoice-upload");
+
+        Map<String, Object> first = smallBody("并发报销A", "2026-12-20", "TRAVEL", "并发差旅A", "100.00");
+        first.put("invoiceIds", List.of(invoiceId));
+        Map<String, Object> second = smallBody("并发报销B", "2026-12-20", "TRAVEL", "并发差旅B", "100.00");
+        second.put("invoiceIds", List.of(invoiceId));
+        List<Callable<HttpResponse<String>>> calls = List.of(
+                () -> submit(applicant, first, "ex-conc-invoice-a", DEFAULT_UA),
+                () -> submit(applicant, second, "ex-conc-invoice-b", DEFAULT_UA));
+        List<HttpResponse<String>> responses = ItConcurrencySupport.runAll(calls);
+
+        long okCount = responses.stream().filter(r -> r.statusCode() == 200).count();
+        assertThat(okCount).as("同一发票并发绑定两张报销单只能成功一个").isEqualTo(1);
+        HttpResponse<String> winner = responses.stream()
+                .filter(r -> r.statusCode() == 200).findFirst().orElseThrow();
+        JsonNode winnerData = data(winner);
+        assertThat(winnerData.path("idempotentReplay").asBoolean()).isFalse();
+        long winnerId = winnerData.path("application").path("id").asLong();
+        String winnerApplyNo = winnerData.path("application").path("applyNo").asString();
+        HttpResponse<String> loser = responses.stream()
+                .filter(r -> r.statusCode() != 200).findFirst().orElseThrow();
+        assertThat(loser.statusCode()).as(loser.body()).isEqualTo(409);
+        assertThat(json(loser).path("code").asInt()).isEqualTo(40900);
+        assertThat(json(loser).path("message").asString()).satisfiesAnyOf(
+                message -> assertThat(message).isEqualTo("发票已被其他报销申请使用或状态已变更，请刷新后重试"),
+                message -> assertThat(message).isEqualTo("发票已关联其他报销申请: " + invoiceId));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM biz_expense_apply WHERE applicant_id = ?", Integer.class, USER_A_ID))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT id FROM biz_expense_apply WHERE applicant_id = ?", Long.class, USER_A_ID))
+                .isEqualTo(winnerId);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM biz_expense_item i
+                JOIN biz_expense_apply a ON a.id = i.apply_id WHERE a.applicant_id = ?
+                """, Integer.class, USER_A_ID)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM biz_expense_item i
+                LEFT JOIN biz_expense_apply a ON a.id = i.apply_id WHERE a.id IS NULL
+                """, Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT apply_id FROM biz_expense_invoice WHERE id = ?", Long.class, invoiceId))
+                .isEqualTo(winnerId);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM wf_business_binding WHERE business_key = ?", Integer.class, winnerApplyNo))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ACT_RU_EXECUTION WHERE BUSINESS_KEY_ LIKE 'EX-%'", Integer.class))
+                .isEqualTo(1);
+        assertThat(minioObjectCount()).isEqualTo(1);
     }
 
     @Test

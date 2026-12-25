@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
+import java.sql.SQLException;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -83,6 +84,32 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(40001, response.getBody().code());
         assertEquals("name: 不能为空", response.getBody().message());
+    }
+
+    @Test
+    void wrappedDatabaseDeadlockMapsToConflictWithoutLeakingInternalDetails() {
+        SQLException deadlock = new SQLException("Deadlock found when trying to get lock", "40001", 1213);
+        RuntimeException wrapped = new RuntimeException("mybatis wrapper", new IllegalStateException(deadlock));
+
+        ResponseEntity<Result<Void>> response = handler.handleUnexpectedException(wrapped);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(40900, response.getBody().code());
+        assertEquals("操作冲突，请稍后重试", response.getBody().message());
+        assertFalse(response.getBody().message().contains("mybatis wrapper"));
+    }
+
+    @Test
+    void lockWaitTimeoutMapsToConflict() {
+        SQLException lockWait = new SQLException("Lock wait timeout exceeded", "HY000", 1205);
+
+        ResponseEntity<Result<Void>> response = handler.handleUnexpectedException(
+                new RuntimeException("mybatis wrapper", lockWait));
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(40900, response.getBody().code());
+        assertEquals("操作冲突，请稍后重试", response.getBody().message());
+        assertNull(response.getBody().data());
     }
 
     @Test
