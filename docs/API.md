@@ -1,7 +1,7 @@
-# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告、会议室预约、考勤年假统计与文件中心 API 文档（Task3.2–Task7.4）
+# OA 认证、RBAC、数据权限、审计日志、工作流、动态表单、业务申请、实时通知、公告、会议室预约、考勤年假统计、文件中心与数据看板指标 API 文档（Task3.2–Task8.1）
 
 - 更新日期：2026-12-25
-- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）；员工上/下班打卡、考勤记录分页/补录修正/员工选项/月度汇总，个人年假与全员年假统计（Task7.3）；文件中心上传/分页/下载/删除（MinIO）与考勤 Excel 模板/导入（预校验/正式）/考勤记录导出/年假统计导出（EasyExcel）（Task7.4）
+- 覆盖内容：账号密码登录、令牌刷新/登出（Task3.2）；当前用户上下文、动态菜单树、按钮权限接口（Task3.3）；数据权限拦截器说明（Task3.4，无新增 HTTP 接口）；登录日志/操作日志 AOP 与日志分页查询接口（Task3.5）；流程定义部署、版本、启用/挂起与分页查询接口（Task4.2）；流程实例启动/撤回与审批任务同意、驳回、转办、加签、委派、催办接口（Task4.3）；我的待办/已办/我发起的/抄送我的 4 个分页查询接口与抄送流程接口（Task4.4）；业务绑定、流程变量与审批记录查询（Task4.5）；流程图节点状态与流转记录查询（Task4.6）；动态表单定义 JSON 版本管理与已发布表单查询（Task5.1）；请假申请提交/分页/详情/销假/我的年假余额与流程启动（Task5.2）；报销申请提交/分页/详情与发票 MinIO 上传/下载/删除（Task5.3）；采购申请提交/分页/详情（明细主子表、数量×单价汇总、财务多实例会签、金额阈值分支与归档编号）与用印申请提交/分页/详情（六类印章、合同金额阈值分支、财务多实例会签与归档编号）（Task5.4）；审批终态回调（Task5.5）；审批中心与发起申请前端（Task6.1–Task6.4）；SSE 实时通知订阅、断线回放与工作流通知事件（Task6.5）；公告通知草稿/发布/下架/删除、阅读列表/详情/已读标记/一键已读、管理列表、已读/未读统计与接收人明细（Task7.1）；会议室资料维护/启停/指定日期占用时段、会议室预约创建/冲突校验/分页/详情/取消（Task7.2）；员工上/下班打卡、考勤记录分页/补录修正/员工选项/月度汇总，个人年假与全员年假统计（Task7.3）；文件中心上传/分页/下载/删除（MinIO）与考勤 Excel 模板/导入（预校验/正式）/考勤记录导出/年假统计导出（EasyExcel）（Task7.4）；数据看板指标 API：审批效率（平均审批耗时、通过率、按流程拆分）、部门报销排行、月度考勤看板（Task8.1）
 - 后端基线：Java 25 LTS · Spring Boot 4.2.1 · Spring Security 7.2.1 · Nimbus JOSE JWT 10.9.1 · Spring Data Redis 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · MinIO SDK 9.0.4（okhttp-jvm 5.5.1）· MySQL 8.4.13 · Redis 7.4.12 · MinIO（`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`）
 - 接口前缀：`/api/v1`
 - 本地服务地址：`http://127.0.0.1:8080`
@@ -2017,6 +2017,25 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 
 完整设计、前端交互与验证口径见 `docs/FILE_CENTER.md`。
 
+### 4.30 数据看板指标（Task8.1）
+
+数据看板指标接口挂载在 `/api/v1/dashboard`，需要 Bearer 访问令牌；OpenAPI 升至 `v0.19.0`。统一权限 `dashboard:metrics:view`（新增按钮权限，菜单/权限种子留 Task10.2），全部为只读接口，不写操作日志。完整设计、口径与限制见 `docs/DASHBOARD.md`。
+
+| 方法与路径 | 权限 | 说明 | 操作日志 |
+|---|---|---|---|
+| `GET /api/v1/dashboard/approval-metrics` | `dashboard:metrics:view` | 查询参数 `from`、`to`（`yyyy-MM-dd`，按流程启动 `started_at` 自然日闭区间，缺省不限）、`deptId`（可选正数，在数据范围内二次筛选）；按数据范围过滤 `wf_business_binding`（SELF 按 `initiator_id`，DEPT/DEPT_AND_CHILD 按 `initiator_dept_id IN (...)`）；返回 `ApprovalMetricsView{from,to,deptId,summary,byProcess}`；`summary` 含 `totalInstances/runningInstances/approvedInstances/rejectedInstances/withdrawnInstances/decidedInstances/approvalPassRate/avgApprovalDurationSeconds/avgApprovalDurationHours`；`byProcess` 按 `process_definition_key` 分组（实例总数倒序、key 升序），字段口径同 summary；通过率 = `COMPLETED/(COMPLETED+REJECTED)×100%`（2 位小数，分母 0 为 `0.00`，排除 RUNNING/WITHDRAWN）；平均审批耗时仅统计已决实例（COMPLETED+REJECTED），按 `TIMESTAMPDIFF(SECOND, started_at, finished_at)` 求和均值，`avgApprovalDurationSeconds` 四舍五入整数秒、`avgApprovalDurationHours` 2 位小数（分母 0 为 0/`0.00`） | 否 |
+| `GET /api/v1/dashboard/expense-ranking` | `dashboard:metrics:view` | 查询参数 `from`、`to`（`yyyy-MM-dd`，按报销申请 `created_at` 自然日闭区间，缺省不限）、`deptId`（可选正数）、`limit`（默认 10，1–50）；按数据范围过滤未删除 `biz_expense_apply`（SELF 按 `applicant_id`，DEPT/DEPT_AND_CHILD 按 `dept_id IN (...)`）；按 `total_amount DESC, approved_amount DESC, dept_id ASC` 聚合部门排行；返回 `ExpenseRankingView{from,to,deptId,limit,totalDepartments,grandTotalAmount,grandApprovedAmount,records}`，`records` 为前 `limit` 条 `ExpenseDeptRankItem{rank,deptId,deptName,applyCount,approvedCount,runningCount,rejectedCount,withdrawnCount,totalAmount,approvedAmount}`；`totalDepartments/grandTotalAmount/grandApprovedAmount` 为未截断的部门总数、申请总金额与已通过（APPROVED）金额；部门名优先申请快照、回退 `sys_dept` 或 `部门#ID`；金额 2 位小数 | 否 |
+| `GET /api/v1/dashboard/attendance-monthly` | `dashboard:metrics:view` | 查询参数 `month`（`yyyy-MM`，缺省当前月，年份 2000–2100，严格校验）、`deptId`（可选正数）；按数据范围过滤 `attendance_record`（SELF 按 `r.user_id`，DEPT/DEPT_AND_CHILD 按 `r.dept_id IN (...)`）；`summary` 复用考勤月度汇总口径（`AttendanceSummary`，与 §4.28 完全一致）；`statusDistribution` 固定 8 项 `{status,label,count}`，顺序 NORMAL 正常 / LATE 迟到 / EARLY_LEAVE 早退 / ABSENT 缺勤 / LEAVE 请假 / BUSINESS_TRIP 出差 / FIELD 外勤 / REST 休息；`daily` 按日期升序覆盖当月每一天 `{date,recordDays,normalDays,lateDays,earlyLeaveDays,absentDays,leaveDays,businessTripDays,fieldDays,restDays}`，无记录日期各计数为 0；返回 `AttendanceDashboardView{month,from,to,deptId,summary,statusDistribution,daily}` | 否 |
+
+**业务口径与错误摘要**
+
+- **数据范围**：三接口均按 `DataScopeService.currentScope()` 的 `ALL / SELF / DEPT / DEPT_AND_CHILD / NONE` 过滤；`NONE` 或无可见部门返回零值结构且不查询明细；`deptId` 与数据范围条件为 `AND` 关系。
+- **日期/月份校验**：`from > to` → `400/40000`「开始日期不能晚于结束日期」；年份超出 2000–2100 → `400/40000`「日期超出允许范围」；`month` 非 `yyyy-MM` → `400/40000`「月份格式应为 yyyy-MM」、年份越界 → `400/40000`「月份超出允许范围」；`limit` 越界/`deptId` 非正 → `400/40001` 或 `400/40000`。
+- **公共错误**：未认证 `401/40100`；缺少 `dashboard:metrics:view` `403/40300` 且不写操作日志。
+- **数据表**：无新增表/列，**不新增 Flyway 迁移**（保持 V12），聚合来源为 `wf_business_binding`、`biz_expense_apply`、`attendance_record`。
+
+完整设计、实现结构与验证口径见 `docs/DASHBOARD.md`。
+
 ## 5. 鉴权与密码实现说明
 
 - 密码校验：`BCryptPasswordEncoder`（`PasswordEncoder` Bean）；数据库 `sys_user.password` 只存 BCrypt 哈希。
@@ -2139,6 +2158,8 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 | 前端 `src/api/forms.ts`、`src/views/DynamicFormLabView.vue`、`src/router/menuRegistry.ts` | Task5.1 表单定义 HTTP 客户端、动态表单实验室页面与 `applications/index` / `forms/index` 白名单登记 |
 | `oa-collaboration/.../file/**`、`oa-boot/.../file/MinioFileObjectStorage.java`、`oa-boot/.../controller/FileCenterController.java`、`oa-business/.../attendance/service/AttendanceExcelService.java`、`oa-boot/.../controller/AttendanceExcelController.java` | Task7.4 文件中心（`sys_file` 元数据 + MinIO 对象存储 + 数据范围/删除权限/审计）与考勤 Excel 模板/导入/导出（EasyExcel 4.0.3） |
 | 前端 `src/api/files.ts`、`src/components/files/**`、`src/views/FileCenterView.vue`、`src/layouts/AppShell.vue` | Task7.4 文件中心/考勤 Excel 双页签页面、上传/删除弹窗、分页与 Blob 下载封装；`AppShell` 增补 `pagehide`/`pageshow` 释放实时通知 SSE 连接 |
+| `oa-business/.../dashboard/**`、`oa-business/src/main/resources/mapper/dashboard/DashboardMetricsMapper.xml`、`oa-boot/.../controller/DashboardController.java` | Task8.1 数据看板指标 API：`DashboardConfiguration`（`dashboardClock`）、`DashboardScope` 与 8 个响应 DTO、`DashboardMetricsMapper` + 4 个聚合行、`DashboardMetricsService`（通过率/平均耗时/部门排行/月度考勤看板）；Controller 3 个只读接口与 `dashboard:metrics:view` 权限 |
+| `oa-boot/src/test/java/com/oa/business/dashboard/service/DashboardMetricsServiceTest.java`、`oa-boot/src/test/java/com/oa/boot/it/DashboardHttpIT.java` | Task8.1 指标单元测试（8 项：通过率/耗时换算/零已决/空范围/日期校验、排行截断与总计/limit 校验、月度每日补零/8 状态分布/缺省月份/范围隔离）与真实 HTTP 集成测试（4 项：审批效率/报销排行/月度考勤数据范围与校验 + OpenAPI `v0.19.0`，临时 `19800–19899` 段数据全清理） |
 
 ## 7. 验证口径（摘要）
 
@@ -2347,3 +2368,11 @@ Task5.5 不新增 HTTP 接口与请求/响应字段，OpenAPI 保持 `v0.13.0`�
 - 前端验证：`pnpm type-check` 通过；`pnpm test` 26 个测试文件 **196/196 PASS**（新增 `files.spec.ts` 6 项、`file-presenter.spec.ts` 6 项、`FileCenterView.spec.ts` 8 项）；`pnpm build` 通过（`FileCenterView` 分包 JS 37.51 kB / gzip 11.82 kB）。
 - 真实环境 E2E（`oa-boot-0.1.0-SNAPSHOT.jar` + JDK 25 + MySQL 8.4.13 + Redis 7.4.12 + MinIO + Vite 5173 + Edge headless CDP，临时 19700–19799 段 RBAC/账号/文件数据）：**61/61 PASS**、`API_CALLS=279`、pageErrors=0、consoleErrors=0、browserLogErrors=0、4xx/5xx API=0；覆盖管理员双页签/空态/上传弹窗/拦截 `.exe`/选择 PDF 上传/列表展示分类上传人备注徽标/下载 Blob 原名保存/计数更新；考勤模板下载、非 Excel 拦截、3 行预校验（2 成功 1 失败定位第 4 行非法状态）、正式导入 2 成功 1 失败不阻断、考勤记录导出、年假统计双 Sheet 导出；员工 `SELF` 隔离与本人删除/下载；部门主管 `DEPT` 可见同部门 2 文件、无 `manage` 不可删、上传考勤资料后 3 文件；管理员 `ALL` 可见 3 文件、390×844 暗色无页面横向溢出且表格容器内滚动、删除全部后计数归零空态；无权限访客提示卡且零文件/Excel 请求。
 - 清理：临时后端/Vite/Edge 已停止；19700–19799 段 E2E RBAC/账号/菜单/关联、`sys_file`、`attendance_record`、考勤/文件操作日志与临时登录日志、Redis `oa:auth:*` 与 MinIO `file-center/` 临时对象清理；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001/8080/5173/9333 空闲；删除 `.tmp-task74/`。完整设计与前端说明见 `docs/FILE_CENTER.md`。
+
+### 7.25 Task8.1（数据看板指标 API）
+
+- 无新增 Flyway 迁移（保持 **V12**）；OpenAPI 升至 `v0.19.0`（13 个既有 `*HttpIT` 版本断言同步，含 `FileCenterHttpIT`），新增 3 个只读接口（§4.30）与权限 `dashboard:metrics:view`；不新增菜单/权限种子（留 Task10.2），不写操作日志。
+- 后端实现：`oa-business` 新增 `dashboard` 包（`DashboardConfiguration`/`dashboardClock`、`DashboardScope`、9 个 DTO、Mapper 与聚合行、`DashboardMetricsService`、`DashboardMetricsMapper.xml`）；`oa-boot` 新增 `DashboardController`。审批效率聚合 `wf_business_binding`（通过率与已决实例平均耗时、按流程拆分），报销排行聚合未删除 `biz_expense_apply`（部门总金额/已通过金额/状态计数/未截断总计与 `limit` 截断），月度考勤复用 `AttendanceService.monthlyStats` 并补充固定 8 状态分布与全月每日补零；三接口均按 `DataScopeService` 数据范围过滤并支持可选 `deptId`。
+- 单元测试：`DashboardMetricsServiceTest` **8/8 PASS**（通过率/耗时换算、零已决、`NONE` 范围零查询、日期/部门/limit 校验、排行截断与未截断总计、全月 28/31 天补零与 8 状态顺序、缺省月份与月份校验）；`.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **332/332 PASS**（新增 8 项），生成 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- 真实环境集成测试（MySQL 8.4.13 + Redis 7.4.12 + MinIO）：`DashboardHttpIT` **4/4 PASS**，全量 `*IT`（18 个测试类）**95/95 PASS**（新增 4 + 既有 17 类 91）。覆盖 401/403/400、`ALL/SELF/DEPT/DEPT_AND_CHILD` 数据范围、日期与部门二次筛选、`limit` 截断、逻辑删除与撤回/运行中口径、缺省当前月、OpenAPI `v0.19.0` 与 8 个 DTO schema。
+- 清理：`DashboardHttpIT` 临时 `19800–19899` 段 RBAC/流程绑定/报销/考勤与登录日志全部清理并断言 0 残留，Redis `oa:auth:*` 清空；`docker compose --env-file .env down`（命名卷保留）后 3307/6379/9000/9001 空闲。完整设计与口径见 `docs/DASHBOARD.md`。

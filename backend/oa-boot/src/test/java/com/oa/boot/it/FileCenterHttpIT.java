@@ -47,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：文件上传/下载/删除生命周期与 MinIO 对象真实读写；数据范围（本人/本部门/本部门及下级/全公司）
  * 对文件列表、下载、删除与考勤导出的过滤；manage 删除他人文件与非 manage 403；权限 401/403/404/400；
  * Excel 模板下载、dry-run 预校验、正式导入（失败行不阻断、重复行报错、upsert 幂等）、考勤记录与年假统计导出解析；
- * 操作日志；OpenAPI v0.18.0 与 Flyway V12 结构契约。</p>
+ * 操作日志；OpenAPI v0.19.0 与 Flyway V12 结构契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -427,7 +427,7 @@ class FileCenterHttpIT {
         HttpResponse<String> docsResponse = get("/v3/api-docs", null);
         assertThat(docsResponse.statusCode()).isEqualTo(200);
         JsonNode docs = json(docsResponse.body());
-        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.18.0");
+        assertThat(docs.path("info").path("version").asString()).isEqualTo("v0.19.0");
         JsonNode paths = docs.path("paths");
         assertThat(paths.has("/api/v1/files")).isTrue();
         assertThat(paths.has("/api/v1/files/{id}/download")).isTrue();

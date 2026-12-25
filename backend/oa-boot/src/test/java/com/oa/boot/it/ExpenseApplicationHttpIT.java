@@ -58,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：真实 MinIO 发票上传/下载/删除与魔数/大小校验、主子表落库与金额汇总、发票原子绑定、
  * 幂等重放、流程启动（部门负责人审批 + 金额 &gt; 5000 财务会签分支）、流程启动失败整体回滚、
  * 数据权限（SELF/DEPT/DEPT_AND_CHILD/ALL）、权限与只读不写日志、操作日志、
- * OpenAPI v0.18.0 与 Flyway V7/表结构/唯一索引/FK CASCADE/CHECK 契约。</p>
+ * OpenAPI v0.19.0 与 Flyway V7/表结构/唯一索引/FK CASCADE/CHECK 契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "OA_RUN_MYSQL_IT", matches = "true")
@@ -711,7 +711,7 @@ class ExpenseApplicationHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.18.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.19.0");
         JsonNode paths = body.path("paths");
         assertThat(paths.has(BASE_PATH + "/applications")).isTrue();
         assertThat(paths.path(BASE_PATH + "/applications").has("post")).isTrue();

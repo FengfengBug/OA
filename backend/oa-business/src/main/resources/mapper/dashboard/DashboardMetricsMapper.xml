@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.oa.business.dashboard.mapper.DashboardMetricsMapper">
+
+    <!-- 流程实例数据范围：按发起人/发起人部门快照过滤（与工作流追踪口径一致） -->
+    <sql id="bindingScope">
+        <choose>
+            <when test="scopeType == 'ALL'"/>
+            <when test="scopeType == 'SELF'">
+                AND b.initiator_id = #{scopeUserId}
+            </when>
+            <when test="(scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD') and (deptIds == null or deptIds.size() == 0)">
+                AND 1 = 0
+            </when>
+            <when test="scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD'">
+                AND b.initiator_dept_id IN
+                <foreach collection="deptIds" item="item" open="(" separator="," close=")">#{item}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 报销申请数据范围：按申请人/申请快照部门过滤，逻辑删除数据不计入 -->
+    <sql id="expenseScope">
+        <choose>
+            <when test="scopeType == 'ALL'"/>
+            <when test="scopeType == 'SELF'">
+                AND e.applicant_id = #{scopeUserId}
+            </when>
+            <when test="(scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD') and (deptIds == null or deptIds.size() == 0)">
+                AND 1 = 0
+            </when>
+            <when test="scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD'">
+                AND e.dept_id IN
+                <foreach collection="deptIds" item="item" open="(" separator="," close=")">#{item}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 考勤记录数据范围：与 AttendanceRecordMapper.recordScope 口径一致 -->
+    <sql id="attendanceScope">
+        <choose>
+            <when test="scopeType == 'ALL'"/>
+            <when test="scopeType == 'SELF'">
+                AND r.user_id = #{scopeUserId}
+            </when>
+            <when test="(scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD') and (deptIds == null or deptIds.size() == 0)">
+                AND 1 = 0
+            </when>
+            <when test="scopeType == 'DEPT' or scopeType == 'DEPT_AND_CHILD'">
+                AND r.dept_id IN
+                <foreach collection="deptIds" item="item" open="(" separator="," close=")">#{item}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="selectApprovalSummary" resultType="com.oa.business.dashboard.mapper.ApprovalSummaryRow">
+        SELECT COUNT(*) AS total_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'RUNNING' THEN 1 ELSE 0 END), 0) AS running_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS approved_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejected_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'WITHDRAWN' THEN 1 ELSE 0 END), 0) AS withdrawn_instances,
+               COALESCE(SUM(CASE
+                   WHEN b.process_status IN ('COMPLETED', 'REJECTED') AND b.finished_at IS NOT NULL
+                   THEN GREATEST(TIMESTAMPDIFF(SECOND, b.started_at, b.finished_at), 0)
+                   ELSE 0
+               END), 0) AS sum_duration_seconds
+        FROM wf_business_binding b
+        WHERE 1 = 1
+        <if test="fromTime != null">
+            AND b.started_at &gt;= #{fromTime}
+        </if>
+        <if test="toTime != null">
+            AND b.started_at &lt; #{toTime}
+        </if>
+        <if test="deptId != null">
+            AND b.initiator_dept_id = #{deptId}
+        </if>
+        <include refid="bindingScope"/>
+    </select>
+
+    <select id="selectApprovalByProcess" resultType="com.oa.business.dashboard.mapper.ApprovalProcessRow">
+        SELECT b.process_definition_key AS process_definition_key,
+               COUNT(*) AS total_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'RUNNING' THEN 1 ELSE 0 END), 0) AS running_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS approved_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejected_instances,
+               COALESCE(SUM(CASE WHEN b.process_status = 'WITHDRAWN' THEN 1 ELSE 0 END), 0) AS withdrawn_instances,
+               COALESCE(SUM(CASE
+                   WHEN b.process_status IN ('COMPLETED', 'REJECTED') AND b.finished_at IS NOT NULL
+                   THEN GREATEST(TIMESTAMPDIFF(SECOND, b.started_at, b.finished_at), 0)
+                   ELSE 0
+               END), 0) AS sum_duration_seconds
+        FROM wf_business_binding b
+        WHERE 1 = 1
+        <if test="fromTime != null">
+            AND b.started_at &gt;= #{fromTime}
+        </if>
+        <if test="toTime != null">
+            AND b.started_at &lt; #{toTime}
+        </if>
+        <if test="deptId != null">
+            AND b.initiator_dept_id = #{deptId}
+        </if>
+        <include refid="bindingScope"/>
+        GROUP BY b.process_definition_key
+        ORDER BY COUNT(*) DESC, b.process_definition_key ASC
+    </select>
+
+    <select id="selectExpenseDeptRanking" resultType="com.oa.business.dashboard.mapper.ExpenseDeptRankRow">
+        SELECT e.dept_id AS dept_id,
+               COALESCE(MAX(NULLIF(e.dept_name, '')), MAX(d.dept_name), CONCAT('部门#', e.dept_id)) AS dept_name,
+               COUNT(*) AS apply_count,
+               COALESCE(SUM(CASE WHEN e.status = 'APPROVED' THEN 1 ELSE 0 END), 0) AS approved_count,
+               COALESCE(SUM(CASE WHEN e.status = 'RUNNING' THEN 1 ELSE 0 END), 0) AS running_count,
+               COALESCE(SUM(CASE WHEN e.status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejected_count,
+               COALESCE(SUM(CASE WHEN e.status = 'WITHDRAWN' THEN 1 ELSE 0 END), 0) AS withdrawn_count,
+               COALESCE(SUM(e.total_amount), 0) AS total_amount,
+               COALESCE(SUM(CASE WHEN e.status = 'APPROVED' THEN e.total_amount ELSE 0 END), 0) AS approved_amount
+        FROM biz_expense_apply e
+        LEFT JOIN sys_dept d ON d.id = e.dept_id
+        WHERE e.deleted = 0
+        <if test="fromTime != null">
+            AND e.created_at &gt;= #{fromTime}
+        </if>
+        <if test="toTime != null">
+            AND e.created_at &lt; #{toTime}
+        </if>
+        <if test="deptId != null">
+            AND e.dept_id = #{deptId}
+        </if>
+        <include refid="expenseScope"/>
+        GROUP BY e.dept_id
+        ORDER BY total_amount DESC, approved_amount DESC, e.dept_id ASC
+    </select>
+
+    <select id="selectAttendanceDaily" resultType="com.oa.business.dashboard.mapper.AttendanceDailyRow">
+        SELECT r.attendance_date AS attendance_date,
+               COUNT(*) AS record_days,
+               COALESCE(SUM(CASE WHEN r.status = 'NORMAL' THEN 1 ELSE 0 END), 0) AS normal_days,
+               COALESCE(SUM(CASE WHEN r.status = 'LATE' THEN 1 ELSE 0 END), 0) AS late_days,
+               COALESCE(SUM(CASE WHEN r.status = 'EARLY_LEAVE' THEN 1 ELSE 0 END), 0) AS early_leave_days,
+               COALESCE(SUM(CASE WHEN r.status = 'ABSENT' THEN 1 ELSE 0 END), 0) AS absent_days,
+               COALESCE(SUM(CASE WHEN r.status = 'LEAVE' THEN 1 ELSE 0 END), 0) AS leave_days,
+               COALESCE(SUM(CASE WHEN r.status = 'BUSINESS_TRIP' THEN 1 ELSE 0 END), 0) AS business_trip_days,
+               COALESCE(SUM(CASE WHEN r.status = 'FIELD' THEN 1 ELSE 0 END), 0) AS field_days,
+               COALESCE(SUM(CASE WHEN r.status = 'REST' THEN 1 ELSE 0 END), 0) AS rest_days
+        FROM attendance_record r
+        WHERE r.attendance_date &gt;= #{monthStart}
+          AND r.attendance_date &lt; #{nextMonthStart}
+        <if test="deptId != null">
+            AND r.dept_id = #{deptId}
+        </if>
+        <include refid="attendanceScope"/>
+        GROUP BY r.attendance_date
+        ORDER BY r.attendance_date ASC
+    </select>
+</mapper>

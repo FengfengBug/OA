@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task7 协同办公与公告通知
-- 当前子任务：Task7.4
+- 当前阶段：Task8 数据看板与视觉打磨
+- 当前子任务：Task8.1
 - 状态：已完成待审批
-- 最近更新：2026-12-25 19:42
+- 最近更新：2026-12-25 20:02
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -42,8 +42,9 @@
   - [x] Task7.2 会议室预约与时间冲突校验：Flyway V10 新增 `meeting_room`/`meeting_booking` 两表 + `oa-collaboration` 会议室/预约实体、DTO、Mapper/XML（含 `FOR UPDATE` 并发防超订修复）与服务（`MeetingServiceTest` 15 项）+ `oa-boot` `MeetingRoomController` 6 接口与 `MeetingBookingController` 4 接口，共 6 个 `collaboration:meeting:*` 按钮权限、写操作 `@OperationLog` 模块“会议室管理”/“会议室预约” + 前端 `api/meetings.ts`、`meeting-presenter.ts`、`MeetingPagination`/`MeetingBookingModal`/`MeetingRoomModal` 与 `MeetingRoomView.vue`（预约会议室/我的预约/管理三页签，冲突横幅保留表单、取消释放时段、会议室新建编辑启停、无权限空态、390px 与暗色适配）；修复 number 输入 `.trim()` 真实浏览器缺陷；OpenAPI 升至 `v0.16.0`；后端全量单测 **289/289**、全量 `*IT`（15 类）**84/84**、前端 21 文件 **152/152** 与 `type-check`/`build`；Edge 真实浏览器 E2E **19/19 步 PASS**；文档 `MEETING_ROOMS.md`、`API.md`、`ER.md` 同步
   - [x] Task7.3 考勤与年假统计：Flyway V11 新增 `attendance_record` 考勤日记录表（唯一键 `(user_id, attendance_date)`、日期状态/部门日期索引、7 个 CHECK） + `oa-business/attendance` 实体/Mapper/XML/DTO/配置/`AttendanceService`（打卡按 `oa.attendance.*` 计算迟到/早退/工时；管理员按用户+日期 upsert 补录/修正并新增目标员工数据范围校验防越权 `403/40300`；月度汇总工作日口径；个人年假余额/未初始化默认额度/12 月分布/申请明细；全员年假统计分页汇总） + `oa-boot` `AttendanceController` 9 接口与 4 个按钮权限 `business:attendance:{list,clock,manage,annual:stats}`、写操作 `@OperationLog` 模块“考勤管理” + 前端 `api/attendance.ts`、`attendance-presenter.ts`、`AttendancePagination`/`AttendanceRecordModal` 与 `AttendanceView.vue`（我的考勤/考勤管理/年假统计三权限页签，今日打卡、管理筛选分页、补录修正弹窗、个人年假余额+12 月使用条+申请明细、全员年假汇总与员工分页，无权限空态、390px 与暗色适配） + `menuRegistry` 映射 `attendance/index`、`attendance-records/index`、`navigation` 图标 `Clock3`；OpenAPI 升至 `v0.17.0`（11 个既有 `*HttpIT` 版本断言同步）；后端全量单测 **305/305**（`AttendanceServiceTest` 16）、全量 `*IT`（16 类）**88/88**（`AttendanceHttpIT` 4）、前端 23 文件 **176/176** 与 `type-check`/`build`；Edge 真实浏览器 E2E **49/49 PASS**（0 异常/0 console.error/0 API 4xx-5xx）；文档 `ATTENDANCE.md` 新建，`API.md`、`ER.md`、`PROGRESS.md` 同步
   - [x] Task7.4 文件中心与 EasyExcel 导入导出：Flyway V12 新增 `sys_file`（唯一键 `object_key`、上传人/部门/分类/时间索引、大小/分类/软删/SHA-256 长度 CHECK） + `oa-collaboration/file` 实体/Mapper/XML/DTO/配置/`FileCenterService`（文件名清洗、扩展名白名单、20 MB 上限、服务端对象键 `file-center/{yyyy}/{MM}/{uuid}.{ext}`、SHA-256、数据范围分页/下载/删除、上传人本人或 `file:manage` 删除） + `oa-boot` `MinioFileObjectStorage`（复用 `oa.storage.minio.*`/默认桶 `oa-files`）与 `FileCenterController` 4 接口、权限 `collaboration:file:{list,upload,download,delete,manage}`、写操作 `@OperationLog` 模块“文件中心” + `oa-business` `AttendanceExcelService`（EasyExcel 4.0.3：模板、导入预校验/正式 upsert、考勤记录导出、年假统计双 Sheet 导出，均按数据范围、上限 2000 导入行/5000 导出行）与 `AttendanceExcelController` 4 接口 + 前端 `api/files.ts`/`http.ts`（`apiUpload`/`apiDownload`）、`components/files/**`、`FileCenterView.vue`（文件中心/考勤 Excel 双页签、上传/删除弹窗、分页、Blob 下载、模板/预校验/正式导入/错误明细、两类导出、无权限空态与 390px 暗色）、`menuRegistry` 映射 `files/index`/`file-center/index`；修复 PDF 下载响应 `Content-Disposition` 导致浏览器 fetch 挂起（移除该头）与 `AppShell` SSE `pagehide` 释放连接；OpenAPI 升至 `v0.18.0`（12 个既有 `*HttpIT` 版本断言同步）；后端全量单测 **324/324**（`FileCenterServiceTest` 9、`AttendanceExcelServiceTest` 10）、全量 `*IT`（17 类）**91/91**（`FileCenterHttpIT` 3）、前端 26 文件 **196/196** 与 `type-check`/`build`；Edge 真实浏览器 E2E **61/61 PASS**、279 次 API 请求 0 异常/0 console.error/0 API 4xx-5xx；文档 `FILE_CENTER.md` 新建，`API.md`、`ER.md`、`PROGRESS.md` 同步
+  - [x] Task8.1 数据看板指标 API：无新增表/Flyway 迁移（保持 V12）；`oa-business/dashboard` 新增 `DashboardConfiguration`（`dashboardClock`）、`DashboardScope`、9 个响应 DTO、`DashboardMetricsMapper`/XML（`bindingScope`/`expenseScope`/`attendanceScope` 三段数据范围 SQL）与 4 个聚合行、`DashboardMetricsService`（审批通过率 = COMPLETED/(COMPLETED+REJECTED)、已决实例平均审批耗时 TIMESTAMPDIFF 秒均值与小时 2 位小数、按流程拆分；部门报销排行按申请总金额倒序、未截断总计与 limit 截断；月度考勤复用 `AttendanceService.monthlyStats` + 固定 8 状态分布 + 全月每日补零） + `oa-boot` `DashboardController` 3 个只读接口（`/api/v1/dashboard/approval-metrics`、`expense-ranking`、`attendance-monthly`）与权限 `dashboard:metrics:view`（无种子，留 Task10.2） + 可选 `from/to/deptId/month/limit` 校验与四类数据范围过滤；OpenAPI 升至 `v0.19.0`（13 个既有 `*HttpIT` 版本断言同步，含 `FileCenterHttpIT`）；后端全量单测 **332/332**（新增 `DashboardMetricsServiceTest` 8）、全量 `*IT`（18 类）**95/95**（新增 `DashboardHttpIT` 4）；文档 `DASHBOARD.md` 新建，`API.md`、`ER.md`、`PROGRESS.md` 同步
 - 待执行子任务：
-  - （Task7.4 已完成待审批；等待用户回复“批准继续 Task8.1”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task8.1 已完成待审批；等待用户回复“批准继续 Task8.2”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -207,6 +208,9 @@
   - Task7.4：前端 `pnpm type-check` 通过；`pnpm test` 26 个测试文件 **196/196 PASS**（新增 `files.spec.ts` 6 项、`file-presenter.spec.ts` 6 项、`FileCenterView.spec.ts` 8 项）；`pnpm build` 通过（`FileCenterView` 分包 JS 37.51 kB / gzip 11.82 kB）
   - Task7.4：真实浏览器 Edge headless CDP E2E（`oa-boot` jar + JDK 25 + MySQL/Redis/MinIO + Vite 5173，临时 19700–19799 段 RBAC/账号/文件数据）**61/61 PASS**、`API_CALLS=279`、pageErrors=0、consoleErrors=0、browserLogErrors=0、非 2xx/3xx API=0：管理员双页签/空态/拦截 `.exe`/上传 PDF/列表展示/下载 Blob 原名保存/计数；考勤模板/非法导入拦截/3 行预校验（2 成功 1 失败第 4 行非法状态）/正式导入 2 成功 1 失败不阻断/考勤记录导出/年假双 Sheet 导出；员工 SELF 隔离/本人删；部门主管 DEPT 可见 3 人文件、无 manage 不可删他人、上传后 3 文件；管理员 ALL 可见 3 文件、390px 暗色无横向溢出、删除后归零；无权限访客提示卡零请求；E2E 排障修复：文件下载移除 `Content-Disposition` 解决 PDF fetch 挂起；`AppShell` 增补 `pagehide`/`pageshow` 释放 SSE 连接解决多次整页跳转后同域连接占满导致列表挂起
   - Task7.4：清理：临时后端/Vite/Edge 已停止；MySQL 19700–19799 段 E2E RBAC/账号/菜单/关联、`sys_file`、`attendance_record`、文件/考勤操作日志与临时登录日志清理复核为 0；Redis `oa:auth:*` 清理；`docker compose --env-file .env down` 保留命名卷，3307/6379/9000/9001/8080/5173/9333 空闲；`.tmp-task74/` 删除
+  - Task8.1：后端 `.\mvnw.cmd -B clean verify` → 7 模块 BUILD SUCCESS，全量单元测试 **332/332 PASS**（新增 `DashboardMetricsServiceTest` 8 项），重新生成 `oa-boot-0.1.0-SNAPSHOT.jar`
+  - Task8.1：真实 MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（18 类）**95/95 PASS**（新增 `DashboardHttpIT` 4 项 + 既有 17 类 91 项；13 个既有 `*HttpIT` 的 OpenAPI 版本断言同步 `v0.19.0`，含 `FileCenterHttpIT`）；`DashboardHttpIT` 覆盖审批效率/部门报销排行/月度考勤四类数据范围（ALL/SELF/DEPT/DEPT_AND_CHILD）、日期/部门/limit 校验、401/403/400 与 OpenAPI `v0.19.0`
+  - Task8.1：清理：MySQL 19800–19899 段 IT 临时 RBAC/流程绑定/报销/考勤/登录日志清理复核为 0；Redis `oa:auth:*` 清空；`docker compose --env-file .env down` 保留命名卷，3307/6379/9000/9001 空闲；临时日志文件删除
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -405,6 +409,70 @@
 - Task7.4：`AppShell.vue` 在 `pagehide` 调用 `notificationStore.stop(true)`、`pageshow(persisted)` 重新 `start()`，释放整页跳转/往返缓存中的 SSE 连接；后续新增页面级长连接须同样处理页面离开生命周期，避免 HTTP/1.1 同域 6 连接耗尽导致接口排队
 - Task7.4：考勤 Excel 单次导入上限 2000 数据行（≤10 MB、.xlsx/.xls 魔数+表头校验）、导出上限 5000 行；导入为逐行独立处理，失败行不阻断正确行，需要全量原子回滚的场景应先 `dryRun=true` 预校验；multipart 上限 22MB/26MB 需与 `oa.file.max-size-mb`（1–100）联动调整
 - Task7.4 等待：用户批准继续 Task8.1（不得提前开发后续任务）
+- Task8.1：`dashboard:metrics:view` 权限与数据看板菜单/路由无种子数据，真实部署需在 Task10.2 统一下发；前端看板接入留待 Task8.2
+- Task8.1：平均审批耗时按 `wf_business_binding.started_at → finished_at` 自然秒（含周末/节假日、不扣暂停、不可拆分节点），精度为秒；后续如需节点级耗时可基于 `biz_approval_record` 扩展，不要改变现有字段语义
+- Task8.1：通过率分母仅含 `COMPLETED + REJECTED`（排除 RUNNING/WITHDRAWN）；报销排行金额含所有状态且仅排除逻辑删除，`limit` 只截断 `records`，未截断总计字段需保持同步；考勤工作日仍按周一至周五估算且 `daily` 对未来日期输出 0
+- Task8.1：日期筛选粒度为自然日，无时分秒参数；聚合查询实时聚合无缓存，Task8.2 看板如高频刷新需在前端做防抖/取消旧请求，避免重复压测数据库
+- Task8.1 等待：用户批准继续 Task8.2（不得提前开发后续任务）
+
+---
+
+## Task8.1 执行记录（2026-12-25 20:02）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task8.1 指标 API：平均审批耗时、通过率、部门报销排行、月度考勤
+- 状态：已完成待审批
+- 下一子任务：Task8.2 ECharts 玻璃主题图表与看板页面（等待用户回复“批准继续 Task8.2”，不得提前开发）
+
+### 新增/修改文件
+
+- 数据库：无新增/修改迁移（保持 Flyway **V12**）
+- 后端 `oa-business`（`com.oa.business.dashboard`）：`config/DashboardConfiguration.java`（`dashboardClock`）；`dto/DashboardScope.java`、`ApprovalMetricsView.java`、`ApprovalMetricsSummary.java`、`ApprovalProcessMetric.java`、`ExpenseRankingView.java`、`ExpenseDeptRankItem.java`、`AttendanceDashboardView.java`、`AttendanceStatusCount.java`、`AttendanceDailyMetric.java`；`mapper/DashboardMetricsMapper.java`、`ApprovalSummaryRow.java`、`ApprovalProcessRow.java`、`ExpenseDeptRankRow.java`、`AttendanceDailyRow.java`；`resources/mapper/dashboard/DashboardMetricsMapper.xml`；`service/DashboardMetricsService.java`
+- 后端 `oa-boot`：`controller/DashboardController.java`（新建，3 接口）；`config/OpenApiConfig.java`（修改：`v0.19.0`）；13 个既有 `*HttpIT`（Announcement/Attendance/ExpenseApplication/FileCenter/FormDefinition/LeaveApplication/MeetingRoom/PurchaseSealApplication/WorkflowDefinition/WorkflowDiagram/WorkflowExecution/WorkflowQuery/WorkflowTracking）OpenAPI 版本断言同步 `v0.19.0`
+- 后端测试：`oa-boot/src/test/java/com/oa/business/dashboard/service/DashboardMetricsServiceTest.java`（8）、`com/oa/boot/it/DashboardHttpIT.java`（4）
+- 文档：`docs/DASHBOARD.md`（新建）；`docs/API.md`（标题/覆盖范围、新增 §4.30 与 §7.25、§6 代码索引）；`docs/ER.md`（Task8.1 衔接、Task10.2 权限补充、迁移与验证记录）；`docs/PROGRESS.md`
+- 前端：无改动（Task8.1 仅后端指标 API；Task8.2 再接 ECharts 看板页面）
+
+### 关键设计决策
+
+- **统一权限与只读**：三接口统一 `dashboard:metrics:view`，全部只读、不写 `@OperationLog`；数据范围由 `DataScopeService` 实时解析，可选 `deptId` 只做二次收窄；`NONE`/空范围直接返回零值结构不查明细。
+- **审批口径**：通过率 = `COMPLETED/(COMPLETED+REJECTED)`（排除 RUNNING/WITHDRAWN）；平均审批耗时只统计已决实例且 `finished_at IS NOT NULL`，SQL 用 `GREATEST(TIMESTAMPDIFF(SECOND, started_at, finished_at),0)` 求和后服务层统一换算整数秒（HALF_UP）与 2 位小时；按流程定义 key 拆分按实例总数倒序。
+- **报销排行**：仅 `deleted=0`，按 `dept_id` 分组，`totalAmount` 含全状态、`approvedAmount` 仅 APPROVED；排序 `totalAmount DESC, approvedAmount DESC, dept_id ASC`；`limit` 1–50（默认 10）只截断 `records`，`totalDepartments/grandTotalAmount/grandApprovedAmount` 保持未截断；部门名优先申请快照并回退部门档案/`部门#ID`。
+- **月度考勤**：直接复用 `AttendanceService.monthlyStats` 保持与 Task7.3 完全一致的汇总口径；补充固定 8 状态分布与按当月全日期补零的 `daily`；范围 `NONE` 不查明细；月份严格 `uuuu-MM` 且年份 2000–2100。
+- **不改 schema**：全部基于 V4 `wf_business_binding`、V7 `biz_expense_apply`、V11 `attendance_record` 实时聚合，不新增表、列、迁移或种子数据。
+
+### 对外接口
+
+- `GET /api/v1/dashboard/approval-metrics`（`from?/to?/deptId?`）→ `ApprovalMetricsView`
+- `GET /api/v1/dashboard/expense-ranking`（`from?/to?/deptId?/limit=10`）→ `ExpenseRankingView`
+- `GET /api/v1/dashboard/attendance-monthly`（`month?/deptId?`）→ `AttendanceDashboardView`
+- 权限 `dashboard:metrics:view`；OpenAPI `v0.19.0`；无新增迁移（V12）；完整口径与错误表见 `docs/DASHBOARD.md` 与 `docs/API.md` §4.30。
+
+### 验证命令
+
+```powershell
+$env:JAVA_HOME='D:\Tools\Java\jdk-25.0.5.1+2'; $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+# 后端全量单测 + 打包（先停止占用 jar 的本机进程）
+cd backend; .\mvnw.cmd -B clean verify
+# 后端真实全量集成（需 deploy 下 MySQL/Redis/MinIO 启动并加载 deploy/.env 环境变量）
+.\mvnw.cmd -B -pl oa-boot -am test '-Dtest=*IT' '-Dsurefire.failIfNoSpecifiedTests=false'
+```
+
+### 验证结果摘要
+
+- 后端：`clean verify` 7 模块 BUILD SUCCESS，全量单元测试 **332/332 PASS**（新增 `DashboardMetricsServiceTest` 8 项），生成 `oa-boot-0.1.0-SNAPSHOT.jar`。
+- 真实环境：MySQL 8.4.13 + Redis 7.4.12 + MinIO 全量 `*IT`（18 个测试类）**95/95 PASS**（新增 `DashboardHttpIT` 4 项 + 既有 17 类 91 项），覆盖审批效率/报销排行/月度考勤四类数据范围与 401/403/400 校验、OpenAPI `v0.19.0`。
+- 前端：本任务无改动，未运行前端测试（保持 Task7.4 基线 26 文件 196/196 通过）。
+- 清理：19800–19899 段 IT 临时 RBAC/绑定/报销/考勤/登录日志清理为 0，Redis `oa:auth:*` 清空；`docker compose down`（保留命名卷）后 3307/6379/9000/9001 空闲；临时日志删除。
+
+### 已知风险/待确认
+
+- `dashboard:metrics:view` 与看板菜单/路由无种子，真实部署需在 Task10.2 统一下发；Task8.2 前端需按该权限控制看板入口与请求。
+- 审批平均耗时为流程级自然耗时（含非工作时间、不拆节点），通过率分母排除 RUNNING/WITHDRAWN；前端文案需按同一口径展示。
+- 报销排行 `totalAmount` 含 RUNNING/REJECTED/WITHDRAWN，`approvedAmount` 仅 APPROVED；`grand*` 为未截断汇总，前端图表标题需注明。
+- 考勤 `daily` 覆盖全月（含未来日期 0 值），工作日按周一至周五估算；如需真实节假日日历需另立任务统一扩展。
+- 指标查询无缓存；Task8.2 看板多次刷新/筛选时需前端防抖与 `AbortController` 取消旧请求，避免重复聚合查询。
 
 ---
 
@@ -2865,7 +2933,8 @@ OA/
 - Task5.4：新建 `docs/PROCUREMENT.md`；`docs/API.md` 更新至 `v0.13.0`（新增 §4.22 采购申请、§4.23 用印申请、§7.14 验证口径、配置项与代码索引）；`docs/ER.md` 新增 §3.20–§3.23 三张采购/用印表与 LIST 约束扩展、V8 验证；`docs/FLOWABLE.md` 新增 §14（LIST 变量与并行多实例同步离开修复）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 - Task5.5：新建 `docs/CALLBACK.md`（终态事件契约、监听器 MANDATORY 事务边界、四个处理器矩阵、幂等/失败语义、扩展指南与测试口径）；`docs/API.md` 更新 §4.20–§4.23 回调/归档说明并新增 §4.24 审批终态回调汇总（OpenAPI 保持 `v0.13.0`）；`docs/ER.md` 更新状态自动流转、`archived_at` 与 Task5.5 实测；`docs/LEAVE.md`/`docs/EXPENSE.md`/`docs/PROCUREMENT.md` 更新年假余额状态机、报销状态与采购/用印归档；`docs/FLOWABLE.md` 新增 §15 流程终态事件与业务回调；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 - Task6.1：新建 `docs/APPROVAL_CENTER.md`（审批中心前端页面结构、筛选/分页/键盘/批量审批契约、权限与响应式、测试口径与代码索引）；`docs/API.md` 在 §4.16.1 增加 Task6.1 前端接入说明并新增 §7.16 验证与范围记录（OpenAPI 保持 `v0.13.0`）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
+- Task8.1：新建 `docs/DASHBOARD.md`；`docs/API.md` 更新至 `v0.19.0`（标题/覆盖范围、新增 §4.30 数据看板指标与 §7.25 验证口径、§6 代码索引）；`docs/ER.md` 增加 Task8.1 衔接、Task10.2 权限补充与实测记录（无新增表/迁移，保持 V12）；`docs/PROGRESS.md` 更新任务状态、验证记录、风险与执行记录。
 
 ## 下一步
 
-- 下一子任务：Task6.2 审批抽屉：同意/驳回、常用语胶囊、意见输入、转办/加签（等待用户回复“批准继续 Task6.2”后才可执行；不得提前开发）。
+- 下一子任务：Task8.2 ECharts 玻璃主题图表与看板页面（等待用户回复“批准继续 Task8.2”后才可执行；不得提前开发）。

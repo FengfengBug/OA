@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>覆盖：采购主子表落库与「数量×单价」金额汇总、归档编号预分配、幂等重放、操作日志与参数校验；
  * 采购/用印流程真实 Flowable 多实例财务会签（全部同意才推进）、金额阈值分支（&gt;50000 追加总经理审批、
  * 恰好 50000 不追加）、HTTP 审批（部门负责人 → 财务会签 2 人 → 总经理）与年度边界；用印申请字段校验、
- * 流程失败整体回滚与同键重试；数据权限（SELF/DEPT/DEPT_AND_CHILD/ALL）与过滤分页；OpenAPI v0.18.0
+ * 流程失败整体回滚与同键重试；数据权限（SELF/DEPT/DEPT_AND_CHILD/ALL）与过滤分页；OpenAPI v0.19.0
  * 与 Flyway V8/表结构/唯一索引/FK CASCADE/CHECK/流程变量 LIST 类型契约。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -843,7 +843,7 @@ class PurchaseSealApplicationHttpIT {
         HttpResponse<String> docs = request("GET", "/v3/api-docs", null, null, null, null);
         assertThat(docs.statusCode()).isEqualTo(200);
         JsonNode body = json(docs);
-        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.18.0");
+        assertThat(body.path("info").path("version").asString()).isEqualTo("v0.19.0");
         JsonNode paths = body.path("paths");
 
         assertThat(paths.has(PURCHASE_PATH + "/applications")).isTrue();
