@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -72,6 +74,25 @@ class WorkflowBusinessCallbackListenerTest {
         new WorkflowBusinessCallbackListener(List.of(ignored)).onProcessEnded(event("WITHDRAWN"));
         listener.onProcessEnded(event("REJECTED"));
         verify(ignored, never()).handle(any());
+    }
+
+    @Test
+    void handlerFailurePropagatesSoWorkflowTransactionRollsBack() {
+        BusinessProcessCallbackHandler failing = mock(BusinessProcessCallbackHandler.class);
+        BusinessProcessCallbackHandler next = mock(BusinessProcessCallbackHandler.class);
+        WorkflowProcessEndedEvent event = event("COMPLETED");
+        when(failing.supports(event)).thenReturn(true);
+        doThrow(new IllegalStateException("balance update failed")).when(failing).handle(event);
+        WorkflowBusinessCallbackListener listener =
+                new WorkflowBusinessCallbackListener(List.of(failing, next));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> listener.onProcessEnded(event));
+
+        assertEquals("balance update failed", ex.getMessage());
+        verify(failing).handle(event);
+        verify(next, never()).supports(any());
+        verify(next, never()).handle(any());
     }
 
     @Test

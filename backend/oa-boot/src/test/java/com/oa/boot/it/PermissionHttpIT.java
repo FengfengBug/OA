@@ -414,6 +414,74 @@ class PermissionHttpIT {
                 .isEqualTo(200);
     }
 
+    @Test
+    void refreshTokenIsSingleUseAndDisabledUserLosesExistingTokensImmediately() throws Exception {
+        Session first = login("it_log_admin");
+        HttpResponse<String> rotated = request("POST", "/api/v1/auth/refresh", null,
+                "{\"refreshToken\":\"" + first.refreshToken() + "\"}", null);
+        assertThat(rotated.statusCode()).isEqualTo(200);
+        JsonNode rotatedData = json(rotated).path("data");
+        String rotatedAccess = rotatedData.path("accessToken").asString();
+        String rotatedRefresh = rotatedData.path("refreshToken").asString();
+        assertThat(rotatedAccess).isNotBlank().isNotEqualTo(first.accessToken());
+        assertThat(rotatedRefresh).isNotBlank().isNotEqualTo(first.refreshToken());
+
+        HttpResponse<String> replay = request("POST", "/api/v1/auth/refresh", null,
+                "{\"refreshToken\":\"" + first.refreshToken() + "\"}", null);
+        assertThat(replay.statusCode()).isEqualTo(401);
+        assertThat(json(replay).path("code").asInt()).isEqualTo(40100);
+
+        jdbc.update("UPDATE sys_user SET status = 0 WHERE id = ?", USER_ADMIN_ID);
+
+        HttpResponse<String> accessAfterDisable = request("GET", "/api/v1/auth/me",
+                rotatedAccess, null, null);
+        assertThat(accessAfterDisable.statusCode()).isEqualTo(401);
+        assertThat(json(accessAfterDisable).path("code").asInt()).isEqualTo(40100);
+
+        HttpResponse<String> refreshAfterDisable = request("POST", "/api/v1/auth/refresh", null,
+                "{\"refreshToken\":\"" + rotatedRefresh + "\"}", null);
+        assertThat(refreshAfterDisable.statusCode()).isEqualTo(401);
+        assertThat(json(refreshAfterDisable).path("code").asInt()).isEqualTo(40100);
+    }
+
+    @Test
+    void disablingRoleOrRemovingRoleLinkRevokesPermissionsImmediately() throws Exception {
+        Session admin = login("it_log_admin");
+        assertThat(request("GET", "/api/v1/system/menus", admin.accessToken(), null, null).statusCode())
+                .isEqualTo(200);
+        JsonNode meBefore = json(request("GET", "/api/v1/auth/me", admin.accessToken(), null, null))
+                .path("data");
+        assertThat(values(meBefore.path("user").path("roles"))).containsExactly("IT_LOG_ADMIN");
+        assertThat(values(meBefore.path("permissions"))).contains("system:menu:list", "system:log:list");
+
+        jdbc.update("UPDATE sys_role SET status = 0 WHERE id = ?", ROLE_ADMIN_ID);
+
+        HttpResponse<String> deniedByDisabledRole = request("GET", "/api/v1/system/menus",
+                admin.accessToken(), null, null);
+        assertThat(deniedByDisabledRole.statusCode()).isEqualTo(403);
+        assertThat(json(deniedByDisabledRole).path("code").asInt()).isEqualTo(40300);
+        JsonNode meAfterDisable = json(request("GET", "/api/v1/auth/me", admin.accessToken(), null, null))
+                .path("data");
+        assertThat(values(meAfterDisable.path("user").path("roles"))).isEmpty();
+        assertThat(values(meAfterDisable.path("permissions"))).isEmpty();
+
+        jdbc.update("UPDATE sys_role SET status = 1 WHERE id = ?", ROLE_ADMIN_ID);
+        assertThat(request("GET", "/api/v1/system/menus", admin.accessToken(), null, null).statusCode())
+                .isEqualTo(200);
+
+        jdbc.update("DELETE FROM sys_user_role WHERE user_id = ? AND role_id = ?",
+                USER_ADMIN_ID, ROLE_ADMIN_ID);
+
+        HttpResponse<String> deniedByUnlinkedRole = request("GET", "/api/v1/system/menus",
+                admin.accessToken(), null, null);
+        assertThat(deniedByUnlinkedRole.statusCode()).isEqualTo(403);
+        assertThat(json(deniedByUnlinkedRole).path("code").asInt()).isEqualTo(40300);
+        JsonNode meAfterUnlink = json(request("GET", "/api/v1/auth/me", admin.accessToken(), null, null))
+                .path("data");
+        assertThat(values(meAfterUnlink.path("user").path("roles"))).isEmpty();
+        assertThat(values(meAfterUnlink.path("permissions"))).isEmpty();
+    }
+
     private void seed() {
         jdbc.update("""
                 INSERT INTO sys_dept (id, parent_id, ancestors, dept_name, dept_code, sort_order, status, deleted)

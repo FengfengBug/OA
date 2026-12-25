@@ -455,6 +455,29 @@ class WorkflowServiceTest {
     }
 
     @Test
+    void explicitIdempotencyKeyIsScopedToTaskAndDoesNotReplayAcrossTasks() {
+        when(operatorProvider.currentUserId()).thenReturn(APPROVER_ID);
+        Task taskA = task("task-a", PID, "deptApprove", "9701");
+        Task taskB = task("task-b", PID, "deptApprove", "9701");
+        Task next = task("task-2", PID, "gmApprove", "9703");
+        when(taskQuery.singleResult()).thenReturn(taskA, taskB);
+        when(taskQuery.list()).thenReturn(List.of(next));
+        stubHistoricProcess(PID, "9700");
+        stubRunningProcess();
+
+        WorkflowCommandResult first = service.approve("task-a", "同意", "shared-key");
+        WorkflowCommandResult second = service.approve("task-b", "同意", "shared-key");
+
+        assertFalse(first.idempotentReplay());
+        assertFalse(second.idempotentReplay());
+        assertEquals("task-a", first.taskId());
+        assertEquals("task-b", second.taskId());
+        verify(taskService).complete("task-a");
+        verify(taskService).complete("task-b");
+        verify(trackingService, times(2)).recordAction(any());
+    }
+
+    @Test
     void approveRejectsNonAssigneeMissingAndFinishedTasks() {
         when(operatorProvider.currentUserId()).thenReturn(APPROVER2_ID);
         Task current = task(TASK_ID, PID, "deptApprove", "9701");

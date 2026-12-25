@@ -19,10 +19,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -145,6 +150,49 @@ class RbacQueryServiceTest {
         assertThat(service.isActiveUser(3L)).isFalse();
         assertThat(service.isActiveUser(4L)).isFalse();
         assertThat(service.isActiveUser(null)).isFalse();
+    }
+
+    @Test
+    void hasPermissionRequiresAuthenticatedExactAuthority() {
+        assertThat(service.hasPermission(null)).isFalse();
+        assertThat(service.hasPermission(" ")).isFalse();
+        assertThat(service.hasPermission("system:menu:list")).isFalse();
+
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                "alice", "n/a", List.of(new SimpleGrantedAuthority("system:menu:list"))));
+        try {
+            assertThat(service.hasPermission("system:menu:list")).isTrue();
+            assertThat(service.hasPermission("system:menu")).isFalse();
+            assertThat(service.hasPermission("SYSTEM:MENU:LIST")).isFalse();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        Authentication unauthenticated = mock(Authentication.class);
+        when(unauthenticated.isAuthenticated()).thenReturn(false);
+        SecurityContextHolder.getContext().setAuthentication(unauthenticated);
+        try {
+            assertThat(service.hasPermission("system:menu:list")).isFalse();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void nullUserIdsAndNullMapperRowsReturnEmptyCollections() {
+        assertThat(service.findRoleCodes(null)).isEmpty();
+        assertThat(service.findPermissions(null)).isEmpty();
+        assertThat(service.findUserMenuTree(null)).isEmpty();
+
+        when(roleMapper.selectRoleCodesByUserId(8L)).thenReturn(null);
+        when(menuMapper.selectPermissionsByUserId(8L)).thenReturn(null);
+        when(menuMapper.selectEnabledMenusByUserId(8L)).thenReturn(null);
+        when(menuMapper.selectAllEnabledMenus()).thenReturn(null);
+
+        assertThat(service.findRoleCodes(8L)).isEmpty();
+        assertThat(service.findPermissions(8L)).isEmpty();
+        assertThat(service.findUserMenuTree(8L)).isEmpty();
+        assertThat(service.findAllMenuTree()).isEmpty();
     }
 
     private static SysMenu menu(Long id, Long parentId, String name, String type, String path,

@@ -134,6 +134,77 @@ class AuthServiceTest {
         verify(tokenStoreService, never()).issueRefreshToken(any(), any());
     }
 
+    @Test
+    void refreshRejectsBlankUnknownReplayedAndUnavailableUsers() {
+        BusinessException blank = assertThrows(BusinessException.class, () -> authService.refresh("  "));
+        assertEquals(ResultCode.UNAUTHORIZED, blank.getResultCode());
+        assertEquals(AuthService.SESSION_INVALID_MESSAGE, blank.getMessage());
+
+        when(tokenStoreService.consumeRefreshToken("replayed-token")).thenReturn(null);
+        BusinessException replayed = assertThrows(BusinessException.class,
+                () -> authService.refresh(" replayed-token "));
+        assertEquals(ResultCode.UNAUTHORIZED, replayed.getResultCode());
+
+        when(tokenStoreService.consumeRefreshToken("disabled-token")).thenReturn(7L);
+        SysUser disabled = activeUser();
+        disabled.setStatus(0);
+        when(userMapper.selectById(7L)).thenReturn(disabled);
+        BusinessException disabledEx = assertThrows(BusinessException.class,
+                () -> authService.refresh("disabled-token"));
+        assertEquals(ResultCode.UNAUTHORIZED, disabledEx.getResultCode());
+
+        when(tokenStoreService.consumeRefreshToken("deleted-token")).thenReturn(8L);
+        SysUser deleted = activeUser();
+        deleted.setId(8L);
+        deleted.setDeleted(1);
+        when(userMapper.selectById(8L)).thenReturn(deleted);
+        BusinessException deletedEx = assertThrows(BusinessException.class,
+                () -> authService.refresh("deleted-token"));
+        assertEquals(ResultCode.UNAUTHORIZED, deletedEx.getResultCode());
+
+        verify(jwtTokenService, never()).createAccessToken(any(), any(), any());
+        verify(tokenStoreService, never()).issueRefreshToken(any(), any());
+    }
+
+    @Test
+    void refreshRotatesTokensForActiveUserWithLatestRoles() {
+        SysUser user = activeUser();
+        when(tokenStoreService.consumeRefreshToken("refresh-1")).thenReturn(7L);
+        when(userMapper.selectById(7L)).thenReturn(user);
+        when(rbacQueryService.findRoleCodes(7L)).thenReturn(List.of("ADMIN", "MANAGER"));
+        when(jwtTokenService.createAccessToken(7L, "alice", List.of("ADMIN", "MANAGER")))
+                .thenReturn(new JwtTokenService.IssuedAccessToken("access-2", "jti-2",
+                        Instant.now(), Instant.now().plusSeconds(1800), 1800));
+        when(jwtTokenService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
+        when(tokenStoreService.issueRefreshToken(7L, Duration.ofDays(7))).thenReturn("refresh-2");
+        UserProfile profile = new UserProfile(7L, "alice", "爱丽丝", null, null,
+                2L, "研发部", List.of("ADMIN", "MANAGER"));
+        when(rbacQueryService.buildUserProfile(user, List.of("ADMIN", "MANAGER"))).thenReturn(profile);
+
+        AuthTokenResponse response = authService.refresh(" refresh-1 ");
+
+        assertEquals("Bearer", response.tokenType());
+        assertEquals("access-2", response.accessToken());
+        assertEquals("refresh-2", response.refreshToken());
+        assertEquals(1800L, response.expiresIn());
+        assertEquals(profile, response.user());
+        verify(tokenStoreService).consumeRefreshToken("refresh-1");
+        verify(tokenStoreService).issueRefreshToken(7L, Duration.ofDays(7));
+    }
+
+    @Test
+    void logoutNormalizesRefreshTokenAndDelegatesRevocation() {
+        Instant expiresAt = Instant.parse("2026-12-25T12:30:00Z");
+
+        authService.logout("jti-1", expiresAt, 7L, " refresh-1 ");
+        authService.logout("jti-2", expiresAt, 7L, null);
+
+        verify(tokenStoreService).revokeRefreshToken("refresh-1", 7L);
+        verify(tokenStoreService).revokeRefreshToken(null, 7L);
+        verify(tokenStoreService).blacklistAccessToken("jti-1", expiresAt);
+        verify(tokenStoreService).blacklistAccessToken("jti-2", expiresAt);
+    }
+
     private SysUser activeUser() {
         SysUser user = new SysUser();
         user.setId(7L);
