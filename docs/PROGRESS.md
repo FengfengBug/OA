@@ -1,9 +1,9 @@
 # 项目进度
 
-- 当前阶段：Task9 测试与质量
-- 当前子任务：Task9.4
+- 当前阶段：Task10 部署与演示
+- 当前子任务：Task10.1
 - 状态：已完成待审批
-- 最近更新：2026-12-25 23:35
+- 最近更新：2026-12-25 23:48
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -50,8 +50,9 @@
   - [x] Task9.2 前端组件测试与 E2E smoke：无依赖/后端/接口/迁移改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；新增 11 个 Vitest 测试文件 +84 项（`GlassSurface` 5、`MagneticButton` 6、`ApprovalCard` 5、`FluidTabs` 4、`ToastIsland` 4、`auth` store 10、`v-permission` 指令 5、`dynamicRoutes` 6、路由守卫 15、`LoginView` 16、`AppShell` 8），补齐基础组件、认证状态、动态路由/守卫、按钮权限与登录/壳层核心交互；全量前端测试 **44 文件 322/322 PASS**（基线 33 文件 238 项），`pnpm type-check` 与 `pnpm build`（5.96s，无 >500 kB chunk 告警）通过；修复路由守卫首次命中动态路由时 `path: to.fullPath` 导致 query/hash 丢失（改为显式 `path/query/hash` 重新解析，守卫测试覆盖 `?tab=todo`）；新增零依赖 Edge CDP smoke（`frontend/e2e/smoke.mjs` + `smoke-seed.sql`/`smoke-cleanup.sql` + `scripts/e2e-smoke.ps1`），真实 MySQL/Redis/MinIO + JDK 25 后端 + Vite + Edge headless **10/10 步骤 PASS**（约 7.4s，0 未捕获异常/0 console.error/0 非预期失败请求），覆盖未登录守卫与 redirect、空/错/对登录、看板动态菜单空数据态、Ctrl+K 命令面板跳转设计系统、Toast/主题切换、刷新恢复、退出登录与退出后守卫；清理后 MySQL 固定测试数据 8 项计数均为 0、Redis `DBSIZE=0`、`docker compose down` 完成（保留命名卷）；新增 `docs/FRONTEND_TESTING.md` 测试矩阵
   - [x] Task9.3 越权访问、幂等与重复提交、并发安全专项测试：无接口签名/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0）；新增 `ItConcurrencySupport` 线程闸门与真实并发 HTTP 集成测试 **+12 项**：`WorkflowConcurrencyHttpIT` 7 项（同任务同/不同幂等键并发同意、同意 vs 驳回、撤回 vs 同意 3 轮、同业务键并发启动同/不同幂等键、并行网关双分支同时同意、幂等键按操作人/动作/任务隔离与跨用户不重放）、`LeaveApplicationHttpIT` 3 项（不同键并发年假不超冻、同键并发重复提交只建一张申请且跨申请人隔离、并发销假只恢复一次余额）、`ExpenseApplicationHttpIT` 1 项（同一发票并发绑定两张报销仅成功一张且无孤儿明细）、`PurchaseSealApplicationHttpIT` 1 项（大额采购财务双人会签同时同意均成功且只推进一次）；`GlobalExceptionHandlerTest` +2 项（包装死锁/锁等待超时返回 409 而非 500）；全量单元 **352/352 PASS**（`oa-common` 8 + `oa-boot` 344）、全量 `*IT`（19 类）**109/109 PASS**（原 18 类 97 项全部通过）；修复 4 个生产问题：① 工作流任务命令改为先任务锁再**流程实例锁**（与撤回/抄送共用，最多等待 2000ms/20ms 重试，获锁后重读最新任务）且全部命令事务改为 `READ_COMMITTED`，消除同实例并行会签/撤回+审批并发导致的 MySQL 死锁 500、`ACT_FK_TASK_EXE` 外键 500 与乐观锁 409；② 撤回先校验发起人身份（非发起人 403）再判断流程已结束（409），避免泄露状态；③ `GlobalExceptionHandler` 将 MyBatis/Spring 包装的 SQLState 40xxx/MySQL 1213/1205 与并发异常映射为 409 `40900`「操作冲突，请稍后重试」；④ `LeaveBalanceMapper.selectByUserAndYearForUpdate` 当前读修正并发余额不足提示（2.0 天而非旧快照 0.0 天）；`docs/API.md` 补充 40900 与并发/幂等约定，`docs/BACKEND_TESTING.md` 增加第 6 节专项矩阵；清理后 27 张表计数全 0、Redis `DBSIZE=0`、MinIO 文件 0、`docker compose down` 容器/网络移除（命名卷保留）
   - [x] Task9.4 可访问性、键盘操作、reduced motion 专项检查：无后端/接口/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；修复 10 类前端问题：① 暗/亮文本与语义令牌对比度不足 → 调整 `text-quaternary`（暗 #85858f / 亮 #69696e）、亮色 `text-tertiary #67676c`、`accent-blue-ink #005fcc`、`success-ink #14752f`、`warning-ink #9a4f00`，新增 `token-contrast.spec.ts` 3 项自动断言暗/亮 4 级文本与 4 个语义色在 7 种实色表面均 ≥4.5:1、焦点环 ≥3:1、主按钮文字 ≥4.5:1；② `router.afterEach` 按 `to.meta.title` 更新 `document.title`，AppShell 增加 `role=status aria-live=polite aria-atomic=true` 路由播报区；③ 通知弹层打开后 `nextTick` 聚焦 `tabindex=-1` 弹层，Esc/关闭按钮归还铃铛按钮焦点；④ 移动抽屉打开时 Tab/Shift+Tab 在 `#app-sidebar` 首尾循环，Esc 归还汉堡按钮；⑤ 侧栏折叠时导航链接补 `aria-label`；⑥ 登录错误增加 `aria-invalid`/`aria-describedby`/`role=alert` 并聚焦首个缺失项，接口失败清空密码后聚焦密码框；⑦ 命令面板按结果动态设 `aria-expanded`/`aria-controls`、`aria-autocomplete=list`、空态 `role=status`、选项 `tabindex=-1`、Home/End、`.command-panel__search:focus-within` 可见焦点环、无 opener 关闭时回退聚焦 `.command-trigger`；⑧ `SpringModal` 打开时记录 opener、关闭 `nextTick` 后归还触发按钮焦点；⑨ Toast 详情增加 `id`/`aria-controls`，实时区域 `aria-atomic=true`，队列计数补 `aria-label`；⑩ `ApprovalCard` 移除外层 `role=button/tabindex/keydown` 消除嵌套交互控件，保留鼠标点击选中（忽略来自内部按钮/链接/表单控件的点击），无自定义 `actions` 插槽且有 `clickable` 时渲染原生“选择”按钮并带 `aria-label`；测试：全量前端 **45 文件 328/328 PASS**（基线 44 文件 322 项，新增 `token-contrast.spec.ts` 3 项 + `AppShell.spec.ts` 3 项，并补强 LoginView/ToastIsland/ApprovalCard 断言），`pnpm type-check` 与 `pnpm build`（5.88s，无 >500 kB chunk 告警）通过；真实 Edge CDP E2E 扩展为 **14/14 步骤 PASS**（`durationMs=8596`）：登录错误关联/Tab 可见焦点、路由标题与播报、跳转链接、通知弹层 Enter/Escape 焦点、命令面板 combobox/listbox/空态/Esc 归还/回车跳转、Toast 详情 aria 关联与折叠、FluidTabs 方向键、SpringModal 连续 8 次 Tab 焦点陷阱/Esc 归还、`Emulation.setEmulatedMedia` reduced motion（`data-smooth-scroll=native`、无 Lenis、环境/激活标签 `animation-name:none`、无 >1ms 运行中动画、`scroll-behavior:auto`、`--duration-fast=0.01ms`）后恢复 Lenis、退出与守卫；清理后 MySQL 固定 ID 相关 8 表全 0、Redis `DBSIZE=0`、8080/5173/9333 空闲、容器/测试网络移除（命名卷保留）；新建 `docs/ACCESSIBILITY.md`，更新 `docs/FRONTEND_TESTING.md`
+- [x] Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO：新增后端/前端多阶段 Dockerfile（Temurin 25.0.5.1+2 JDK→JRE、Node 24.15.0-alpine→Nginx 1.29.3-alpine）与 `.dockerignore`、`frontend/nginx.conf`（同源 `/api/` 代理含 SSE 长连接与 26MB 上传、Knife4j/OpenAPI 代理、SPA 回退、缓存与安全头）、compose 追加 `backend`/`frontend` 并保留 mysql/redis/minio 健康依赖与命名卷、`deploy/.env.example` 补充端口/JWT/JVM/构建源，新建 `docs/DEPLOY.md` 与 `scripts/compose-smoke.ps1`；实测 5 服务全部 healthy、`COMPOSE_SMOKE_OK checks=14`、Edge 登录页渲染正常
 - 待执行子任务：
-  - （Task9.4 已完成待审批；等待用户回复“批准继续 Task10.1”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task10.1 已完成待审批；等待用户回复“批准继续 Task10.2”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -247,6 +248,10 @@
   - Task9.4：令牌对比度单元测试：暗色 4 级文本最低 4.60:1、亮色最低 4.51:1；暗/亮全部语义色在 7 种实色表面最低 4.58:1；焦点环最低 3.01:1（≥3:1）；主按钮文字 4.56:1 / 5.54:1（≥4.5:1）
   - Task9.4：真实 Edge headless CDP E2E → **14/14 步骤 PASS**（`SMOKE_OK steps=14 durationMs=8596`，0 未捕获异常/0 console.error/0 非预期失败请求）：登录页 `lang/title/main/标签/可访问名称`、空表单 `role=alert`/`aria-invalid`/`aria-describedby`/聚焦账号/Tab 到密码并 `:focus-visible` 可见、错误密码关联错误并聚焦密码框、看板标题/地标/跳转链接/路由播报/可访问名称、跳转链接 Enter 焦点进主内容、通知弹层 Enter 打开聚焦 + Esc 归还、命令面板 combobox/listbox/activedescendant/aria-selected/选项 `tabindex=-1`/focus-within 焦点环/空态 role=status 且收起/ Esc 归还 `.command-trigger`/回车跳转后标题与路由播报/设计系统页可访问名称、Toast 实时区域与详情 aria 关联及折叠展开、主题持久化、刷新恢复、FluidTabs `→` 切换焦点同步、SpringModal dialog/aria-modal/标题描述/连续 8 次 Tab 不逃逸/Esc 归还/退出过渡收敛、`prefers-reduced-motion` 下原生滚动/无 Lenis/环境与标签 `animation-name:none`/无 >1ms 运行中动画/`scroll-behavior:auto`/`--duration-fast=0.01ms` 以及恢复后 Lenis 重新启用、侧栏返回标题与播报同步、退出标题恢复与主题保留、退出后守卫
   - Task9.4：清理复核：MySQL `sys_dept/sys_user/sys_role/sys_menu/sys_role_menu/sys_user_role/sys_login_log/sys_oper_log` 固定测试 ID 计数均为 **0**；Redis `DBSIZE=0`；8080/5173/9333 无监听；`docker compose down` 移除容器与测试网络（命名卷保留）；失败截图临时文件已删除；接口、OpenAPI（v0.19.0）、Flyway（V12）、依赖清单未变
+  - Task10.1：`docker compose config -q` 通过；`docker compose build` 成功（后端 7 模块 Maven `BUILD SUCCESS`，含依赖下载约 126s；前端 `pnpm install --frozen-lockfile` + `pnpm build` 成功；镜像 `oa-backend:0.1.0`、`oa-frontend:0.1.0`；基础镜像精确版本 `eclipse-temurin:25.0.5.1_2-jdk-noble` / `25.0.5.1_2-jre-noble`、`node:24.15.0-alpine`、`nginx:1.29.3-alpine`）
+  - Task10.1：`docker compose up -d` 后 5 服务全部 `running/healthy`（backend/frontend/minio/mysql/redis）；后端日志 `Started OaApplication in 7.88 seconds`，Flyway 连接 `jdbc:mysql://mysql:3306/oa`（MySQL 8.4）并完成迁移，无 ERROR/Exception；后端容器运行用户 `uid=999(oa)` 非 root；前端 Nginx 1.29.3
+  - Task10.1：`pwsh -NoProfile -File scripts\compose-smoke.ps1` → **COMPOSE_SMOKE_OK checks=14**：5 容器 healthy；前端 `/` 200（len=1304）且 `X-Content-Type-Options=nosniff`、`X-Frame-Options=SAMEORIGIN`、`Referrer-Policy=strict-origin-when-cross-origin`、`Cache-Control=no-cache`；`/login` SPA 回退 200；`/healthz` 返回 `ok`；经 Nginx `/api/v1/health` 200 `code=0/data.status=UP`；直连后端 `/api/v1/health` 200 `UP`；`/v3/api-docs` 200（OpenAPI 3.1.0 JSON，len=154803）；`/doc.html` 200（Knife4j）；未认证 `/api/v1/auth/menus` 返回 HTTP 401 `code=40100`；静态资源 `/assets/index-*.js` 200 且 `Cache-Control: max-age=31536000`
+  - Task10.1：真实浏览器 Edge headless 截图 `http://localhost:8088/login`，登录页（主题切换、账号/密码输入框、登录按钮、说明文字）正常渲染；验证后保留 5 个容器运行便于验收（8088/8080/3307/6379/9000/9001 暂被占用，停止执行 `cd deploy; docker compose down`，保留命名卷）
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -478,7 +483,64 @@
 - Task9.4：对比度门禁针对实色表面上的文本/语义令牌；半透明玻璃、渐变主按钮、图表 canvas 等以最差实色估算，新增渐变/图片背景文字需单独复核；未用 NVDA/VoiceOver 做人工朗读测试
 - Task9.4：移动抽屉 Tab 焦点陷阱由 happy-dom 组件测试验证（E2E 桌面视口）；标题层级存在 AppShell 顶栏 `h1` 与部分视图内部 `h1` 并存，不阻塞读屏但后续可统一为单一 `h1` + 视图 `h2`
 - Task9.4：对比度与 E2E 均未接入远程 CI 门禁，需本地命令执行；`frontend/e2e/smoke.mjs` 现为 14 步，任何 UI 改动需同步维护 ARIA/键盘断言
-- Task9.4 等待：用户批准继续 Task10.1（不得提前开发后续任务）
+- Task10.1：当前为单机演示部署，未配置 HTTPS/域名、容器资源 limits、日志轮转与集中监控；MySQL（3307）、Redis（6379）、MinIO（9000/9001）、后端（8080）映射到宿主机供调试，公网部署前需收敛暴露面（可删除对应 `ports`，仅保留前端 8088 入口）
+- Task10.1：本地 `deploy/.env`（已 gitignore）已追加随机 48 字节 Base64 `OA_JWT_SECRET`（64 字符）与端口/桶配置；仓库仅保留 `.env.example` 占位符；其他环境首次部署必须自行生成 `OA_JWT_SECRET` 并复制 `.env.example`，否则 Compose 会以 `${VAR:?}` 报错阻止启动
+- Task10.1：后端镜像基于 Ubuntu Noble JRE，健康检查依赖容器内 `bash` 的 `/dev/tcp`；若未来切换 distroless/alpine 无 bash 镜像需同步调整 healthcheck。前端构建依赖 pnpm 锁文件与 npm 源，干净构建需访问 Maven Central / npm 源（首次后端约 126s）
+- Task10.1：当前数据库仅执行 Flyway V1–V12 建表，暂无演示账号与业务数据（登录页可打开但无法登录），种子数据由 Task10.2 负责；验证后 5 个容器保持运行，若需释放端口可执行 `cd deploy; docker compose down`（保留命名卷）
+- Task10.1 等待：用户批准继续 Task10.2（不得提前开发后续任务）
+
+---
+
+## Task10.1 执行记录（2026-12-25 23:48）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO（用户回复“继续 Task10.1”）
+- 状态：已完成待审批
+- 起始提交：`56b6ee3`（Task9.4）
+- 下一子任务：Task10.2 初始化演示数据：部门、用户、角色、流程、单据（等待用户回复“批准继续 Task10.2”，不得提前开发）
+
+### 修改/新增文件
+
+- 容器编排与配置：
+  - `deploy/docker-compose.yml`：保留 `mysql`/`redis`/`minio` 与命名卷、网络、健康检查，追加 `backend`（构建 `../backend`，镜像 `oa-backend:0.1.0`，注入 TZ/JAVA_OPTS/DB/Redis/MinIO/JWT 环境变量，`depends_on` 三个基础设施 healthy，bash `/dev/tcp` 健康检查，端口 `${BACKEND_PORT:-8080}:8080`）与 `frontend`（构建 `../frontend`，镜像 `oa-frontend:0.1.0`，端口 `${FRONTEND_PORT:-8088}:80`，`depends_on backend healthy`，`wget /healthz` 健康检查）；`OA_JWT_SECRET` 与密码使用 `${VAR:?}` 强校验
+  - `deploy/.env.example`：补充 `FRONTEND_PORT=8088`、`BACKEND_PORT=8080`、`MINIO_BUCKET=oa-files`、`OA_JWT_SECRET` 占位说明、`BACKEND_JAVA_OPTS`、`NPM_REGISTRY` 与可选基础镜像覆盖项，保留既有密码占位符
+  - `deploy/.env`（本地 gitignored，未提交）：追加随机 48 字节 Base64 `OA_JWT_SECRET`（64 字符）与 `OA_JWT_ISSUER/ACCESS_TTL/REFRESH_TTL`、`FRONTEND_PORT/BACKEND_PORT/MINIO_BUCKET`
+- 后端容器化：
+  - 新增 `backend/Dockerfile`：多阶段构建（`eclipse-temurin:25.0.5.1_2-jdk-noble` 用 Maven Wrapper 3.9.16 执行 `-DskipTests package` → `eclipse-temurin:25.0.5.1_2-jre-noble`），非 root 用户 `oa` 运行 `/app/app.jar`，支持 `JAVA_OPTS`，暴露 8080
+  - 新增 `backend/.dockerignore`：排除 `**/target`、IDE、日志与临时文件
+- 前端容器化：
+  - 新增 `frontend/Dockerfile`：多阶段构建（`node:24.15.0-alpine` 安装 pnpm@9.15.9、`pnpm install --frozen-lockfile`、`pnpm build` → `nginx:1.29.3-alpine`），复制 `nginx.conf` 与 `dist`
+  - 新增 `frontend/.dockerignore`：排除 `node_modules`、`dist`、`.vite`、`coverage`、`e2e` 等
+  - 新增 `frontend/nginx.conf`：监听 80；`/api/` 同源代理 `http://backend:8080`（`proxy_buffering off`、`proxy_cache off`、`proxy_read_timeout/proxy_send_timeout 3600s`、透传 X-Forwarded-*、`client_max_body_size 26m`）；代理 `/doc.html`、`/v3/api-docs`、`/swagger-ui`、`/webjars`；`/healthz` 返回 `ok`；`/assets/` 一年缓存、`/index.html` 不缓存、其余 SPA `try_files` 回退；安全头与 gzip
+- 文档与脚本：
+  - 新增 `docs/DEPLOY.md`：架构图、访问入口、首次一键启动、环境变量表、Dockerfile/Nginx 说明、运维命令、冒烟脚本、实测结果、故障排查、已知边界
+  - 新增 `scripts/compose-smoke.ps1`：14 项部署冒烟检查（5 容器 healthy、静态首页/安全头、SPA 回退、`/healthz`、同源与直连健康接口、`/v3/api-docs`、`/doc.html`、未认证 401）
+  - 修改 `docs/PROGRESS.md`
+
+### 执行命令
+
+- 配置校验：`cd D:\Project\Java\OA\deploy; docker compose config -q`
+- 镜像构建：`docker compose build`
+- 启动与等待健康：`docker compose up -d` + 轮询 `docker compose ps --format json`
+- 冒烟检查：`cd D:\Project\Java\OA; pwsh -NoProfile -File scripts\compose-smoke.ps1`
+- 辅助实测：`Invoke-WebRequest` 探测入口/代理/文档/鉴权；Edge headless 截图 `http://localhost:8088/login`；`docker compose logs backend/frontend`；`docker compose exec backend id`；`docker compose exec frontend nginx -v`
+
+### 验证结果摘要
+
+- 构建：`docker compose build` 退出码 0；后端 7 模块 `BUILD SUCCESS`（约 126s）；前端 `pnpm build` 成功；基础镜像精确版本 `eclipse-temurin:25.0.5.1_2-jdk-noble`、`eclipse-temurin:25.0.5.1_2-jre-noble`、`node:24.15.0-alpine`、`nginx:1.29.3-alpine`。
+- 运行：5 个服务 `backend/frontend/minio/mysql/redis` 全部 `running/healthy`；后端日志 `Started OaApplication in 7.88 seconds`，Flyway 连接 `jdbc:mysql://mysql:3306/oa`（MySQL 8.4）并完成迁移，无 ERROR/Exception；后端进程 `uid=999(oa)`；Nginx `1.29.3`。
+- 自动化冒烟：**14/14 PASS，`COMPOSE_SMOKE_OK checks=14`**；含前端 `/`、安全头、`/login` SPA 回退、`/healthz`、同源 `/api/v1/health`（UP）、直连 `/api/v1/health`（UP）、`/v3/api-docs`（OpenAPI 3.1.0）、`/doc.html`（Knife4j）、未认证 `/api/v1/auth/menus` 返回 401 `code=40100`、静态资源缓存头。
+- 浏览器：Edge headless 截图显示登录页完整渲染（OA 协同办公品牌区、RBAC/JWT 安全登录标识、账号/密码输入框、登录按钮、主题切换按钮）。
+- 运行状态：验证后保留 5 个容器运行便于直接打开 http://localhost:8088 验收；停止并保留数据卷执行 `cd deploy; docker compose down`；当前 8088/8080/3307/6379/9000/9001 被容器占用。
+
+### 已知风险/待确认
+
+- 未配置 HTTPS/域名、容器资源限额、日志轮转与集中监控；适合本机单机演示，公网部署前需收敛端口暴露（仅保留前端入口）并补 TLS/网关。
+- 本地 `deploy/.env` 已生成随机 JWT 密钥且未提交；其他环境首次启动必须复制 `.env.example` 生成 `OA_JWT_SECRET`（≥32 字节）并修改密码，否则 Compose 直接报错。
+- 后端健康检查依赖运行镜像内 `bash` 的 `/dev/tcp`；未来若更换为无 bash 基础镜像需同步调整健康检查。
+- 目前仅有 Flyway 表结构，无演示账号/业务种子，前端登录页可访问但无法登录；种子数据属 Task10.2，尚未开始。
+- 干净构建后端需联网拉取 Maven 依赖（约 2 分钟）；前端依赖使用 `pnpm-lock.yaml` 锁定并默认走 npmmirror，可按 `.env` 的 `NPM_REGISTRY` 覆盖。
 
 ---
 
@@ -3456,7 +3518,8 @@ OA/
 - Task9.2：新建 `docs/FRONTEND_TESTING.md`（最新结果、11 个新增测试文件 84 项矩阵、路由守卫 query/hash 缺陷修复、E2E smoke 组成/10 步/运行方式/限制）；新增 11 个组件测试文件与 `frontend/e2e/{smoke.mjs,smoke-seed.sql,smoke-cleanup.sql}`、`scripts/e2e-smoke.ps1`；修改 `frontend/src/router/index.ts` 守卫重新解析保留 `path/query/hash`；`docs/PROGRESS.md` 更新状态、验证记录、风险与执行记录；后端代码、接口、依赖与数据库迁移均无改动（`docs/API.md` 未改，保持 OpenAPI v0.19.0 / Flyway V12）。
 - Task9.3：`docs/BACKEND_TESTING.md` 更新标题/最新结果（单元 352/352、IT 19 类 109/109）与工作流矩阵，新增第 6 节（+14 项矩阵、4 个生产修复根因/修复/证据、运行结果、边界说明）；`docs/API.md` 补充 `40900` 并发冲突错误码与并发/幂等约定（接口签名、OpenAPI v0.19.0、Flyway V12 不变）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.3 执行记录与下一步。
 - Task9.4：新建 `docs/ACCESSIBILITY.md`（审计方法、11 项问题修复表、暗/亮对比度基线、真实浏览器键盘清单、限制与建议）；`docs/FRONTEND_TESTING.md` 更新至 Task9.2/Task9.4 基线（328/328、build 5.88s、E2E 14/14 步骤与限制）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.4 执行记录与下一步；接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
+- Task10.1：新建 `docs/DEPLOY.md`（架构与入口、首次一键启动、环境变量、Dockerfile/Nginx 说明、运维命令、冒烟脚本、实测结果、故障排查、边界）；新增 `backend/Dockerfile`、`backend/.dockerignore`、`frontend/Dockerfile`、`frontend/.dockerignore`、`frontend/nginx.conf`、`scripts/compose-smoke.ps1`；更新 `deploy/docker-compose.yml`（追加 backend/frontend）与 `deploy/.env.example`；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task10.1 执行记录与下一步；后端/前端业务源码、接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
 
 ## 下一步
 
-- 下一子任务：Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO（等待用户回复“批准继续 Task10.1”后才可执行；不得提前开发）。
+- 下一子任务：Task10.2 初始化演示数据：部门、用户、角色、流程、单据（等待用户回复“批准继续 Task10.2”后才可执行；不得提前开发）。

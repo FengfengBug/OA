@@ -1,13 +1,16 @@
 name: oa
 
-# OA 基础设施（Task1.4）：MySQL 8.4 LTS、Redis 7.4、MinIO
+# OA 一键应用栈（Task10.1）：MySQL 8.4 LTS、Redis 7.4、MinIO、后端 Spring Boot、前端 Nginx
 # 使用方式：
 #   cd deploy
-#   Copy-Item .env.example .env   # 首次运行，修改其中的密码
-#   docker compose up -d
+#   Copy-Item .env.example .env   # 首次运行，修改其中的密码与 OA_JWT_SECRET
+#   docker compose up -d --build  # 构建并启动全部 5 个服务
+#   # 浏览器访问 http://localhost:${FRONTEND_PORT:-8088}（默认 8088）
 # 说明：
 #   - 本机已有 MySQL80 占用 3306，MySQL 默认映射到宿主机 3307，可在 .env 中改 MYSQL_PORT
-#   - 所有密码通过 deploy/.env 注入（已 .gitignore 忽略），本文件不包含任何真实密钥
+#   - 前端 Nginx 将 /api/ 同源代理到 backend:8080（含 SSE /api/v1/notifications/stream）
+#   - 后端依赖 mysql/redis/minio 健康后启动；前端依赖 backend 健康后启动
+#   - 所有密码与 JWT 密钥通过 deploy/.env 注入（已 .gitignore 忽略），本文件不包含任何真实密钥
 #   - MinIO 社区官方镜像自 2025-10 起停止发布，此处使用持续维护的社区构建 pgsty/minio（与 MinIO 完全兼容）
 
 services:
@@ -85,6 +88,83 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    networks:
+      - oa-net
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+      args:
+        JDK_IMAGE: ${BACKEND_JDK_IMAGE:-eclipse-temurin:25.0.5.1_2-jdk-noble}
+        JRE_IMAGE: ${BACKEND_JRE_IMAGE:-eclipse-temurin:25.0.5.1_2-jre-noble}
+    image: oa-backend:0.1.0
+    container_name: oa-backend
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai}"
+      OA_DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-oa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true"
+      OA_DB_USERNAME: ${MYSQL_USER:-oa}
+      OA_DB_PASSWORD: ${MYSQL_PASSWORD:?请在 deploy/.env 中设置 MYSQL_PASSWORD}
+      OA_REDIS_HOST: redis
+      OA_REDIS_PORT: "6379"
+      OA_REDIS_PASSWORD: ${REDIS_PASSWORD:?请在 deploy/.env 中设置 REDIS_PASSWORD}
+      OA_MINIO_ENDPOINT: http://minio:9000
+      OA_MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?请在 deploy/.env 中设置 MINIO_ROOT_USER}
+      OA_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?请在 deploy/.env 中设置 MINIO_ROOT_PASSWORD}
+      OA_MINIO_BUCKET: ${MINIO_BUCKET:-oa-files}
+      OA_JWT_SECRET: ${OA_JWT_SECRET:?请在 deploy/.env 中设置至少 32 字节的 OA_JWT_SECRET}
+      OA_JWT_ISSUER: ${OA_JWT_ISSUER:-oa}
+      OA_JWT_ACCESS_TTL: ${OA_JWT_ACCESS_TTL:-30m}
+      OA_JWT_REFRESH_TTL: ${OA_JWT_REFRESH_TTL:-7d}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /api/v1/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          grep -q 'UP' <&3
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks:
+      - oa-net
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        NODE_IMAGE: ${FRONTEND_NODE_IMAGE:-node:24.15.0-alpine}
+        NGINX_IMAGE: ${FRONTEND_NGINX_IMAGE:-nginx:1.29.3-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: oa-frontend:0.1.0
+    container_name: oa-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8088}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     networks:
       - oa-net
 
