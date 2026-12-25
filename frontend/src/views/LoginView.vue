@@ -182,11 +182,23 @@ async function handleSubmit() {
 .login-page__ambient {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
   background:
     radial-gradient(58% 46% at 8% -4%, var(--env-aurora-1), transparent 72%),
     radial-gradient(48% 44% at 94% 8%, var(--env-aurora-3), transparent 70%),
     radial-gradient(54% 48% at 50% 110%, var(--env-aurora-2), transparent 72%);
+  animation: login-aurora-drift var(--duration-ambient) var(--ease-standard) infinite alternate;
+}
+
+.login-page__ambient::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--env-noise-texture);
+  background-size: 180px 180px;
+  opacity: var(--env-noise-opacity);
+  mix-blend-mode: soft-light;
 }
 
 .login-page__ambient::after {
@@ -199,6 +211,18 @@ async function handleSubmit() {
   background-size: 56px 56px;
   -webkit-mask-image: radial-gradient(ellipse 82% 68% at 50% 34%, var(--text-primary) 6%, transparent 76%);
   mask-image: radial-gradient(ellipse 82% 68% at 50% 34%, var(--text-primary) 6%, transparent 76%);
+}
+
+@keyframes login-aurora-drift {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 0.9;
+  }
+
+  to {
+    transform: scale(1.04) translate3d(0, -1%, 0);
+    opacity: 1;
+  }
 }
 
 .login-top {
@@ -435,6 +459,10 @@ async function handleSubmit() {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .login-page__ambient {
+    animation: none;
+  }
+
   .login-theme-toggle,
   .field__input {
     transition: none;

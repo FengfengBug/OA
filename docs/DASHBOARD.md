@@ -1,10 +1,10 @@
-# 数据看板（Task8.1 指标 API + Task8.2 ECharts 玻璃主题页面）
+# 数据看板（Task8.1 指标 API + Task8.2 ECharts 玻璃主题页面 + Task8.3 环境层与数字 spring 计数）
 
 > 实现日期：2026-12-25 · Flyway 保持 `V12__init_sys_file.sql`（无新增迁移）· OpenAPI `v0.19.0`
 > 后端入口：`DashboardController`（`/api/v1/dashboard`，3 个只读接口）、`DashboardMetricsService`、`DashboardMetricsMapper`/XML（Task8.1）
-> 前端入口：`DashboardView.vue`（路由 `/dashboard`、菜单组件 `dashboard/index`）、`EChartCanvas.vue`、`dashboard-charts.ts`、`dashboard-presenter.ts`、`api/dashboard.ts`（Task8.2，按需引入 `echarts@6.1.0`）
-> 相关文档：`docs/API.md` §4.30 / §7.25、`docs/ER.md` §4、`docs/PROGRESS.md` Task8.1 / Task8.2 执行记录
-> 范围说明：Task8.1 交付后端聚合指标 API；Task8.2 交付 ECharts 玻璃主题看板页面并接入上述三接口；背景极光/噪点/数字 spring 计数留 Task8.3，微交互打磨与性能预算收口留 Task8.4。
+> 前端入口：`DashboardView.vue`（路由 `/dashboard`、菜单组件 `dashboard/index`）、`EChartCanvas.vue`、`dashboard-charts.ts`、`dashboard-presenter.ts`、`SpringNumber.vue`、`spring-number.ts`、`api/dashboard.ts`（Task8.2/8.3，按需引入 `echarts@6.1.0`）
+> 相关文档：`docs/API.md` §4.30 / §7.25、`docs/ER.md` §4、`docs/PROGRESS.md` Task8.1 / Task8.2 / Task8.3 执行记录
+> 范围说明：Task8.1 交付后端聚合指标 API；Task8.2 交付 ECharts 玻璃主题看板页面并接入上述三接口；Task8.3 交付全局背景极光/噪点、看板模块变色与 KPI 数字 spring 计数；微交互打磨与性能预算收口留 Task8.4。
 
 ## 1. 范围与边界
 
@@ -18,7 +18,7 @@
 
 - 不新建表/列、不新增 Flyway 迁移、不写入任何业务或审计数据（只读接口不记 `@OperationLog`）。
 - 不修改审批流程、报销或考勤写入逻辑。
-- Task8.1 本身不提供前端页面/图表/筛选器；不提供权限菜单种子（留 Task10.2）。Task8.2 已在前端单独交付看板页面，见本文第 9 节。
+- Task8.1 本身不提供前端页面/图表/筛选器；不提供权限菜单种子（留 Task10.2）。Task8.2 已在前端单独交付看板页面（见本文第 9 节），Task8.3 已补齐环境层与数字 spring 计数（见第 10 节）。
 
 ## 2. 数据来源与聚合方式
 
@@ -223,3 +223,71 @@ Task8.2 交付 `/dashboard` 数据看板页，复用 Task8.1 三个只读指标�
 - 报销趋势为前端按月调用排行接口聚合（6 次请求/筛选或刷新），当前数据量下可接受；如后续需要更长区间或更低请求数，再评估由后端提供专用趋势聚合接口。
 - 390px 下部门排行明细表采用容器内横向滚动，不强行压缩列宽以保证金额可读性。
 - `dashboard:metrics:view` 与看板菜单/路由种子仍留 Task10.2 统一下发；E2E 临时种子不代表生产种子。
+
+## 10. Task8.3 环境层与数字 spring 计数（2026-12-25 21:00）
+
+### 10.1 范围与代码结构
+
+Task8.3 只改前端，无后端/接口/权限/表/迁移改动（Flyway 保持 **V12**，OpenAPI 保持 **v0.19.0**），不引入新依赖。交付内容：全局背景极光、噪点、看板模块变色、KPI 数字 spring 计数，并保持 `prefers-reduced-motion` 降级与原有看板功能。
+
+| 文件 | 变更 | 职责 |
+|---|---|---|
+| `frontend/src/design-system/tokens.css` | 修改 | 新增 `:root` 动效令牌 `--env-noise-texture`：180×180 灰度内联 SVG 纹理（`feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"` + `feColorMatrix saturate=0`）；噪点强度继续由既有 `--env-noise-opacity` 控制（暗 0.025 / 亮 0.02） |
+| `frontend/src/layouts/AppShell.vue` | 修改 | `.app-shell__ambient` 增加 `data-testid="app-ambient"`；新增第二层极光面纱 `.app-shell__aurora-veil`（三层 radial，`calc(var(--duration-ambient) * 1.2)` = 28.8s 错峰漂移）；原网格由 `::before` 承担（z-index 1，保留径向遮罩），新增 `::after` 噪点层（z-index 2，`--env-noise-texture` 180px 平铺、`opacity: var(--env-noise-opacity)`、`mix-blend-mode: soft-light`）；容器 `overflow: hidden`；reduced-motion 关闭主极光与面纱动画 |
+| `frontend/src/views/LoginView.vue` | 修改 | 登录页 `.login-page__ambient` 增加 24s 极光漂移动画（`login-aurora-drift`）与 `overflow: hidden`；新增 `::before` 噪点层（同共享纹理与主题强度、soft-light）；保留 `::after` 网格；reduced-motion `animation: none` |
+| `frontend/src/components/dashboard/spring-number.ts` | 新建 | 二阶弹簧-阻尼纯函数：`StepSpringCounter` 半隐式欧拉 + 0.004s 子步进，帧时长截断 ≤0.05s；`COUNTER_SPRING={stiffness:300,damping:28,mass:1}`、`COUNTER_EPSILON=0.005`；距离与速度同时落入阈值时吸附目标并 `settled=true`；非有限值安全回退 |
+| `frontend/src/components/dashboard/SpringNumber.vue` | 新建 | rAF 驱动数字计数组件：props `target/format/formatKey/fallback/animated/min`；首次挂载或单位变化从 0 开始，同单位目标变化沿用当前值与速度继续弹簧；`target=null`/非有限显示 fallback；`animated=false` 立即吸附；根元素输出 `data-settled`、`data-animating` 与终值 `aria-label`（可见数字 `aria-hidden`），`font-variant-numeric: tabular-nums`；卸载取消 rAF |
+| `frontend/src/components/dashboard/dashboard-presenter.ts` | 修改 | 新增 `ApprovalDurationCounter` 与 `resolveApprovalDurationCounter(hours, seconds)`，与 `formatApprovalDuration` 同阈值返回 `formatKey/target/format`（0→分钟 0；<60s→秒；<3600s→分钟；小时；天），供耗时 KPI 按单位平滑计数 |
+| `frontend/src/views/DashboardView.vue` | 修改 | 4 张 KPI 值替换为 `SpringNumber` 并传入 `animated = !reducedMotion`；新增耗时计数解析；4 个 `GlassSurface` 面板增加 `dash-panel--approval/trend/ranking/attendance`；新增 KPI/面板双色 token、顶栏变色、光斑呼吸、面板交叉呼吸关键帧与 reduced-motion 关闭；eyebrow 更新为 `TASK 8.3 · LIQUID GLASS DATA DASHBOARD` |
+| `frontend/src/components/dashboard/__tests__/spring-number.spec.ts`、`SpringNumber.spec.ts` | 新建 | 弹簧物理 4 项 + 组件 7 项（无目标 fallback、reduced-motion 吸附、逐帧非跳变并收敛、单位变化归零重计、同单位目标续接、动画中切降级、卸载取消帧） |
+| `dashboard-presenter.spec.ts`、`DashboardView.spec.ts` | 修改 | 新增 `resolveApprovalDurationCounter` 阈值测试；看板单测 mock `prefers-reduced-motion` 使 KPI 终值稳定可断言，并断言 `spring-number` / `data-settled` / 4 个面板模块类 |
+
+### 10.2 背景极光、网格与噪点
+
+- **后台环境层**（固定铺底、`pointer-events: none`）：主层 3 个 radial 极光（24s `shell-aurora-drift`）+ 面纱层 3 个 radial 极光（28.8s `shell-aurora-veil`，偏移错峰）+ `::before` 网格（56px、径向遮罩）+ `::after` 噪点（软光叠加）。动画只驱动 `transform/opacity`，不使用实时 `blur` 或大面积滤镜，避免新增合成/重绘负担。
+- **登录页环境层**：三层 radial 极光 24s `login-aurora-drift` + 网格 + `::before` 噪点；同样 `overflow: hidden` 防止漂移造成横向滚动条。
+- **噪点规格**：共享 `--env-noise-texture`（灰度 `feTurbulence`）以 180px 平铺；暗色 `--env-noise-opacity: 0.025`（2.5%）、浅色 `0.02`（2%），满足 2%~3% 约束；`soft-light` 混合在双主题截图目检中保持背景干净、不脏不抢内容。
+- **降级**：`@media (prefers-reduced-motion: reduce)` 下登录页、AppShell 两层极光均 `animation: none`，静态极光/网格/噪点仍保留；`tokens.css` 既有 reduced-motion 时长令牌（`--duration-ambient: 0s`）同步兜底。
+
+### 10.3 模块变色
+
+- **KPI 卡**：每张卡配置 `--kpi-accent → --kpi-accent-alt` 双色（蓝→青、绿→青、琥珀→红、紫→蓝）；顶部 2px 渐变条做 22s `background-position` 来回变色（`dash-accent-shift`）；右上角 148px 径向光斑以 24s `transform + opacity` 呼吸（`dash-module-breathe`），第 2–4 张卡使用 -6s/-12s/-18s 负延迟错峰；KPI 文本/图标通过相对定位 `z-index: 1` 保证在光斑之上。
+- **四个玻璃面板**：`dash-panel--approval/trend/ranking/attendance` 各自配置 `--panel-accent/--panel-accent-alt` 与负延迟（0/-6/-12/-18s）；`::before` 与 `::after` 为两块 `inset: 0; z-index: 0; border-radius: inherit` 的低透明度 radial 渐变叠层，分别做 26s `opacity` 反向交叉呼吸（`dash-panel-glow-a/b`），实现模块色调缓慢过渡；`GlassSurface` 内容容器仍位于 `z-index: 1`，不遮挡图表/表格，不新增任何 `backdrop-filter`。
+- **降级**：reduced-motion 下 KPI 顶栏/光斑与面板双色叠层全部 `animation: none`，仅保留静态色调。
+
+### 10.4 数字 spring 计数
+
+- **物理模型**：`stepSpringCounter` 使用半隐式欧拉积分二阶弹簧（`stiffness=300`、`damping=28`、`mass=1`），每帧时长限制 0–0.05s 并按 ≤4ms 子步进积分，保证不同刷新率下轨迹一致且不发散；略带欠阻尼（ζ≈0.81）呈现轻微回弹，收敛阈值 `epsilon=0.005` 且速度 ≤0.05 时吸附精确目标并置 `settled`。
+- **组件行为**：`SpringNumber.vue` 仅用原生 `requestAnimationFrame`（不新增 GSAP 等依赖）；`data-settled`/`data-animating` 便于测试与 E2E 等待；可见数字通过 `min`（默认 0）钳制避免回弹阶段出现负值，根元素 `aria-label` 始终为终值格式化文本；`formatKey` 变化（如耗时单位切换）从 0 重新计数，同单位目标变化（筛选/刷新）从当前值与速度续接；`animated=false` 或 `target=null` 时直接展示终值/fallback；组件卸载清理未完成帧。
+- **看板接入**：4 张 KPI 使用同一 `animated = !reducedMotion`：平均审批耗时通过 `resolveApprovalDurationCounter` 与既有 `formatApprovalDuration` 同阈值选单位并保留两位小数/整数分钟精度；通过率/出勤率接 `formatPercent`；报销总额接 `formatCurrency`。初始加载期间可见 `¥0.00 → 中间值 → ¥175,005.00` 的连续计数，筛选切换时可见中间值并最终精确吸附终值；`prefers-reduced-motion: reduce` 下目标更新即直接呈现终值。
+
+### 10.5 前端测试与构建
+
+- 新增/扩展测试后全量 `pnpm test`：**33 个测试文件 233/233 PASS**（原基线 31 文件 221 项 + Task8.3 新增/扩展 **12 项**：`spring-number.spec.ts` 4、`SpringNumber.spec.ts` 7、`dashboard-presenter.spec.ts` +1）。
+- `pnpm type-check`（`vue-tsc -b`）通过；`pnpm build` 通过。
+- 构建产物：`DashboardView-*.js` 约 **604.12 kB（gzip 203.73 kB）**、`DashboardView-*.css` 约 **22.14 kB**；因 ECharts 体积仍触发 Vite >500 kB chunk 警告，未在 Task8.3 处理，继续记入 Task8.4 性能预算。
+
+### 10.6 真实浏览器 E2E（2026-12-25）
+
+- 环境：JDK 25 运行既有 `oa-boot-0.1.0-SNAPSHOT.jar`（后端无改动）+ Docker MySQL 8.4.13/Redis 7.4.12/MinIO + Vite `127.0.0.1:5173` + Edge headless CDP（9333，**禁用扩展**避免 Tampermonkey 注入噪声；1440×1000 与 390×844）。
+- 临时种子使用 **19900–19999** 段：5 部门、7 用户（`e2e_dash_manager` 管理员含 `dashboard:metrics:view`、`e2e_dash_noperm` 无按钮权限访客）、3 菜单（工作台/数据看板/按钮）、2 角色、9 条审批绑定（4 类流程）、27 条可见 + 1 条逻辑删除报销申请、85 条考勤记录（2026-12 60 条 + 2026-11 25 条）。默认近 90 天（2026-09-27~2026-12-25）看板实测 KPI：**2.64 小时 / 71.43% / ¥175,005.00 / 36.84%**。
+- **Edge headless CDP E2E：63/63 PASS**（0 未捕获异常、0 console error、0 4xx/5xx 响应、0 网络加载失败）：
+  - 登录页：深/浅主题切换；三层极光 24s 漂移；`::before` 噪点 SVG 纹理、深色 0.025 / 浅色 0.02、soft-light、180px 平铺；网格存在；`overflow: hidden`；reduced-motion 极光 `animation: none` 而静态噪点保留。
+  - 真实 UI 登录后：初次加载捕捉到 KPI 计数中间态（显示值经历多个非终值中间状态后精确收敛，非直接跳到终值）；4 项终值与接口一致且 `text === aria-label`、`data-settled="true"`。
+  - 背景层：`app-ambient` 3 层 radial + 24s `shell-aurora-drift`；`aurora-veil` 3 层 radial + 28.8s `shell-aurora-veil`；网格带径向遮罩；`::after` 噪点 0.025/soft-light/z-index 2；桌面可见 `backdrop-filter` 仍为 **6 个**（4 面板 + 侧栏 + 顶栏）。
+  - 模块变色：4 张 KPI 双色 token 不同、顶栏 22s `dash-accent-shift`、光斑 24s `dash-module-breathe`；4 个面板模块专属类、双色渐变 token、26s `dash-panel-glow-a/b` 交叉呼吸、叠层 z-index 0 且内容 z-index 1。
+  - 数字 spring：点击「近 30 天」后报销总额从 90 天终值出发，经多个中间值连续计数并精确吸附到 30 天新终值；切回 90 天后 4 项 KPI 恢复原终值并再次吸附。
+  - 5 张 ECharts SVG 图表均正常渲染（5 个 `.echart-canvas` 均含 `<svg>`）。
+  - 浅色主题：噪点 0.02、KPI 顶栏变色动画仍生效；390×844：`scrollWidth=390` 无横向溢出、KPI 单列、环境层仍铺底。
+  - reduced-motion：AppShell 主极光/面纱、KPI 两伪元素、面板两伪元素 `animationName` 均为 `none`，静态噪点 0.025 保留；筛选切换时 `SpringNumber` 不经中间值直接吸附到 30 天新终值（`data-settled="true"` 且 `text === aria-label`），切回 90 天立即显示 `¥175,005.00`。
+  - 无权限访客：重新加载注入访客会话后显示 `dashboard-forbidden`，期间 `/api/v1/dashboard/` 请求 **0** 个。
+- 视觉目检：登录页深色、看板桌面深/浅主题、390px 移动端 screenshot 检查；极光/网格/噪点克制，KPI 卡片与 4 面板双色氛围光不遮挡文字与图表，深浅主题可读性正常。
+- 清理：19900–19999 段 RBAC/角色菜单/审批绑定/报销/考勤/登录与操作日志全部清理为 **0**，Redis 测试库清空；停止后端/Vite/Edge，`docker compose down`（保留命名卷）后 8080/5173/9333/3307/6379/9000/9001 全部释放；删除 `.tmp-task83/`。
+
+### 10.7 已知限制与后续衔接
+
+- KPI 卡微交互（悬停/按压等）与看板整体微交互打磨、玻璃元素数量/滚动/降级性能预算检查不在 Task8.3 范围，留 Task8.4；`DashboardView` 约 604 kB chunk 警告同样留 Task8.4 处理。
+- 背景动画为 CSS 低频呼吸（22–28.8s），KPI 顶栏仅对 2px 伪元素做 `background-position` 动画（其余为 transform/opacity），面板双色叠层只做 opacity 交叉；若后续增加更多图层，应继续做性能预算评估，不做实时 blur 或高频重绘。
+- 弹簧计数默认约 1.2s 收敛，大金额/百分比会经历中间值；E2E/截图需等待 `data-settled="true"` 再断言终值；`reduced-motion` 与不支持 rAF 的环境直接吸附终值。
+- 噪点纹理通过 `tokens.css` 的 data URI 提供，增大约 1 KB CSS 体积；如后续压缩体积可评估构建期生成更小瓦片，但需保持 2%~3% 强度与灰度无彩噪点。
+- E2E 使用的 19900–19999 段种子仅用于验证，已清理；`dashboard:metrics:view` 与看板菜单/路由生产种子仍留 Task10.2。

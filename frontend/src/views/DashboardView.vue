@@ -26,6 +26,7 @@ import type {
 import { GlassSurface, MagneticButton } from '@/design-system'
 import { useAuthStore } from '@/stores/auth'
 import EChartCanvas from '@/components/dashboard/EChartCanvas.vue'
+import SpringNumber from '@/components/dashboard/SpringNumber.vue'
 import {
   DASHBOARD_PERMISSION,
   DASHBOARD_RANKING_LIMIT,
@@ -48,6 +49,7 @@ import {
   processLabel,
   processRateTone,
   recentMonths,
+  resolveApprovalDurationCounter,
   resolveDateRangePreset,
   shiftMonth,
   validateDateRange,
@@ -70,10 +72,15 @@ import {
 interface KpiCard {
   key: string
   label: string
+  /** 无数据时展示的占位文案 */
   value: string
   hint: string
   icon: Component
   tone: 'blue' | 'green' | 'amber' | 'violet'
+  /** 数字 spring 计数的目标值；null 表示暂无数据 */
+  target: number | null
+  formatKey: string
+  format: (value: number) => string
 }
 
 const auth = useAuthStore()
@@ -433,6 +440,16 @@ const kpiCards = computed<KpiCard[]>(() => {
   const summary = approval.value?.summary
   const expense = ranking.value
   const attendanceSummary = attendance.value?.summary
+  const durationCounter = summary
+    ? resolveApprovalDurationCounter(
+        summary.avgApprovalDurationHours,
+        summary.avgApprovalDurationSeconds,
+      )
+    : null
+  const finiteNumber = (value: unknown): number => {
+    const numeric = Number(value ?? 0)
+    return Number.isFinite(numeric) ? numeric : 0
+  }
 
   const fallbackHint = (
     loading: boolean,
@@ -453,6 +470,11 @@ const kpiCards = computed<KpiCard[]>(() => {
             summary.avgApprovalDurationSeconds,
           )
         : '—',
+      target: durationCounter ? durationCounter.target : null,
+      formatKey: durationCounter ? durationCounter.formatKey : 'minutes',
+      format:
+        durationCounter?.format ??
+        ((value: number) => `${Math.round(Math.max(0, value))} 分钟`),
       hint: summary
         ? `已决 ${formatInteger(summary.decidedInstances)} 单 · 通过率 ${formatPercent(summary.approvalPassRate)}`
         : fallbackHint(
@@ -468,6 +490,9 @@ const kpiCards = computed<KpiCard[]>(() => {
       icon: ClipboardCheck,
       tone: 'green',
       value: summary ? formatPercent(summary.approvalPassRate) : '—',
+      target: summary ? finiteNumber(summary.approvalPassRate) : null,
+      formatKey: 'percent',
+      format: formatPercent,
       hint: summary
         ? `通过 ${formatInteger(summary.approvedInstances)} · 驳回 ${formatInteger(summary.rejectedInstances)} · 进行中 ${formatInteger(summary.runningInstances)}`
         : fallbackHint(
@@ -483,6 +508,9 @@ const kpiCards = computed<KpiCard[]>(() => {
       icon: FileSpreadsheet,
       tone: 'amber',
       value: expense ? formatCurrency(expense.grandTotalAmount) : '—',
+      target: expense ? finiteNumber(expense.grandTotalAmount) : null,
+      formatKey: 'currency',
+      format: formatCurrency,
       hint: expense
         ? `已通过 ${formatCurrency(expense.grandApprovedAmount)} · ${formatInteger(expense.totalDepartments)} 个部门`
         : fallbackHint(
@@ -498,6 +526,9 @@ const kpiCards = computed<KpiCard[]>(() => {
       icon: CalendarDays,
       tone: 'violet',
       value: attendanceSummary ? formatPercent(attendanceSummary.attendanceRate) : '—',
+      target: attendanceSummary ? finiteNumber(attendanceSummary.attendanceRate) : null,
+      formatKey: 'percent',
+      format: formatPercent,
       hint: attendanceSummary && attendance.value
         ? `${monthLabel(attendance.value.month)} · 已出勤 ${formatInteger(attendanceSummary.presentDays)} / 应出勤 ${formatInteger(attendanceSummary.totalExpectedDays)} 天`
         : fallbackHint(
@@ -648,7 +679,7 @@ const attendanceDailyAria = computed(() => {
   <div class="dash-page" data-testid="dashboard-page">
     <header class="dash-head">
       <div class="dash-head__copy">
-        <p class="eyebrow">TASK 8.2 · LIQUID GLASS DATA DASHBOARD</p>
+        <p class="eyebrow">TASK 8.3 · LIQUID GLASS DATA DASHBOARD</p>
         <h1>数据看板</h1>
         <p class="lead">审批效率、报销趋势、部门排行与月度考勤，一屏呈现实时聚合指标。</p>
       </div>
@@ -757,9 +788,15 @@ const attendanceDailyAria = computed(() => {
               <component :is="card.icon" :size="18" :stroke-width="1.75" />
             </span>
           </div>
-          <strong class="kpi-card__value" :data-testid="`kpi-value-${card.key}`">
-            {{ card.value }}
-          </strong>
+          <SpringNumber
+            class="kpi-card__value"
+            :target="card.target"
+            :format="card.format"
+            :format-key="card.formatKey"
+            :fallback="card.value"
+            :animated="animated"
+            :data-testid="`kpi-value-${card.key}`"
+          />
           <span class="kpi-card__hint">{{ card.hint }}</span>
         </article>
       </section>
@@ -769,7 +806,7 @@ const attendanceDailyAria = computed(() => {
           variant="regular"
           radius="card"
           padding="md"
-          class="dash-panel"
+          class="dash-panel dash-panel--approval"
           data-testid="approval-panel"
         >
           <header class="panel-head">
@@ -905,7 +942,7 @@ const attendanceDailyAria = computed(() => {
           variant="regular"
           radius="card"
           padding="md"
-          class="dash-panel"
+          class="dash-panel dash-panel--trend"
           data-testid="trend-panel"
         >
           <header class="panel-head">
@@ -986,7 +1023,7 @@ const attendanceDailyAria = computed(() => {
         variant="regular"
         radius="card"
         padding="md"
-        class="dash-panel"
+        class="dash-panel dash-panel--ranking"
         data-testid="ranking-panel"
       >
         <header class="panel-head panel-head--spread">
@@ -1114,7 +1151,7 @@ const attendanceDailyAria = computed(() => {
         variant="regular"
         radius="card"
         padding="md"
-        class="dash-panel"
+        class="dash-panel dash-panel--attendance"
         data-testid="attendance-panel"
       >
         <header class="panel-head panel-head--spread">
@@ -1525,7 +1562,9 @@ const attendanceDailyAria = computed(() => {
 
 .kpi-card {
   --kpi-accent: var(--accent-blue);
+  --kpi-accent-alt: var(--accent-teal);
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1545,9 +1584,55 @@ const attendanceDailyAria = computed(() => {
   content: '';
   position: absolute;
   inset: 0 0 auto;
+  z-index: 1;
   height: 2px;
-  background: linear-gradient(90deg, var(--kpi-accent), transparent);
-  opacity: 0.85;
+  background: linear-gradient(
+    90deg,
+    var(--kpi-accent),
+    var(--kpi-accent-alt),
+    var(--kpi-accent)
+  );
+  background-size: 220% 100%;
+  opacity: 0.9;
+  animation: dash-accent-shift 22s var(--ease-standard) infinite alternate;
+}
+
+.kpi-card::after {
+  content: '';
+  position: absolute;
+  top: -44px;
+  right: -34px;
+  z-index: 0;
+  width: 148px;
+  height: 148px;
+  border-radius: var(--radius-circle);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--kpi-accent-alt) 24%, transparent) 0%,
+    transparent 68%
+  );
+  opacity: 0.5;
+  pointer-events: none;
+  animation: dash-module-breathe 24s var(--ease-standard) infinite alternate;
+}
+
+.kpi-card:nth-child(2)::after {
+  animation-delay: -6s;
+}
+
+.kpi-card:nth-child(3)::after {
+  animation-delay: -12s;
+}
+
+.kpi-card:nth-child(4)::after {
+  animation-delay: -18s;
+}
+
+.kpi-card > :deep(.kpi-card__head),
+.kpi-card > :deep(.spring-number),
+.kpi-card > :deep(.kpi-card__hint) {
+  position: relative;
+  z-index: 1;
 }
 
 .kpi-card:hover {
@@ -1558,14 +1643,17 @@ const attendanceDailyAria = computed(() => {
 
 .kpi-card--green {
   --kpi-accent: var(--accent-green);
+  --kpi-accent-alt: var(--accent-teal);
 }
 
 .kpi-card--amber {
   --kpi-accent: var(--accent-amber);
+  --kpi-accent-alt: var(--accent-red);
 }
 
 .kpi-card--violet {
   --kpi-accent: var(--accent-purple);
+  --kpi-accent-alt: var(--accent-blue);
 }
 
 .kpi-card__head {
@@ -1618,7 +1706,59 @@ const attendanceDailyAria = computed(() => {
 }
 
 .dash-panel {
+  --panel-accent: var(--accent-blue);
+  --panel-accent-alt: var(--accent-teal);
+  --panel-tint-delay: 0s;
+  position: relative;
   min-width: 0;
+}
+
+.dash-panel--trend {
+  --panel-accent: var(--accent-green);
+  --panel-accent-alt: var(--accent-teal);
+  --panel-tint-delay: -6s;
+}
+
+.dash-panel--ranking {
+  --panel-accent: var(--accent-amber);
+  --panel-accent-alt: var(--accent-purple);
+  --panel-tint-delay: -12s;
+}
+
+.dash-panel--attendance {
+  --panel-accent: var(--accent-purple);
+  --panel-accent-alt: var(--accent-blue);
+  --panel-tint-delay: -18s;
+}
+
+.dash-panel::before,
+.dash-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.dash-panel::before {
+  background: radial-gradient(
+    120% 95% at 8% 0%,
+    color-mix(in srgb, var(--panel-accent) 16%, transparent),
+    transparent 58%
+  );
+  opacity: 0.5;
+  animation: dash-panel-glow-a 26s var(--ease-standard) var(--panel-tint-delay) infinite alternate;
+}
+
+.dash-panel::after {
+  background: radial-gradient(
+    115% 95% at 94% 8%,
+    color-mix(in srgb, var(--panel-accent-alt) 14%, transparent),
+    transparent 60%
+  );
+  opacity: 0.45;
+  animation: dash-panel-glow-b 26s var(--ease-standard) var(--panel-tint-delay) infinite alternate;
 }
 
 .panel-head {
@@ -2211,6 +2351,44 @@ const attendanceDailyAria = computed(() => {
   }
 }
 
+@keyframes dash-accent-shift {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes dash-module-breathe {
+  from {
+    opacity: 0.42;
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 0.78;
+    transform: translate3d(-8px, 10px, 0) scale(1.06);
+  }
+}
+
+@keyframes dash-panel-glow-a {
+  from {
+    opacity: 0.42;
+  }
+  to {
+    opacity: 0.92;
+  }
+}
+
+@keyframes dash-panel-glow-b {
+  from {
+    opacity: 0.82;
+  }
+  to {
+    opacity: 0.28;
+  }
+}
+
 @media (max-width: 1120px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2298,7 +2476,11 @@ const attendanceDailyAria = computed(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .skeleton,
+  .kpi-card::before,
+  .kpi-card::after,
+  .dash-panel::before,
+  .dash-panel::after {
     animation: none;
   }
 

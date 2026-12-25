@@ -299,7 +299,9 @@ onBeforeUnmount(() => {
     }"
   >
     <a class="skip-link" href="#main-content">跳到主要内容</a>
-    <div class="app-shell__ambient" aria-hidden="true"></div>
+    <div class="app-shell__ambient" aria-hidden="true" data-testid="app-ambient">
+      <span class="app-shell__aurora-veil"></span>
+    </div>
 
     <button
       v-if="mobileNavOpen"
@@ -637,6 +639,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
   pointer-events: none;
   background:
     radial-gradient(58% 46% at 6% -6%, var(--env-aurora-1), transparent 70%),
@@ -645,16 +648,41 @@ onBeforeUnmount(() => {
   animation: shell-aurora-drift var(--duration-ambient) var(--ease-standard) infinite alternate;
 }
 
-.app-shell__ambient::after {
+.app-shell__aurora-veil {
+  position: absolute;
+  inset: -16%;
+  z-index: 0;
+  background:
+    radial-gradient(34% 28% at 26% 30%, var(--env-aurora-1), transparent 68%),
+    radial-gradient(30% 26% at 74% 42%, var(--env-aurora-3), transparent 66%),
+    radial-gradient(42% 30% at 48% 76%, var(--env-aurora-2), transparent 70%);
+  opacity: 0.7;
+  transform-origin: center;
+  animation: shell-aurora-veil calc(var(--duration-ambient) * 1.2) var(--ease-standard) infinite alternate;
+}
+
+.app-shell__ambient::before {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1;
   background-image:
     linear-gradient(var(--env-grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--env-grid-line) 1px, transparent 1px);
   background-size: 56px 56px;
   -webkit-mask-image: radial-gradient(ellipse 86% 72% at 50% 22%, var(--text-primary) 8%, transparent 78%);
   mask-image: radial-gradient(ellipse 86% 72% at 50% 22%, var(--text-primary) 8%, transparent 78%);
+}
+
+.app-shell__ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-image: var(--env-noise-texture);
+  background-size: 180px 180px;
+  opacity: var(--env-noise-opacity);
+  mix-blend-mode: soft-light;
 }
 
 .skip-link {
@@ -1505,6 +1533,22 @@ onBeforeUnmount(() => {
   }
 }
 
+@keyframes shell-aurora-veil {
+  from {
+    transform: translate3d(-2%, -1%, 0) rotate(-4deg) scale(1);
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 0.82;
+  }
+
+  to {
+    transform: translate3d(2%, 1.5%, 0) rotate(3deg) scale(1.06);
+    opacity: 0.65;
+  }
+}
+
 @media (max-width: 760px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -1600,7 +1644,8 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell__ambient {
+  .app-shell__ambient,
+  .app-shell__aurora-veil {
     animation: none;
   }
 

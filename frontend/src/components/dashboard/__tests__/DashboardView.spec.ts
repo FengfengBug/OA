@@ -428,11 +428,27 @@ function fullRankingCalls(): Array<[Record<string, unknown>, AbortSignal | undef
   ) as Array<[Record<string, unknown>, AbortSignal | undefined]>
 }
 
+const originalMatchMedia = window.matchMedia?.bind(window)
+
 beforeEach(() => {
   vi.clearAllMocks()
   approvalShouldFail = false
   attendanceEmpty = false
   rankingEmpty = false
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    }),
+  })
   installDefaultMocks()
 })
 
@@ -441,6 +457,13 @@ afterEach(() => {
     wrappers.pop()?.unmount()
   }
   document.body.innerHTML = ''
+  if (originalMatchMedia) {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: originalMatchMedia,
+    })
+  }
 })
 
 describe('DashboardView', () => {
@@ -486,9 +509,15 @@ describe('DashboardView', () => {
     }
 
     expect(wrapper.find('[data-testid="kpi-value-duration"]').text()).toBe('1.50 小时')
+    expect(wrapper.find('[data-testid="kpi-value-duration"]').attributes('data-settled')).toBe('true')
+    expect(wrapper.find('[data-testid="kpi-value-duration"]').classes()).toContain('spring-number')
     expect(wrapper.find('[data-testid="kpi-value-pass-rate"]').text()).toBe('88.89%')
     expect(wrapper.find('[data-testid="kpi-value-expense-total"]').text()).toBe('¥128,000.50')
     expect(wrapper.find('[data-testid="kpi-value-attendance-rate"]').text()).toBe('81.82%')
+    expect(wrapper.find('[data-testid="approval-panel"]').classes()).toContain('dash-panel--approval')
+    expect(wrapper.find('[data-testid="trend-panel"]').classes()).toContain('dash-panel--trend')
+    expect(wrapper.find('[data-testid="ranking-panel"]').classes()).toContain('dash-panel--ranking')
+    expect(wrapper.find('[data-testid="attendance-panel"]').classes()).toContain('dash-panel--attendance')
     expect(wrapper.find('[data-testid="kpi-duration"]').text()).toContain('已决 9 单')
 
     const expenseRow = wrapper.find('[data-testid="approval-process-expenseFlow"]')

@@ -22,6 +22,7 @@ import {
   processLabel,
   processRateTone,
   recentMonths,
+  resolveApprovalDurationCounter,
   resolveDateRangePreset,
   shiftMonth,
   validateDateRange,
@@ -112,6 +113,45 @@ describe('dashboard presenter · 指标格式化', () => {
     expect(formatApprovalDuration(0, 300)).toBe('5 分钟')
     expect(formatApprovalDuration(1.5, 5400)).toBe('1.50 小时')
     expect(formatApprovalDuration(30, 108000)).toBe('1.25 天')
+  })
+
+  it('为平均审批耗时 KPI 解析与格式化阈值一致的弹簧计数目标', () => {
+    const zero = resolveApprovalDurationCounter(0, 0)
+    expect(zero.formatKey).toBe('minutes')
+    expect(zero.target).toBe(0)
+    expect(zero.format(0)).toBe('0 分钟')
+
+    const seconds = resolveApprovalDurationCounter(0, 45)
+    expect(seconds.formatKey).toBe('seconds')
+    expect(seconds.target).toBe(45)
+    expect(seconds.format(45)).toBe('45 秒')
+
+    const minutes = resolveApprovalDurationCounter(0, 300)
+    expect(minutes.formatKey).toBe('minutes')
+    expect(minutes.target).toBe(5)
+    expect(minutes.format(5)).toBe('5 分钟')
+
+    const hours = resolveApprovalDurationCounter(1.5, 5400)
+    expect(hours.formatKey).toBe('hours')
+    expect(hours.target).toBe(1.5)
+    expect(hours.format(1.5)).toBe('1.50 小时')
+    expect(hours.format(-0.4)).toBe('0.00 小时')
+
+    // formatApprovalDuration 在 seconds >= 3600 且 hours < 24 时按小时展示
+    const fallbackHours = resolveApprovalDurationCounter(0, 7200)
+    expect(fallbackHours.formatKey).toBe('hours')
+    expect(fallbackHours.target).toBe(2)
+    expect(fallbackHours.format(2)).toBe('2.00 小时')
+
+    const days = resolveApprovalDurationCounter(30, 108000)
+    expect(days.formatKey).toBe('days')
+    expect(days.target).toBe(1.25)
+    expect(days.format(1.25)).toBe('1.25 天')
+
+    const invalid = resolveApprovalDurationCounter('bad', 'bad')
+    expect(invalid.formatKey).toBe('minutes')
+    expect(invalid.target).toBe(0)
+    expect(invalid.format(0)).toBe('0 分钟')
   })
 
   it('映射流程名称、通过率语气与考勤状态', () => {

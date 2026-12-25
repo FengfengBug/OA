@@ -218,6 +218,63 @@ export function formatApprovalDuration(
   return `${(safeHours / 24).toFixed(2)} 天`
 }
 
+export interface ApprovalDurationCounter {
+  /** 动画单位标识：单位变化时数字从 0 重新计数，避免把小时数套进分钟文案 */
+  formatKey: string
+  target: number
+  format: (value: number) => string
+}
+
+/** 为平均审批耗时 KPI 选择与 formatApprovalDuration 一致的展示单位，并返回可计数的数值目标。 */
+export function resolveApprovalDurationCounter(
+  hoursValue: number | string | null | undefined,
+  secondsValue: number | string | null | undefined,
+): ApprovalDurationCounter {
+  const seconds = Math.max(0, Number(secondsValue ?? 0))
+  const hours = Math.max(0, Number(hoursValue ?? 0))
+  if (!Number.isFinite(seconds) || !Number.isFinite(hours)) {
+    return {
+      formatKey: 'minutes',
+      target: 0,
+      format: (value) => `${Math.round(Math.max(0, value))} 分钟`,
+    }
+  }
+  if (seconds <= 0 && hours <= 0) {
+    return {
+      formatKey: 'minutes',
+      target: 0,
+      format: (value) => `${Math.round(Math.max(0, value))} 分钟`,
+    }
+  }
+  if (seconds < 60) {
+    return {
+      formatKey: 'seconds',
+      target: seconds,
+      format: (value) => `${Math.round(Math.max(0, value))} 秒`,
+    }
+  }
+  if (seconds < 3600) {
+    return {
+      formatKey: 'minutes',
+      target: seconds / 60,
+      format: (value) => `${Math.round(Math.max(0, value))} 分钟`,
+    }
+  }
+  const safeHours = hours > 0 ? hours : seconds / 3600
+  if (hours < 24) {
+    return {
+      formatKey: 'hours',
+      target: safeHours,
+      format: (value) => `${Math.max(0, value).toFixed(2)} 小时`,
+    }
+  }
+  return {
+    formatKey: 'days',
+    target: safeHours / 24,
+    format: (value) => `${Math.max(0, value).toFixed(2)} 天`,
+  }
+}
+
 const PROCESS_LABELS: Record<string, string> = {
   expenseFlow: '费用报销',
   leaveFlow: '请假申请',
