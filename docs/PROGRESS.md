@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task10 部署与演示
-- 当前子任务：Task10.1
+- 当前子任务：Task10.2
 - 状态：已完成待审批
-- 最近更新：2026-12-25 23:48
+- 最近更新：2026-12-26 09:55
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -51,8 +51,9 @@
   - [x] Task9.3 越权访问、幂等与重复提交、并发安全专项测试：无接口签名/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0）；新增 `ItConcurrencySupport` 线程闸门与真实并发 HTTP 集成测试 **+12 项**：`WorkflowConcurrencyHttpIT` 7 项（同任务同/不同幂等键并发同意、同意 vs 驳回、撤回 vs 同意 3 轮、同业务键并发启动同/不同幂等键、并行网关双分支同时同意、幂等键按操作人/动作/任务隔离与跨用户不重放）、`LeaveApplicationHttpIT` 3 项（不同键并发年假不超冻、同键并发重复提交只建一张申请且跨申请人隔离、并发销假只恢复一次余额）、`ExpenseApplicationHttpIT` 1 项（同一发票并发绑定两张报销仅成功一张且无孤儿明细）、`PurchaseSealApplicationHttpIT` 1 项（大额采购财务双人会签同时同意均成功且只推进一次）；`GlobalExceptionHandlerTest` +2 项（包装死锁/锁等待超时返回 409 而非 500）；全量单元 **352/352 PASS**（`oa-common` 8 + `oa-boot` 344）、全量 `*IT`（19 类）**109/109 PASS**（原 18 类 97 项全部通过）；修复 4 个生产问题：① 工作流任务命令改为先任务锁再**流程实例锁**（与撤回/抄送共用，最多等待 2000ms/20ms 重试，获锁后重读最新任务）且全部命令事务改为 `READ_COMMITTED`，消除同实例并行会签/撤回+审批并发导致的 MySQL 死锁 500、`ACT_FK_TASK_EXE` 外键 500 与乐观锁 409；② 撤回先校验发起人身份（非发起人 403）再判断流程已结束（409），避免泄露状态；③ `GlobalExceptionHandler` 将 MyBatis/Spring 包装的 SQLState 40xxx/MySQL 1213/1205 与并发异常映射为 409 `40900`「操作冲突，请稍后重试」；④ `LeaveBalanceMapper.selectByUserAndYearForUpdate` 当前读修正并发余额不足提示（2.0 天而非旧快照 0.0 天）；`docs/API.md` 补充 40900 与并发/幂等约定，`docs/BACKEND_TESTING.md` 增加第 6 节专项矩阵；清理后 27 张表计数全 0、Redis `DBSIZE=0`、MinIO 文件 0、`docker compose down` 容器/网络移除（命名卷保留）
   - [x] Task9.4 可访问性、键盘操作、reduced motion 专项检查：无后端/接口/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；修复 10 类前端问题：① 暗/亮文本与语义令牌对比度不足 → 调整 `text-quaternary`（暗 #85858f / 亮 #69696e）、亮色 `text-tertiary #67676c`、`accent-blue-ink #005fcc`、`success-ink #14752f`、`warning-ink #9a4f00`，新增 `token-contrast.spec.ts` 3 项自动断言暗/亮 4 级文本与 4 个语义色在 7 种实色表面均 ≥4.5:1、焦点环 ≥3:1、主按钮文字 ≥4.5:1；② `router.afterEach` 按 `to.meta.title` 更新 `document.title`，AppShell 增加 `role=status aria-live=polite aria-atomic=true` 路由播报区；③ 通知弹层打开后 `nextTick` 聚焦 `tabindex=-1` 弹层，Esc/关闭按钮归还铃铛按钮焦点；④ 移动抽屉打开时 Tab/Shift+Tab 在 `#app-sidebar` 首尾循环，Esc 归还汉堡按钮；⑤ 侧栏折叠时导航链接补 `aria-label`；⑥ 登录错误增加 `aria-invalid`/`aria-describedby`/`role=alert` 并聚焦首个缺失项，接口失败清空密码后聚焦密码框；⑦ 命令面板按结果动态设 `aria-expanded`/`aria-controls`、`aria-autocomplete=list`、空态 `role=status`、选项 `tabindex=-1`、Home/End、`.command-panel__search:focus-within` 可见焦点环、无 opener 关闭时回退聚焦 `.command-trigger`；⑧ `SpringModal` 打开时记录 opener、关闭 `nextTick` 后归还触发按钮焦点；⑨ Toast 详情增加 `id`/`aria-controls`，实时区域 `aria-atomic=true`，队列计数补 `aria-label`；⑩ `ApprovalCard` 移除外层 `role=button/tabindex/keydown` 消除嵌套交互控件，保留鼠标点击选中（忽略来自内部按钮/链接/表单控件的点击），无自定义 `actions` 插槽且有 `clickable` 时渲染原生“选择”按钮并带 `aria-label`；测试：全量前端 **45 文件 328/328 PASS**（基线 44 文件 322 项，新增 `token-contrast.spec.ts` 3 项 + `AppShell.spec.ts` 3 项，并补强 LoginView/ToastIsland/ApprovalCard 断言），`pnpm type-check` 与 `pnpm build`（5.88s，无 >500 kB chunk 告警）通过；真实 Edge CDP E2E 扩展为 **14/14 步骤 PASS**（`durationMs=8596`）：登录错误关联/Tab 可见焦点、路由标题与播报、跳转链接、通知弹层 Enter/Escape 焦点、命令面板 combobox/listbox/空态/Esc 归还/回车跳转、Toast 详情 aria 关联与折叠、FluidTabs 方向键、SpringModal 连续 8 次 Tab 焦点陷阱/Esc 归还、`Emulation.setEmulatedMedia` reduced motion（`data-smooth-scroll=native`、无 Lenis、环境/激活标签 `animation-name:none`、无 >1ms 运行中动画、`scroll-behavior:auto`、`--duration-fast=0.01ms`）后恢复 Lenis、退出与守卫；清理后 MySQL 固定 ID 相关 8 表全 0、Redis `DBSIZE=0`、8080/5173/9333 空闲、容器/测试网络移除（命名卷保留）；新建 `docs/ACCESSIBILITY.md`，更新 `docs/FRONTEND_TESTING.md`
 - [x] Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO：新增后端/前端多阶段 Dockerfile（Temurin 25.0.5.1+2 JDK→JRE、Node 24.15.0-alpine→Nginx 1.29.3-alpine）与 `.dockerignore`、`frontend/nginx.conf`（同源 `/api/` 代理含 SSE 长连接与 26MB 上传、Knife4j/OpenAPI 代理、SPA 回退、缓存与安全头）、compose 追加 `backend`/`frontend` 并保留 mysql/redis/minio 健康依赖与命名卷、`deploy/.env.example` 补充端口/JWT/JVM/构建源，新建 `docs/DEPLOY.md` 与 `scripts/compose-smoke.ps1`；实测 5 服务全部 healthy、`COMPOSE_SMOKE_OK checks=14`、Edge 登录页渲染正常
+- [x] Task10.2 初始化演示数据：部门、用户、角色、流程、单据：新增 `deploy/demo-seed.sql`（6 部门、11 用户、5 角色、70 菜单节点、263 条角色菜单授权，固定 ID 避开 19800–19899）、`scripts/demo-seed.ps1`（真实 HTTP API 生成 4 篇公告含 3 篇发布+1 篇草稿、3 间会议室、4 条预约含 1 条取消、4 个 MinIO 真实文件、209 条本月工作日考勤、15 张单据（请假 4/报销 5/采购 3/用印 3）及 20 次真实 Flowable 审批流转、4 个发布态动态表单、4 个流程定义）、`scripts/demo-reset.ps1`（`compose down -v` 清空 mysql/redis/minio 卷后启动 5 服务重建）、`scripts/demo-verify.ps1`（API + 数据库 39 项验收）、`scripts/demo-assets/` 4 个演示附件；11 个演示账号统一密码 `OaDemo@2026`（仅演示环境）；实测 `demo-seed.ps1 -Reset` 输出 `DEMO_SEED_OK`、`demo-verify.ps1` **39/39 PASS**（`DEMO_VERIFY_OK checks=39`）、真实 Edge headless 浏览器走查 **18/18 PASS**（0 未捕获异常/0 console.error/0 非预期 4xx/5xx）；5 个容器保持 healthy；未改后端/前端源码与镜像、未改 OpenAPI v0.19.0 / Flyway V12
 - 待执行子任务：
-  - （Task10.1 已完成待审批；等待用户回复“批准继续 Task10.2”，不得提前开发后续任务；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task10.2 已完成待审批；等待用户回复“批准继续 Task10.3”，不得提前开发后续任务；下一项为 Task10.3 `docs/DEMO.md` 演示脚本与录屏兜底；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -252,6 +253,10 @@
   - Task10.1：`docker compose up -d` 后 5 服务全部 `running/healthy`（backend/frontend/minio/mysql/redis）；后端日志 `Started OaApplication in 7.88 seconds`，Flyway 连接 `jdbc:mysql://mysql:3306/oa`（MySQL 8.4）并完成迁移，无 ERROR/Exception；后端容器运行用户 `uid=999(oa)` 非 root；前端 Nginx 1.29.3
   - Task10.1：`pwsh -NoProfile -File scripts\compose-smoke.ps1` → **COMPOSE_SMOKE_OK checks=14**：5 容器 healthy；前端 `/` 200（len=1304）且 `X-Content-Type-Options=nosniff`、`X-Frame-Options=SAMEORIGIN`、`Referrer-Policy=strict-origin-when-cross-origin`、`Cache-Control=no-cache`；`/login` SPA 回退 200；`/healthz` 返回 `ok`；经 Nginx `/api/v1/health` 200 `code=0/data.status=UP`；直连后端 `/api/v1/health` 200 `UP`；`/v3/api-docs` 200（OpenAPI 3.1.0 JSON，len=154803）；`/doc.html` 200（Knife4j）；未认证 `/api/v1/auth/menus` 返回 HTTP 401 `code=40100`；静态资源 `/assets/index-*.js` 200 且 `Cache-Control: max-age=31536000`
   - Task10.1：真实浏览器 Edge headless 截图 `http://localhost:8088/login`，登录页（主题切换、账号/密码输入框、登录按钮、说明文字）正常渲染；验证后保留 5 个容器运行便于验收（8088/8080/3307/6379/9000/9001 暂被占用，停止执行 `cd deploy; docker compose down`，保留命名卷）
+  - Task10.2：`pwsh -NoProfile -File scripts\demo-reset.ps1` → `DEMO_RESET_OK health=8088`（`docker compose down -v --remove-orphans` 清空 3 个命名卷后 `up -d --no-build --wait`，5 服务 healthy）；随后 `pwsh -NoProfile -File scripts\demo-seed.ps1 -Reset` 退出码 0 → `DEMO_SEED_OK depts=6 users=11 roles=5 menus=70 workflowDefs=4 forms=4 announcements=4 rooms=3 bookings=4 attendance=209 files=4 leave=4 expense=5 purchase=3 seal=3 todos: manager_dev=3, manager_mkt=1, finance1=1, finance2=1, gm=2, dev1=0, dev2=0`
+  - Task10.2：`pwsh -NoProfile -File scripts\demo-verify.ps1` → **DEMO_VERIFY_OK checks=39**（覆盖 11 账号登录与角色、权限点/菜单树、70 系统菜单节点与员工 403、数据库 6 表计数、4 流程定义、4 发布态表单、15 单据状态分布与采购/用印归档、员工数据范围、年假余额、待办分布、流程图节点边、看板三指标、公告概览/管理、会议室/预约、考勤月度/年假统计、文件下载与数据范围、登录/操作日志）
+  - Task10.2：真实 Edge headless 浏览器走查 → **BROWSER_DEMO_OK checks=18**（0 未捕获异常/0 console.error/0 非预期 4xx/5xx）：dev1 登录进入工作台渲染审批/报销/考勤三面板（数据范围 9 个实例、报销总额 ¥12,202.50、月度出勤率 100%），公告中心已发布 3/未读 1 并展示 3 篇已发布公告，会议室预约 3 间且“我的预约”展示产品研发周会，考勤/文件中心/发起申请四类入口正常，访问 `/system/access` 被行级路由拦截；manager_dev 待办总数 3、gm 待办总数 2；hr_manager 公告管理展示草稿；admin 权限数 59、系统菜单查询成功显示 70 节点；截图保存于临时目录 `oa-demo-shots`（未纳入仓库）
+  - Task10.2：重置方案早期尝试表级 TRUNCATE 破坏 Flowable `FLW_RU_BATCH` 元数据导致后端重启，已改为 `docker compose down -v` 删除 `mysql_data/redis_data/minio_data` 后 `up -d --no-build --wait` 重建并由 Flyway 重迁移 V1–V12，实测 5 服务全部 healthy；未重建/修改后端与前端镜像，OpenAPI v0.19.0 / Flyway V12 不变
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -486,8 +491,91 @@
 - Task10.1：当前为单机演示部署，未配置 HTTPS/域名、容器资源 limits、日志轮转与集中监控；MySQL（3307）、Redis（6379）、MinIO（9000/9001）、后端（8080）映射到宿主机供调试，公网部署前需收敛暴露面（可删除对应 `ports`，仅保留前端 8088 入口）
 - Task10.1：本地 `deploy/.env`（已 gitignore）已追加随机 48 字节 Base64 `OA_JWT_SECRET`（64 字符）与端口/桶配置；仓库仅保留 `.env.example` 占位符；其他环境首次部署必须自行生成 `OA_JWT_SECRET` 并复制 `.env.example`，否则 Compose 会以 `${VAR:?}` 报错阻止启动
 - Task10.1：后端镜像基于 Ubuntu Noble JRE，健康检查依赖容器内 `bash` 的 `/dev/tcp`；若未来切换 distroless/alpine 无 bash 镜像需同步调整 healthcheck。前端构建依赖 pnpm 锁文件与 npm 源，干净构建需访问 Maven Central / npm 源（首次后端约 126s）
-- Task10.1：当前数据库仅执行 Flyway V1–V12 建表，暂无演示账号与业务数据（登录页可打开但无法登录），种子数据由 Task10.2 负责；验证后 5 个容器保持运行，若需释放端口可执行 `cd deploy; docker compose down`（保留命名卷）
-- Task10.1 等待：用户批准继续 Task10.2（不得提前开发后续任务）
+- Task10.1：当前数据库仅执行 Flyway V1–V12 建表，暂无演示账号与业务数据（登录页可打开但无法登录），种子数据由 Task10.2 负责；验证后 5 个容器保持运行，若需释放端口可执行 `cd deploy; docker compose down`（保留命名卷）（已由 Task10.2 解决：演示账号与业务数据已初始化，见下文）
+- Task10.2：11 个演示账号统一密码为 `OaDemo@2026`（仅存 BCrypt 哈希），面向本机演示与验收；不得用于公网/生产环境，真实环境部署前应改密或停用演示账号
+- Task10.2：`scripts/demo-reset.ps1` 与 `scripts/demo-seed.ps1 -Reset` 会执行 `docker compose down -v`，**删除** `mysql_data`、`redis_data`、`minio_data` 三个命名卷后重建并将演示数据恢复为初始状态；仅用于本地演示，生产或需保留数据的环境禁止执行
+- Task10.2：演示单据、会议预约、公告与考勤日期按脚本执行当日动态生成（当前为 2026-12）；若间隔较长时间或跨月后到其他机器演示，建议先执行 `pwsh -NoProfile -File scripts\demo-reset.ps1` 再执行 `pwsh -NoProfile -File scripts\demo-seed.ps1`（或直接 `demo-seed.ps1 -Reset`）重新生成当月数据，并运行 `demo-verify.ps1` 复核；不加 `-Reset` 重跑会被脚本拒绝以防重复灌入
+- Task10.2：表单中心演示定义 key 为下划线形式 `leave_form` / `expense_form` / `purchase_form` / `seal_form`（`formKey` 校验仅允许小写字母开头与小写/数字/下划线/短横线）；BPMN 模板与 `application.yml` 中既有 `form-key`（如 `leaveForm` 驼峰）未改动，二者存在命名差异但不影响流程运行；若后续要将动态表单定义与 BPMN 表单 key 绑定，需统一命名
+- Task10.2：演示种子使用固定业务 ID（部门 101–106、用户 201–211、角色 301–305、菜单 1001–1011 页面目录 + 1101–1199 按钮）；后续新增测试种子不得复用这些 ID；`deploy/demo-seed.sql` 不含真实凭据，静态密码哈希仅对应公开演示密码
+- Task10.2：未新增或修改后端/前端源码、OpenAPI 文档与 Flyway 迁移；后端运行镜像仍为 `oa-backend:0.1.0`（Task10.1 构建）；浏览器走查脚本与截图位于系统临时目录，未纳入仓库（Task10.3 将补演示脚本/录屏兜底）
+- Task10.2 等待：用户批准继续 Task10.3（不得提前开发后续任务）
+
+---
+
+## Task10.2 执行记录（2026-12-26 09:55）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：Task10.2 初始化演示数据：部门、用户、角色、流程、单据（用户回复“先清除应急数据，继续做10.2”）
+- 状态：已完成待审批
+- 起始提交：`355c48b`（Task10.1）
+- 下一子任务：Task10.3 `docs/DEMO.md` 演示脚本与录屏兜底（等待用户回复“批准继续 Task10.3”，不得提前开发）
+
+### 修改/新增文件
+
+- 静态基础种子：
+  - `deploy/demo-seed.sql`：6 个部门（101 星河科技有限公司根 + 102–106 总经办/产品研发部/市场运营部/财务部/人力资源与行政部，子部门 `ancestors='0,101'`）、11 个用户（201–211）、5 个角色（301–305：ADMIN/EMPLOYEE/DEPT_MANAGER/FINANCE/GM，对应 data_scope 4/1/3/4/4）、70 个菜单节点（11 个 M/C 页面与目录 + 59 个 F 按钮）、`sys_role_menu` 263 条授权；桌面端角色授权数：ADMIN 70、DEPT_MANAGER 57、EMPLOYEE 41、FINANCE 46、GM 49；全部页面组件键与 `frontend/src/router/menuRegistry.ts` 白名单核对
+- 演示脚本与附件：
+  - `scripts/demo-seed.ps1`：PowerShell 调用真实 HTTP API 生成动态演示数据，支持 `-Reset`（先重建干净数据卷再导入）、`-BaseUrl`（默认 `http://localhost:8088`）、`-Docker`、端口参数；若未加 `-Reset` 且 `sys_user` 非空会主动报错停止；内置 `Resolve-DockerCli`、`Wait-OaHealth`、`Invoke-OaSqlScalar`、`Invoke-OaRequest`、`Get-OaSession`、`Upload-OaFile`、`Get-OaTodoTask`、`Submit-OaApplication`、`Approve-OaTask`、`Reject-OaTask`、`Get-NextMonday`、`Get-PreviousWorkdays`
+  - `scripts/demo-reset.ps1`：`docker compose down -v --remove-orphans` 删除三个命名卷后 `docker compose up -d --no-build --wait` 重建 5 个服务并轮询前后端健康接口，输出 `DEMO_RESET_OK health=8088`；脚本会警告将清空 `mysql_data/redis_data/minio_data`
+  - `scripts/demo-verify.ps1`：39 项 API+数据库验收（账号/角色、权限点、菜单树、70 系统菜单与员工 403、数据库计数、流程/表单、单据状态与归档、数据权限、年假、待办、流程图、看板、公告、会议、考勤、文件、日志），输出 `DEMO_VERIFY_OK checks=39`
+  - `scripts/demo-assets/`：`oa-demo-guide.md`、`attendance-leave-policy.md`、`travel-expense-categories.csv`、`weekly-report-template.md`，通过文件中心 multipart API 真实上传至 MinIO
+- 文档：
+  - `docs/DEPLOY.md`：标题与访问入口更新为 Task10.1/Task10.2，补充演示数据初始化章节、11 个演示账号表与统一演示密码、`demo-seed.ps1`/`demo-reset.ps1`/`demo-verify.ps1` 用法、重置警告与跨日期演示说明
+  - `docs/PROGRESS.md`：更新当前状态、已完成列表、待执行列表、验证记录、已知风险、Task10.2 执行记录与下一步
+- 未改动：后端/前端业务源码、Dockerfile、`docker-compose.yml`、OpenAPI（保持 v0.19.0）、Flyway 迁移（保持 V12）、依赖清单、`deploy/.env`（本地 gitignored，未提交）
+
+### 执行命令
+
+- 演示环境重建与初始化：`cd D:\Project\Java\OA; pwsh -NoProfile -File scripts\demo-seed.ps1 -Reset`
+- 独立重置验证：`pwsh -NoProfile -File scripts\demo-reset.ps1`
+- 数据与接口验收：`pwsh -NoProfile -File scripts\demo-verify.ps1`
+- 容器状态：`cd deploy; docker compose ps`
+- 真实浏览器走查（临时脚本，不提交）：`$env:OA_DEMO_SHOT_DIR = 'C:\Users\XieYufeng\AppData\Local\Temp\oa-demo-shots'; node C:\Users\XieYufeng\AppData\Local\Temp\oa-demo-browser-check.mjs`
+- 辅助：`Invoke-RestMethod` 调用登录/会议/看板接口核对数据；`docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4 "$MYSQL_DATABASE"'` 检查归档时间/表计数
+
+### 演示账号（统一密码 `OaDemo@2026`，仅限本地演示）
+
+| 账号 | 用户 ID | 姓名 | 部门 | 角色 | 演示用途 |
+|---|---|---|---|---|---|
+| `admin` | 201 | 系统管理员 | 总经办 | ADMIN | 全公司看板、系统管理 → 权限与菜单（70 菜单节点/59 权限标识） |
+| `gm` | 206 | 赵启明 | 总经办 | GM | 总经理审批（待办 2 条：大额请假、大额采购） |
+| `manager_dev` | 202 | 林晓峰 | 产品研发部 | DEPT_MANAGER | 研发部主管审批（待办 3 条） |
+| `dev1` | 203 | 沈知行 | 产品研发部 | EMPLOYEE | 主演示员工（待办 0，看板/公告/会议/考勤/文件/申请） |
+| `dev2` | 210 | 陆星野 | 产品研发部 | EMPLOYEE | 部门同事（请假/报销/采购单，待办 0） |
+| `manager_mkt` | 204 | 周婉清 | 市场运营部 | DEPT_MANAGER | 市场部主管审批（待办 1 条） |
+| `mkt1` | 209 | 顾南乔 | 市场运营部 | EMPLOYEE | 市场部员工（含被驳回单据） |
+| `finance1` | 205 | 陈思远 | 财务部 | FINANCE | 财务审批/出纳会签（待办 1 条） |
+| `finance2` | 208 | 许嘉宁 | 财务部 | FINANCE | 财务并行会签第二人（待办 1 条） |
+| `hr_manager` | 207 | 孙雅婷 | 人力资源与行政部 | DEPT_MANAGER | 公告管理（含草稿）、会议室、考勤管理演示 |
+| `hr1` | 211 | 苏念慈 | 人力资源与行政部 | EMPLOYEE | 人事行政员工 |
+
+### 动态演示数据摘要（实测生成）
+
+- 公告 4 篇（hr_manager 创建）：3 篇 PUBLISHED（新版 OA 上线通知-置顶/IMPORTANT、2027 元旦放假安排、员工考勤与年假管理办法修订说明）+ 1 篇 DRAFT（年度总结大会暨优秀员工评选活动预告）；已读记录使 dev1 概览为已发布 3/已读 2/未读 1。
+- 会议室 3 间：云杉会议室（3F 东区 305，12 人）、青禾洽谈室（2F 西区 208，6 人）、星海多功能厅（5F 501，60 人）；会议预约 4 条：3 条 BOOKED（dev1 产品研发周会、manager_mkt 市场活动方案评审、dev2 前端架构升级评审）+ 1 条 CANCELLED（mkt1 品牌联名沟通会，取消原因“客户日程调整，改为下周沟通”）。
+- 文件中心 4 个文件（真实 multipart 上传至 MinIO，均可下载 200 且字节数一致）：`oa-demo-guide.md`（GENERAL）、`attendance-leave-policy.md`（ATTENDANCE）、`travel-expense-categories.csv`（OTHER）、`weekly-report-template.md`（OTHER，dev1 上传）。
+- 考勤 209 条：按执行日所在月份（2026-12）1 日至昨日共 19 个工作日 × 11 名员工补录；实测 normal=197、late=5、earlyLeave=3、leave=2、businessTrip=2，出勤率 99.04%（`requiredWorkdays=19`、`totalExpectedDays=209`）。
+- 业务单据 15 张 + 20 次真实 Flowable 审批操作（平均审批耗时约 2 秒）：请假 4（1 APPROVED / 2 RUNNING / 1 REJECTED）、报销 5（2 APPROVED / 2 RUNNING / 1 REJECTED）、采购 3（1 APPROVED 已归档 / 2 RUNNING）、用印 3（1 APPROVED 已归档 / 2 RUNNING）；合计 APPROVED=5、RUNNING=8、REJECTED=2。
+- 流程与表单：部署 `leaveFlow`、`expenseFlow`、`purchaseFlow`、`sealFlow` 4 个 BPMN 定义（均 v1）；发布 `leave_form`、`expense_form`、`purchase_form`、`seal_form` 4 个动态表单定义（均 v1 PUBLISHED）。
+- 待办分布：manager_dev=3、manager_mkt=1、finance1=1、finance2=1、gm=2、dev1=0、dev2=0。
+- 看板（admin 全公司视角）：审批实例 15（进行中 8/通过 5/驳回 2/已决 7），审批通过率 71.43%，均审批耗时 2 秒；报销总额 13,481.50（研发部 13,221.50 / 市场运营部 260.00），已通过 5,722.50；月度考勤 209 条、出勤率 99.04%。
+
+### 验证结果摘要
+
+- 重置与种子：`demo-reset.ps1` → `DEMO_RESET_OK health=8088`；`demo-seed.ps1 -Reset` 退出码 0 → `DEMO_SEED_OK depts=6 users=11 roles=5 menus=70 workflowDefs=4 forms=4 announcements=4 rooms=3 bookings=4 attendance=209 files=4 leave=4 expense=5 purchase=3 seal=3 todos: manager_dev=3, manager_mkt=1, finance1=1, finance2=1, gm=2, dev1=0, dev2=0`。
+- 接口+数据库验收：`demo-verify.ps1` 退出码 0，**39/39 PASS**（`DEMO_VERIFY_OK checks=39`）。
+- 真实浏览器：Edge headless（1440×1000）走查 **18/18 PASS**（`BROWSER_DEMO_OK checks=18`，0 未捕获异常/0 console.error/0 非预期 HTTP 4xx/5xx）；截图 10 张（登录后 dev1 工作台/公告/会议/考勤/文件/发起申请、manager_dev 审批、gm 审批、hr_manager 公告管理、admin 权限与菜单），人工目检渲染正常。
+- 运行状态：5 个服务（mysql/redis/minio/backend/frontend）全部 healthy；当前数据库即演示种子生成后的状态；访问 http://localhost:8088 可直接用上表账号登录演示。
+- 过程中修复：① 早期表级 TRUNCATE 清理破坏 Flowable `FLW_RU_BATCH` schema 版本元数据，改为 `down -v` 删除三数据卷后重建并由 Flyway 自动重新迁移 V1–V12；② 表单 key 大写被 `CreateFormDefinitionRequest` 拒绝，改为 `leave_form` 等下划线 key；③ 文件分类使用非法值 `POLICY/TEMPLATE` 被 400 拒绝，改为允许值 `GENERAL/ATTENDANCE/OTHER`；④ 采购/用印列表 DTO 无 `archivedAt` 字段，验收脚本改为查数据库 `archived_at IS NOT NULL`。
+
+### 已知风险/待确认
+
+- 统一演示密码 `OaDemo@2026` 仅适用于本机演示；公网/生产部署前必须改密或停用演示账号。
+- `scripts/demo-reset.ps1` 与 `scripts/demo-seed.ps1 -Reset` 会删除三个命名卷并清空数据，禁止用于生产或需要保留数据的环境。
+- 演示数据日期（考勤月份、会议预约、请假日期、公告时间）随执行日动态生成；跨月或到学校机房演示前建议重新执行 `demo-seed.ps1 -Reset` 生成当月数据并确认联网/离线演示方案（Task10.3 将补充演示脚本与录屏兜底）。
+- 表单中心演示定义 key 为 `leave_form` 等下划线形式，与 BPMN 模板 `form-key`（`leaveForm` 等驼峰）存在命名差异但不影响流程运行；后续如要绑定需统一命名。
+- 演示业务固定 ID 段为部门 101–106、用户 201–211、角色 301–305、菜单 1001–1199，后续测试种子不得复用。
 
 ---
 
@@ -3519,7 +3607,8 @@ OA/
 - Task9.3：`docs/BACKEND_TESTING.md` 更新标题/最新结果（单元 352/352、IT 19 类 109/109）与工作流矩阵，新增第 6 节（+14 项矩阵、4 个生产修复根因/修复/证据、运行结果、边界说明）；`docs/API.md` 补充 `40900` 并发冲突错误码与并发/幂等约定（接口签名、OpenAPI v0.19.0、Flyway V12 不变）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.3 执行记录与下一步。
 - Task9.4：新建 `docs/ACCESSIBILITY.md`（审计方法、11 项问题修复表、暗/亮对比度基线、真实浏览器键盘清单、限制与建议）；`docs/FRONTEND_TESTING.md` 更新至 Task9.2/Task9.4 基线（328/328、build 5.88s、E2E 14/14 步骤与限制）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.4 执行记录与下一步；接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
 - Task10.1：新建 `docs/DEPLOY.md`（架构与入口、首次一键启动、环境变量、Dockerfile/Nginx 说明、运维命令、冒烟脚本、实测结果、故障排查、边界）；新增 `backend/Dockerfile`、`backend/.dockerignore`、`frontend/Dockerfile`、`frontend/.dockerignore`、`frontend/nginx.conf`、`scripts/compose-smoke.ps1`；更新 `deploy/docker-compose.yml`（追加 backend/frontend）与 `deploy/.env.example`；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task10.1 执行记录与下一步；后端/前端业务源码、接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
+- Task10.2：新增 `deploy/demo-seed.sql`、`scripts/demo-seed.ps1`、`scripts/demo-reset.ps1`、`scripts/demo-verify.ps1`、`scripts/demo-assets/` 4 个演示附件；`docs/DEPLOY.md` 新增演示数据初始化章节与账号表、重置/验收脚本说明；`docs/PROGRESS.md` 更新状态、已完成/待执行列表、验证记录、风险、Task10.2 执行记录与下一步；后端/前端业务源码、接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
 
 ## 下一步
 
-- 下一子任务：Task10.2 初始化演示数据：部门、用户、角色、流程、单据（等待用户回复“批准继续 Task10.2”后才可执行；不得提前开发）。
+- 下一子任务：Task10.3 `docs/DEMO.md` 演示脚本与录屏兜底（等待用户回复“批准继续 Task10.3”后才可执行；不得提前开发）。
