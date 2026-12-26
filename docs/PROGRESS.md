@@ -1,9 +1,9 @@
 # 项目进度
 
 - 当前阶段：Task10 部署与演示
-- 当前子任务：Task10.2
+- 当前子任务：Task10.2（含追加交付：桌面单 JAR 封装）
 - 状态：已完成待审批
-- 最近更新：2026-12-26 09:55
+- 最近更新：2026-12-26 11:20
 - 仓库：https://github.com/FengfengBug/OA （分支 `main`，远程 `origin`）
 - 技术基线（2026-12-23 经用户批准）：Java 25 LTS（Temurin 25.0.5.1+2）· Spring Boot 4.2.1 · MyBatis-Plus 3.5.19 · Flowable 8.0.0 · Knife4j 5.0.0 · Maven Wrapper 3.9.16；前端 Vue 3.5.48 · Vite 8.4.5 · Pinia 4.1.1 · Vue Router 5.7.6 · TypeScript 6.0.3 · Lenis 1.3.32；基础设施 MySQL 8.4.13 · Redis 7.4.12 · MinIO（pgsty/minio `RELEASE.2026-08-04T00-00-00Z`）
 - 已完成子任务：
@@ -52,8 +52,9 @@
   - [x] Task9.4 可访问性、键盘操作、reduced motion 专项检查：无后端/接口/迁移/依赖改动（Flyway V12、OpenAPI v0.19.0、`frontend/package.json` 依赖未变）；修复 10 类前端问题：① 暗/亮文本与语义令牌对比度不足 → 调整 `text-quaternary`（暗 #85858f / 亮 #69696e）、亮色 `text-tertiary #67676c`、`accent-blue-ink #005fcc`、`success-ink #14752f`、`warning-ink #9a4f00`，新增 `token-contrast.spec.ts` 3 项自动断言暗/亮 4 级文本与 4 个语义色在 7 种实色表面均 ≥4.5:1、焦点环 ≥3:1、主按钮文字 ≥4.5:1；② `router.afterEach` 按 `to.meta.title` 更新 `document.title`，AppShell 增加 `role=status aria-live=polite aria-atomic=true` 路由播报区；③ 通知弹层打开后 `nextTick` 聚焦 `tabindex=-1` 弹层，Esc/关闭按钮归还铃铛按钮焦点；④ 移动抽屉打开时 Tab/Shift+Tab 在 `#app-sidebar` 首尾循环，Esc 归还汉堡按钮；⑤ 侧栏折叠时导航链接补 `aria-label`；⑥ 登录错误增加 `aria-invalid`/`aria-describedby`/`role=alert` 并聚焦首个缺失项，接口失败清空密码后聚焦密码框；⑦ 命令面板按结果动态设 `aria-expanded`/`aria-controls`、`aria-autocomplete=list`、空态 `role=status`、选项 `tabindex=-1`、Home/End、`.command-panel__search:focus-within` 可见焦点环、无 opener 关闭时回退聚焦 `.command-trigger`；⑧ `SpringModal` 打开时记录 opener、关闭 `nextTick` 后归还触发按钮焦点；⑨ Toast 详情增加 `id`/`aria-controls`，实时区域 `aria-atomic=true`，队列计数补 `aria-label`；⑩ `ApprovalCard` 移除外层 `role=button/tabindex/keydown` 消除嵌套交互控件，保留鼠标点击选中（忽略来自内部按钮/链接/表单控件的点击），无自定义 `actions` 插槽且有 `clickable` 时渲染原生“选择”按钮并带 `aria-label`；测试：全量前端 **45 文件 328/328 PASS**（基线 44 文件 322 项，新增 `token-contrast.spec.ts` 3 项 + `AppShell.spec.ts` 3 项，并补强 LoginView/ToastIsland/ApprovalCard 断言），`pnpm type-check` 与 `pnpm build`（5.88s，无 >500 kB chunk 告警）通过；真实 Edge CDP E2E 扩展为 **14/14 步骤 PASS**（`durationMs=8596`）：登录错误关联/Tab 可见焦点、路由标题与播报、跳转链接、通知弹层 Enter/Escape 焦点、命令面板 combobox/listbox/空态/Esc 归还/回车跳转、Toast 详情 aria 关联与折叠、FluidTabs 方向键、SpringModal 连续 8 次 Tab 焦点陷阱/Esc 归还、`Emulation.setEmulatedMedia` reduced motion（`data-smooth-scroll=native`、无 Lenis、环境/激活标签 `animation-name:none`、无 >1ms 运行中动画、`scroll-behavior:auto`、`--duration-fast=0.01ms`）后恢复 Lenis、退出与守卫；清理后 MySQL 固定 ID 相关 8 表全 0、Redis `DBSIZE=0`、8080/5173/9333 空闲、容器/测试网络移除（命名卷保留）；新建 `docs/ACCESSIBILITY.md`，更新 `docs/FRONTEND_TESTING.md`
 - [x] Task10.1 Docker Compose 一键启动后端、前端、MySQL、Redis、MinIO：新增后端/前端多阶段 Dockerfile（Temurin 25.0.5.1+2 JDK→JRE、Node 24.15.0-alpine→Nginx 1.29.3-alpine）与 `.dockerignore`、`frontend/nginx.conf`（同源 `/api/` 代理含 SSE 长连接与 26MB 上传、Knife4j/OpenAPI 代理、SPA 回退、缓存与安全头）、compose 追加 `backend`/`frontend` 并保留 mysql/redis/minio 健康依赖与命名卷、`deploy/.env.example` 补充端口/JWT/JVM/构建源，新建 `docs/DEPLOY.md` 与 `scripts/compose-smoke.ps1`；实测 5 服务全部 healthy、`COMPOSE_SMOKE_OK checks=14`、Edge 登录页渲染正常
 - [x] Task10.2 初始化演示数据：部门、用户、角色、流程、单据：新增 `deploy/demo-seed.sql`（6 部门、11 用户、5 角色、70 菜单节点、263 条角色菜单授权，固定 ID 避开 19800–19899）、`scripts/demo-seed.ps1`（真实 HTTP API 生成 4 篇公告含 3 篇发布+1 篇草稿、3 间会议室、4 条预约含 1 条取消、4 个 MinIO 真实文件、209 条本月工作日考勤、15 张单据（请假 4/报销 5/采购 3/用印 3）及 20 次真实 Flowable 审批流转、4 个发布态动态表单、4 个流程定义）、`scripts/demo-reset.ps1`（`compose down -v` 清空 mysql/redis/minio 卷后启动 5 服务重建）、`scripts/demo-verify.ps1`（API + 数据库 39 项验收）、`scripts/demo-assets/` 4 个演示附件；11 个演示账号统一密码 `OaDemo@2026`（仅演示环境）；实测 `demo-seed.ps1 -Reset` 输出 `DEMO_SEED_OK`、`demo-verify.ps1` **39/39 PASS**（`DEMO_VERIFY_OK checks=39`）、真实 Edge headless 浏览器走查 **18/18 PASS**（0 未捕获异常/0 console.error/0 非预期 4xx/5xx）；5 个容器保持 healthy；未改后端/前端源码与镜像、未改 OpenAPI v0.19.0 / Flyway V12
+- [x] Task10.2 追加交付：桌面单 JAR 版（双击运行、MySQL 存储、免 Docker Redis/MinIO/Nginx）：新增 `desktop` Spring profile（内存令牌/黑名单、内存工作流锁/幂等、本地附件目录 + JAR 内置 4 个演示附件回退、`@Profile("!desktop")` 隔离 MinIO 实现）、`SpaWebConfig` 与静态/SPA 安全放行、`OaDesktopLauncher` Swing 启动器（`--desktop` / `--desktop-auto`）、`DesktopConfig` / `DesktopDatabase` / `LocalFileObjectStorage` / `LocalExpenseInvoiceStorage`、`HealthController` 新增 `desktop` 字段、`pom.xml` 增加 `desktop-package` profile（`finalName=oa-desktop` + 打入 `frontend/dist`）、内置二进制安全的 `desktop/oa-full-demo.sql`（`mysqldump --hex-blob`）与 `desktop/storage/` 4 个演示附件；新增 `scripts/desktop/`（`启动OA系统.bat`、`launch-oa.ps1`、`使用说明.txt`、`oa-desktop.properties.example`）与 `scripts/package-desktop.ps1`（构建并生成 `release/OA-Desktop/` 与不含本机密码的 `release/OA-Desktop-通用版.zip`）；新增 `docs/DESKTOP.md`，更新 `docs/DEPLOY.md` 第 12 节与 `.gitignore` 忽略 `release/`；本机创建独立空库 `oa_desktop` 并由启动器首次自动导入（74 表/11 用户/4 文件）；验证：后端单测 **352/352**、临时空库自动模式 API/浏览器/本地存储/工作流内存锁全部通过、正式发布目录 GUI 启动（8088 被 Docker 前端占用自动切换 8089）、Edge 浏览器走查 **18/18 PASS**、4 内置附件下载 4/4、上传/下载/清理、refresh+logout 401、窗口关闭优雅停止
 - 待执行子任务：
-  - （Task10.2 已完成待审批；等待用户回复“批准继续 Task10.3”，不得提前开发后续任务；下一项为 Task10.3 `docs/DEMO.md` 演示脚本与录屏兜底；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
+  - （Task10.2 与桌面单 JAR 追加交付已完成待审批；等待用户回复“批准继续 Task10.3”，不得提前开发后续任务；下一项为 Task10.3 `docs/DEMO.md` 演示脚本与录屏兜底；其余阶段见 `PROJECT_SPEC_AND_ROADMAP.md` 第 10 节）
 - 验证记录：
   - Task1.1：文档/目录/环境审计完成；pnpm 9.15.9 已安装；网络可达（GitHub API 200、Maven Central 200、npmmirror PONG）
   - Task1.2：`.\mvnw.cmd -B clean package` → BUILD SUCCESS，7 个模块（oa-parent/oa-common/oa-system/oa-workflow/oa-business/oa-collaboration/oa-boot）全部 SUCCESS，EXIT_CODE=0
@@ -257,6 +258,9 @@
   - Task10.2：`pwsh -NoProfile -File scripts\demo-verify.ps1` → **DEMO_VERIFY_OK checks=39**（覆盖 11 账号登录与角色、权限点/菜单树、70 系统菜单节点与员工 403、数据库 6 表计数、4 流程定义、4 发布态表单、15 单据状态分布与采购/用印归档、员工数据范围、年假余额、待办分布、流程图节点边、看板三指标、公告概览/管理、会议室/预约、考勤月度/年假统计、文件下载与数据范围、登录/操作日志）
   - Task10.2：真实 Edge headless 浏览器走查 → **BROWSER_DEMO_OK checks=18**（0 未捕获异常/0 console.error/0 非预期 4xx/5xx）：dev1 登录进入工作台渲染审批/报销/考勤三面板（数据范围 9 个实例、报销总额 ¥12,202.50、月度出勤率 100%），公告中心已发布 3/未读 1 并展示 3 篇已发布公告，会议室预约 3 间且“我的预约”展示产品研发周会，考勤/文件中心/发起申请四类入口正常，访问 `/system/access` 被行级路由拦截；manager_dev 待办总数 3、gm 待办总数 2；hr_manager 公告管理展示草稿；admin 权限数 59、系统菜单查询成功显示 70 节点；截图保存于临时目录 `oa-demo-shots`（未纳入仓库）
   - Task10.2：重置方案早期尝试表级 TRUNCATE 破坏 Flowable `FLW_RU_BATCH` 元数据导致后端重启，已改为 `docker compose down -v` 删除 `mysql_data/redis_data/minio_data` 后 `up -d --no-build --wait` 重建并由 Flyway 重迁移 V1–V12，实测 5 服务全部 healthy；未重建/修改后端与前端镜像，OpenAPI v0.19.0 / Flyway V12 不变
+  - Task10.2 追加（桌面单 JAR）：`.\mvnw.cmd -B -ntp test` → **352/352 PASS**（`oa-common` 8 + `oa-boot` 344，含 `HealthControllerTest`），BUILD SUCCESS；`pnpm build` 与 `mvnw -Pdesktop-package -DskipTests package` 成功生成 `oa-desktop.jar`（约 103 MB，含 `static/index.html`、`desktop/oa-full-demo.sql` 与 4 个内置附件）；`package-desktop.ps1` 输出 `DESKTOP_PACKAGE_OK`（`release/OA-Desktop/` + `release/OA-Desktop-通用版.zip`）
+  - Task10.2 追加（桌面单 JAR）：临时空库 `oa_desktop_test` + `--desktop-auto` 实测：首次自动建表 74 张/11 用户/4 文件；11 个演示账号登录成功；4 个内置演示附件从 JAR classpath 回退下载 4/4；本地上传写入存储目录并可下载；refresh 轮换成功、旧 refresh 被拒、logout 后 access token 401；`manager_dev` 待办审批成功且同幂等键重放返回幂等结果；Edge headless 浏览器走查 **18/18 PASS**（0 异常/0 console.error/0 非预期 4xx/5xx）
+  - Task10.2 追加（桌面单 JAR）：正式发布目录 `release/OA-Desktop/启动OA系统.bat`（Windows PowerShell 5.1 → `javaw.exe -Doa.desktop.app-dir=... -jar OA-Desktop.jar --desktop`）实测 GUI 预填 `127.0.0.1:3307 / oa_desktop / oa` 与密码；点击「启动 OA 系统」时 8088 被 Docker 前端占用，自动切换 **8089** 并首次自动导入独立库 `oa_desktop`（74 表/11 用户/4 文件）；`/api/v1/health` 返回 `"desktop":true`；Edge 浏览器走查（8089）**18/18 PASS**；附件下载 4/4、上传写入 `%APPDATA%\OA-Desktop\storage` 后可下载（测试记录/文件已清理）、refresh+logout 401 通过；窗口关闭触发「确认退出」后进程退出、8089 释放；修复配置路径发现（`-Doa.desktop.app-dir`）、桌面健康标识、Windows PowerShell 5.1 `java -version` stderr 处理与二进制安全 SQL 导出
   - 环境：Maven Wrapper 3.9.16（wrapper 3.3.4，`JAVA_HOME=D:\Tools\Java\jdk-25.0.5.1+2` 时 `mvnw -v` 显示 Java 25.0.5.1 / Eclipse Adoptium）；系统 Node v24.15.0、npm 11.12.1、pnpm 9.15.9、Git 2.50.1、MySQL 8.0.36 运行中；Docker Desktop 4.103.0 已按用户直接指令安装到 `D:\Tools\Docker`（WSL2 引擎实测可用，数据目录 `D:\Tools\DockerData`）
 - 已知风险：
   - Spring Boot 4 生态较新（Jackson 3、模块化 starter 如 `spring-boot-starter-webmvc`、Spring Security 7、JUnit 6），后续编码须以 Boot 4 官方文档 + 实测为准，不能照搬 Boot 3 教程
@@ -498,6 +502,10 @@
 - Task10.2：表单中心演示定义 key 为下划线形式 `leave_form` / `expense_form` / `purchase_form` / `seal_form`（`formKey` 校验仅允许小写字母开头与小写/数字/下划线/短横线）；BPMN 模板与 `application.yml` 中既有 `form-key`（如 `leaveForm` 驼峰）未改动，二者存在命名差异但不影响流程运行；若后续要将动态表单定义与 BPMN 表单 key 绑定，需统一命名
 - Task10.2：演示种子使用固定业务 ID（部门 101–106、用户 201–211、角色 301–305、菜单 1001–1011 页面目录 + 1101–1199 按钮）；后续新增测试种子不得复用这些 ID；`deploy/demo-seed.sql` 不含真实凭据，静态密码哈希仅对应公开演示密码
 - Task10.2：未新增或修改后端/前端源码、OpenAPI 文档与 Flyway 迁移；后端运行镜像仍为 `oa-backend:0.1.0`（Task10.1 构建）；浏览器走查脚本与截图位于系统临时目录，未纳入仓库（Task10.3 将补演示脚本/录屏兜底）
+- Task10.2 追加（桌面单 JAR）：桌面模式依赖外部 MySQL 8.x 与 Java 25 运行时；本机 `release/OA-Desktop/oa-desktop.properties` 预配置指向 Docker MySQL 的独立库 `oa_desktop`（127.0.0.1:3307，账号 `oa`），Docker 未运行时启动脚本会尝试拉起 Docker Desktop 与 `oa-mysql`；换机/改用本机 MySQL 时需在启动器窗口改填连接信息（目标库不存在且账号无建库权限时需管理员建库授权）
+- Task10.2 追加（桌面单 JAR）：桌面模式为单机单用户设计，令牌刷新/黑名单、工作流锁与幂等缓存均在内存中，重启后登录态失效、幂等缓存清空；不适合多实例集群；`storage.dir` 等配置中的 Windows 路径在手工编辑 `.properties` 时须使用正斜杠 `/` 或双反斜杠（GUI 自动保存已正确转义）
+- Task10.2 追加（桌面单 JAR）：`release/` 与 `%APPDATA%\OA-Desktop\oa-desktop.properties` 含本机数据库密码/随机 JWT 密钥，已在 `.gitignore` 中排除，禁止提交、截图或外发；`desktop/oa-full-demo.sql` 必须保留 `--hex-blob` 导出方式，否则 Flowable 可序列化流程变量会损坏导致待办查询 500
+- Task10.2 追加（桌面单 JAR）：桌面独立库 `oa_desktop` 与 Docker 演示库 `oa` 数据互不影响；Docker 版 `demo-seed.ps1 -Reset` 不会重置桌面库；桌面版与 Docker 版同时运行时，桌面上传的附件仅存当前 Windows 用户 `%APPDATA%\OA-Desktop\storage`，Docker 版无法读取
 - Task10.2 等待：用户批准继续 Task10.3（不得提前开发后续任务）
 
 ---
@@ -576,6 +584,52 @@
 - 演示数据日期（考勤月份、会议预约、请假日期、公告时间）随执行日动态生成；跨月或到学校机房演示前建议重新执行 `demo-seed.ps1 -Reset` 生成当月数据并确认联网/离线演示方案（Task10.3 将补充演示脚本与录屏兜底）。
 - 表单中心演示定义 key 为 `leave_form` 等下划线形式，与 BPMN 模板 `form-key`（`leaveForm` 等驼峰）存在命名差异但不影响流程运行；后续如要绑定需统一命名。
 - 演示业务固定 ID 段为部门 101–106、用户 201–211、角色 301–305、菜单 1001–1199，后续测试种子不得复用。
+
+---
+
+## Task10.2 追加执行记录：桌面单 JAR 封装（2026-12-26 11:20）
+
+### 当前执行子任务与状态
+
+- 当前执行子任务：将 OA 打包封装成一份可桌面点击运行的 Java 程序，数据库使用 MySQL 连接存储（用户新需求，Task10.2 追加交付）
+- 状态：已完成待审批
+- 起始提交：`f108326`（Task10.2 演示数据）
+- 下一子任务：Task10.3 `docs/DEMO.md` 演示脚本与录屏兜底（仍等待用户批准，不得提前开发）
+
+### 新增/修改文件
+
+- 后端桌面适配（`backend/oa-boot`）：
+  - 新增 `src/main/java/com/oa/boot/desktop/OaDesktopLauncher.java`（Swing 启动器：配置输入/测试连接/启动 OA/打开浏览器/停止并退出；`--desktop-auto` 无界面模式；端口占用自动切换并区分桌面实例与 Docker 实例）
+  - 新增 `desktop/DesktopConfig.java`（配置读写：`%APPDATA%\OA-Desktop\oa-desktop.properties`、JAR 同目录默认配置、随机 JWT 密钥；兼容 Spring Boot 4 嵌套 JAR URI）、`desktop/DesktopDatabase.java`（可建库、空库自动导入 `oa-full-demo.sql`、连接测试）、`desktop/storage/DesktopStorageSupport.java`、`LocalFileObjectStorage.java`、`LocalExpenseInvoiceStorage.java`
+  - 修改 `OaApplication.java`（检测 `--desktop`/`--desktop-auto` 转交启动器）、`SecurityConfig.java`（放行非 API 静态/SPA 路径，`/api/**` 仍认证）、`SpaWebConfig.java`（新增，SPA 路由回退 `index.html`）、`TokenStoreService.java`（桌面模式内存令牌/黑名单）、`RedisWorkflowCommandGuard.java`（桌面模式内存锁与幂等缓存）、`MinioFileObjectStorage.java`/`MinioExpenseInvoiceStorage.java`（`@Profile("!desktop")`）、`HealthController.java`（响应新增 `desktop` 标志字段并更新测试）
+  - 新增资源 `src/main/resources/desktop/oa-full-demo.sql`（以 `mysqldump --hex-blob` 导出的完整演示库结构+数据，二进制安全）与 `src/main/resources/desktop/storage/file-center/2026/12/` 4 个演示附件
+  - 修改 `backend/oa-boot/pom.xml`：新增 `desktop-package` profile（`finalName=oa-desktop`，将 `frontend/dist` 打入 `static/`）
+- 打包与启动脚本：
+  - 新增 `scripts/package-desktop.ps1`（构建前端 + 桌面 JAR，组装 `release/OA-Desktop/`，读取 `deploy/.env` 生成本机配置，生成去除本机密码的 `release/OA-Desktop-通用版.zip`）
+  - 新增 `scripts/desktop/启动OA系统.bat`、`scripts/desktop/launch-oa.ps1`（Java 25 定位、必要时自动拉起 Docker MySQL、启动 GUI）、`scripts/desktop/使用说明.txt`、`scripts/desktop/oa-desktop.properties.example`
+  - `.gitignore`：新增忽略 `release/`
+- 文档：新增 `docs/DESKTOP.md`；`docs/DEPLOY.md` 增补第 12 节桌面单 JAR 说明并更新标题；`docs/PROGRESS.md` 更新当前状态、已完成/待执行列表、验证记录、风险与本执行记录
+- 本机环境：Docker MySQL 创建独立空库 `oa_desktop` 并授权给 `oa@%`；`release/OA-Desktop/oa-desktop.properties` 与 `%APPDATA%\OA-Desktop\oa-desktop.properties` 含本机连接信息（未提交、不外发）
+
+### 交付物与启动方式
+
+- 发布目录：`D:\Project\Java\OA\release\OA-Desktop\`（`OA-Desktop.jar` ≈ 103 MB、`启动OA系统.bat`、`launch-oa.ps1`、`oa-desktop.properties`、`oa-desktop.properties.example`、`使用说明.txt`）
+- 通用压缩包：`D:\Project\Java\OA\release\OA-Desktop-通用版.zip`
+- 本机双击 `release\OA-Desktop\启动OA系统.bat` → 点击「启动 OA 系统」即可；默认访问 `http://localhost:8088`，被占用自动换端口（当前环境因 Docker 前端占 8088 → 自动使用 8089）
+- 默认演示账号：`admin` / `dev1` 等，统一密码 `OaDemo@2026`
+
+### 验证结果摘要
+
+- 后端单元测试：`.\mvnw.cmd -B -ntp test` → **352/352 PASS**，BUILD SUCCESS。
+- 临时空库自动模式（`oa_desktop_test` + `--desktop-auto`）：首次导入 74 表/11 用户/4 文件；11 账号登录、4 附件下载、本地上传/下载、refresh/logout 401、工作流内存锁审批与幂等重放全部通过；Edge 浏览器走查 **18/18 PASS**。
+- 正式发布目录端到端：`启动OA系统.bat` → GUI 预填本机连接（127.0.0.1:3307 / oa_desktop / oa / 密码）→ 点击启动后 8088 被 Docker 前端占用自动切换 8089 → 自动导入 `oa_desktop`（74 表/11 用户/4 文件）→ `/api/v1/health` 返回 `"desktop":true` → Edge 走查（8089）**18/18 PASS**、4 附件下载 4/4、上传写入 `%APPDATA%\OA-Desktop\storage` 可下载（已清理测试记录/文件）、refresh+logout 401、窗口关闭确认后进程退出与 8089 释放全部通过。
+
+### 已知风险/待确认
+
+- 桌面版需要外部 MySQL 8.x 与 Java 25；本机预配置依赖 Docker MySQL 容器 `oa-mysql`（3307），启动脚本会尝试拉起 Docker Desktop/容器；换机或改用本机 MySQL 需在窗口改填连接信息。
+- 桌面模式为单机单用户：令牌黑名单、工作流锁与幂等缓存在内存中，重启后失效/清空，不适合多实例集群。
+- `release/` 与 `%APPDATA%\OA-Desktop\oa-desktop.properties` 含本机数据库密码，不提交/不外发；`desktop/oa-full-demo.sql` 必须保持 `--hex-blob` 导出，否则 Flowable 序列化变量损坏。
+- 桌面库 `oa_desktop` 与 Docker 演示库 `oa` 独立；桌面版上传附件仅保存在当前用户 `%APPDATA%\OA-Desktop\storage`，Docker 版不可见。
 
 ---
 
@@ -3608,6 +3662,7 @@ OA/
 - Task9.4：新建 `docs/ACCESSIBILITY.md`（审计方法、11 项问题修复表、暗/亮对比度基线、真实浏览器键盘清单、限制与建议）；`docs/FRONTEND_TESTING.md` 更新至 Task9.2/Task9.4 基线（328/328、build 5.88s、E2E 14/14 步骤与限制）；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task9.4 执行记录与下一步；接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
 - Task10.1：新建 `docs/DEPLOY.md`（架构与入口、首次一键启动、环境变量、Dockerfile/Nginx 说明、运维命令、冒烟脚本、实测结果、故障排查、边界）；新增 `backend/Dockerfile`、`backend/.dockerignore`、`frontend/Dockerfile`、`frontend/.dockerignore`、`frontend/nginx.conf`、`scripts/compose-smoke.ps1`；更新 `deploy/docker-compose.yml`（追加 backend/frontend）与 `deploy/.env.example`；`docs/PROGRESS.md` 更新状态、验证记录、风险、Task10.1 执行记录与下一步；后端/前端业务源码、接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
 - Task10.2：新增 `deploy/demo-seed.sql`、`scripts/demo-seed.ps1`、`scripts/demo-reset.ps1`、`scripts/demo-verify.ps1`、`scripts/demo-assets/` 4 个演示附件；`docs/DEPLOY.md` 新增演示数据初始化章节与账号表、重置/验收脚本说明；`docs/PROGRESS.md` 更新状态、已完成/待执行列表、验证记录、风险、Task10.2 执行记录与下一步；后端/前端业务源码、接口、OpenAPI v0.19.0、Flyway V12、依赖清单未变。
+- Task10.2 追加：新增桌面单 JAR 封装（`desktop` profile、`OaDesktopLauncher`、`DesktopConfig`/`DesktopDatabase`、本地附件存储、`SpaWebConfig`、`HealthController` 桌面标识、`pom.xml` `desktop-package` profile、内置 `desktop/oa-full-demo.sql` 与演示附件）；新增 `scripts/desktop/`、`scripts/package-desktop.ps1`、`docs/DESKTOP.md`，`docs/DEPLOY.md` 第 12 节与 `.gitignore` 同步；`release/` 与 `%APPDATA%\OA-Desktop\oa-desktop.properties` 为本机发布/配置产物，不提交 Git。
 
 ## 下一步
 

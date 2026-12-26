@@ -29,6 +29,9 @@ logs/
 *.log
 *.tmp
 
+# ===== Desktop release artifacts (contain local jar / machine config) =====
+release/
+
 # ===== OS / Editor =====
 .DS_Store
 Thumbs.db

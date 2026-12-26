@@ -1,6 +1,6 @@
 # Docker Compose 部署与演示数据指南（Task10.1 / Task10.2）
 
-> 适用范围：在 `D:\Project\Java\OA` 通过 Docker Compose **一键构建并启动** MySQL 8.4、Redis 7.4、MinIO、Spring Boot 后端与 Nginx 前端 5 个服务，并初始化演示账号与业务数据。
+> 适用范围：在 `D:\Project\Java\OA` 通过 Docker Compose **一键构建并启动** MySQL 8.4、Redis 7.4、MinIO、Spring Boot 后端与 Nginx 前端 5 个服务，并初始化演示账号与业务数据；文末第 12 节同时说明免 Docker/Redis/MinIO 的**桌面单 JAR 版**（双击运行、MySQL 存储）。
 > 验证基线：2026-12-25（Task10.1 部署）、2026-12-26（Task10.2 演示数据）；Docker Engine 29.10.2 / Docker Compose v5.8.1（Windows 11 + WSL2），全部 5 个容器 healthy，前后端、文档链路与演示数据验收实测通过。
 
 ## 1. 架构与访问入口
@@ -283,3 +283,15 @@ pwsh -NoProfile -File scripts\demo-verify.ps1
 - **表单 key 命名**：表单中心演示定义使用 `leave_form` / `expense_form` / `purchase_form` / `seal_form`（满足小写开头、仅小写/数字/下划线/短横线校验）；BPMN 模板与 `application.yml` 中既有 `form-key`（如 `leaveForm`）未改动，不影响流程运行；后续如需绑定需统一命名。
 - **固定 ID 段**：演示种子占用部门 101–106、用户 201–211、角色 301–305、菜单 1001–1199；后续测试种子避免复用。
 - 演示数据脚本不需要重建后端/前端镜像；接口与 OpenAPI v0.19.0、Flyway V12 未变。
+
+## 12. 桌面单 JAR 版（Task10.2 追加交付，2026-12-26）
+
+如果希望**不启动 Docker 的 Redis/MinIO/Nginx、直接双击运行一个 Java 程序**并用 MySQL 存储数据，使用桌面单 JAR 版：
+
+- 交付目录：`release/OA-Desktop/`（双击 `启动OA系统.bat`）；完整封装压缩包：`release/OA-Desktop-通用版.zip`（不含本机密码）。
+- 本地预配置：`release/OA-Desktop/oa-desktop.properties`（已在 `.gitignore` 中忽略）指向 Docker MySQL 的独立库 `oa_desktop`（`127.0.0.1:3307`，账号 `oa`，密码从 `deploy/.env` 读取）；空库首次启动自动导入内置演示数据（`admin` / `dev1`，密码 `OaDemo@2026`）。
+- 运行要求：Java 25 或更高（系统 PATH 默认 Java 21 无法运行；启动脚本优先使用 `JAVA_HOME` 或 `D:\Tools\Java\jdk-25.0.5.1+2`）以及可连接的 MySQL 8.x；启动脚本会在 3307 不可达时尝试拉起本机 Docker Desktop / `oa-mysql` 容器。
+- 端口：默认 8088；若 8088 已被 Docker 版前端占用，桌面启动器会自动切换到 8089 等空闲端口并在窗口显示实际地址。
+- 重新构建/打包：`pwsh -NoProfile -File scripts\package-desktop.ps1`。
+- 详细架构、配置项、验证结果与边界见 `docs/DESKTOP.md`；面向使用者的快速说明见 `release/OA-Desktop/使用说明.txt`（模板位于 `scripts/desktop/使用说明.txt`）。
+- 注意：`release/` 与 `%APPDATA%\OA-Desktop\oa-desktop.properties` 包含本机数据库密码，不提交 Git、不对外分享；桌面库 `oa_desktop` 与 Docker 版 `oa` 库相互独立。

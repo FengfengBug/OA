@@ -21,14 +21,17 @@ public class HealthController {
 
     private final String applicationName;
 
+    @Value("${oa.desktop.enabled:false}")
+    private boolean desktopMode;
+
     public HealthController(@Value("${spring.application.name:oa}") String applicationName) {
         this.applicationName = applicationName;
     }
 
-    @Operation(summary = "健康检查", description = "返回服务状态、应用名与当前 UTC 时间")
+    @Operation(summary = "健康检查", description = "返回服务状态、应用名、是否桌面单 JAR 模式与当前 UTC 时间")
     @GetMapping
     public Result<HealthResponse> health() {
-        return Result.ok(new HealthResponse("UP", applicationName, Instant.now()));
+        return Result.ok(new HealthResponse("UP", applicationName, Instant.now(), desktopMode));
     }
 
     /**
@@ -37,7 +40,8 @@ public class HealthController {
      * @param status    服务状态，正常为 UP
      * @param service   服务名称
      * @param timestamp 响应时间（UTC）
+     * @param desktop   是否桌面单 JAR 模式（桌面启动器据此识别已有桌面实例）
      */
-    public record HealthResponse(String status, String service, Instant timestamp) {
+    public record HealthResponse(String status, String service, Instant timestamp, boolean desktop) {
     }
 }

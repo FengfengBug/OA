@@ -18,6 +18,7 @@ import io.minio.RemoveObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Component;
  * 对象键由业务层生成（随机 UUID + 年月前缀），本类不负责权限判断。</p>
  */
 @Component
+@Profile("!desktop")
 public class MinioExpenseInvoiceStorage implements ExpenseInvoiceStorage, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(MinioExpenseInvoiceStorage.class);

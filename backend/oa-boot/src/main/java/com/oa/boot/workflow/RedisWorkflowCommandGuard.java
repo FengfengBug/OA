@@ -1,16 +1,19 @@
 package com.oa.boot.workflow;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.oa.common.api.ResultCode;
 import com.oa.common.exception.BusinessException;
 import com.oa.workflow.spi.WorkflowCommandGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -39,12 +42,31 @@ public class RedisWorkflowCommandGuard implements WorkflowCommandGuard {
 
     private final StringRedisTemplate redis;
 
+    private final Map<String, DesktopLock> desktopLocks = new ConcurrentHashMap<>();
+
+    private final Map<String, DesktopReplay> desktopReplays = new ConcurrentHashMap<>();
+
+    @Value("${oa.desktop.enabled:false}")
+    private boolean desktopMode;
+
     public RedisWorkflowCommandGuard(StringRedisTemplate redis) {
         this.redis = redis;
     }
 
     @Override
     public boolean tryLock(String lockKey, String token, Duration ttl) {
+        if (desktopMode) {
+            Instant now = Instant.now();
+            boolean[] acquired = { false };
+            desktopLocks.compute(LOCK_PREFIX + lockKey, (key, existing) -> {
+                if (existing == null || existing.expiresAt().isBefore(now)) {
+                    acquired[0] = true;
+                    return new DesktopLock(token, now.plus(ttl));
+                }
+                return existing;
+            });
+            return acquired[0];
+        }
         try {
             Boolean acquired = redis.opsForValue().setIfAbsent(LOCK_PREFIX + lockKey, token, ttl);
             return Boolean.TRUE.equals(acquired);
@@ -56,6 +78,11 @@ public class RedisWorkflowCommandGuard implements WorkflowCommandGuard {
 
     @Override
     public void unlock(String lockKey, String token) {
+        if (desktopMode) {
+            desktopLocks.computeIfPresent(LOCK_PREFIX + lockKey,
+                    (key, existing) -> existing.token().equals(token) ? null : existing);
+            return;
+        }
         try {
             redis.execute(UNLOCK_SCRIPT, List.of(LOCK_PREFIX + lockKey), token);
         } catch (DataAccessException ex) {
@@ -65,6 +92,18 @@ public class RedisWorkflowCommandGuard implements WorkflowCommandGuard {
 
     @Override
     public Optional<Map<String, String>> findReplay(String idempotencyKey) {
+        if (desktopMode) {
+            String key = KEY_PREFIX + idempotencyKey;
+            DesktopReplay replay = desktopReplays.get(key);
+            if (replay == null) {
+                return Optional.empty();
+            }
+            if (replay.expiresAt().isBefore(Instant.now())) {
+                desktopReplays.remove(key, replay);
+                return Optional.empty();
+            }
+            return Optional.of(new LinkedHashMap<>(replay.fields()));
+        }
         try {
             Map<Object, Object> entries = redis.opsForHash().entries(KEY_PREFIX + idempotencyKey);
             if (entries == null || entries.isEmpty()) {
@@ -89,6 +128,10 @@ public class RedisWorkflowCommandGuard implements WorkflowCommandGuard {
             return;
         }
         String key = KEY_PREFIX + idempotencyKey;
+        if (desktopMode) {
+            desktopReplays.put(key, new DesktopReplay(new LinkedHashMap<>(fields), Instant.now().plus(ttl)));
+            return;
+        }
         try {
             redis.opsForHash().putAll(key, fields);
             redis.expire(key, ttl);
@@ -96,5 +139,11 @@ public class RedisWorkflowCommandGuard implements WorkflowCommandGuard {
             log.warn("保存流程命令幂等结果失败: key={}, reason={}", idempotencyKey, ex.getMessage());
             throw new BusinessException(ResultCode.INTERNAL_ERROR, "流程幂等存储暂不可用，请稍后重试", ex);
         }
+    }
+
+    private record DesktopLock(String token, Instant expiresAt) {
+    }
+
+    private record DesktopReplay(Map<String, String> fields, Instant expiresAt) {
     }
 }

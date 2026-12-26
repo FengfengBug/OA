@@ -1,0 +1,47 @@
+OA 协同办公系统 · 桌面单 JAR 版 使用说明
+==========================================
+
+一、最快启动方式
+1. 双击本文件夹里的「启动OA系统.bat」。
+2. 弹出的「OA 协同办公系统 · 桌面启动器」窗口已预填本机数据库连接（127.0.0.1:3307 / oa_desktop / oa）。
+3. 点击「启动 OA 系统」，等待几秒后会自动打开浏览器进入登录页；启动成功后弹窗会显示访问地址。
+4. 登录演示账号：
+   - 管理员：admin
+   - 主演示员工：dev1
+   - 统一演示密码：OaDemo@2026（大写 O、大写 D、半角 @）
+
+二、访问地址与停止
+- 默认地址：http://localhost:8088
+- 如果 8088 已被其它程序占用，启动器会自动换用 8089 等空闲端口；实际地址以状态栏/弹窗为准，点击「打开浏览器」可再次打开。
+- 关闭启动器窗口，或点击「停止并退出」，会同时关闭内嵌的 OA 服务。
+
+三、数据库说明（MySQL 连接存储）
+- 桌面版只需要 MySQL 8.x，不依赖 Redis / MinIO；业务数据、审批记录、账号权限等全部存储在 MySQL。
+- 当前文件夹的 oa-desktop.properties 预置了本机 Docker MySQL 连接（oa_desktop 库，oa 用户）。
+- 如果本机 3307 端口暂时连不上，启动脚本会尝试启动 Docker Desktop 并拉起 oa-mysql 容器；也可以手动启动 Docker Desktop 或本机 MySQL 服务。
+- 换到其它电脑时：在启动器窗口填写可用的 MySQL 主机、端口、数据库名、用户名、密码；数据库为空时首次启动会自动导入演示数据（勾选“空库首次启动时自动导入演示数据”）。
+- 如果目标数据库不存在：启动器会尝试自动创建；若该 MySQL 用户没有建库权限，请先用 root 执行：
+  CREATE DATABASE oa_desktop CHARACTER SET utf8mb4;
+  GRANT ALL PRIVILEGES ON oa_desktop.* TO 'oa'@'%';
+  FLUSH PRIVILEGES;
+- 启动器配置与登录密钥保存在 %APPDATA%\OA-Desktop\oa-desktop.properties（包含数据库密码，请勿外传或提交到 Git）。
+- 本地上传的附件保存在 %APPDATA%\OA-Desktop\storage；日志在 %APPDATA%\OA-Desktop\logs\oa-desktop.log。
+- 演示数据自带 4 个示例附件已内置在 JAR 中，首次打开文件中心即可直接下载。
+
+四、演示账号（统一密码 OaDemo@2026，仅限本地演示）
+- admin          系统管理员（全公司看板、系统管理）
+- dev1           主演示员工（工作台、公告、会议、考勤、文件中心、发起申请）
+- manager_dev    产品研发部主管（3 条待办）
+- manager_mkt    市场运营部主管
+- finance1       财务专员
+- finance2       财务专员
+- gm             总经理（2 条待办）
+- hr_manager     人事行政主管（公告/会议室/考勤/文件管理）
+- mkt1 / dev2 / hr1  普通员工
+
+五、运行环境与常见问题
+- 运行环境：需要 Java 25 或更高版本（本程序按 Java 25 编译，系统 PATH 中的 Java 21 无法直接运行）。启动脚本会优先使用 JAVA_HOME 指向的 JDK，其次尝试 D:\Tools\Java\jdk-25.0.5.1+2 等常见安装目录。
+- 如果启动器提示无法连接 MySQL：请检查 Docker Desktop 是否已启动、oa-mysql 容器是否运行（或本机 MySQL 服务是否启动），以及窗口中填写的端口/用户名/密码/数据库名是否正确后点击「测试连接」。
+- 如果 8088 端口被现有 Docker 版 OA 前端占用，桌面版会自动使用 8089 等端口，不影响使用；如需固定使用 8088，可先停止旧服务。
+- 日志文件：%APPDATA%\OA-Desktop\logs\oa-desktop.log；如果界面报错，可将该日志提供给维护人员排查。
+- 本程序是从原 OA 项目打包的单 JAR 桌面版：内嵌前端与后端，浏览器中使用的页面与 Docker 部署版一致；本说明与发布目录只在本机保留，不会把数据库密码提交到 GitHub。

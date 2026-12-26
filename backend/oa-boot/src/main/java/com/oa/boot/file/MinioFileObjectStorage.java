@@ -18,6 +18,7 @@ import io.minio.RemoveObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Component;
  * 避免泄露对象存储内部细节。对象键由业务层生成，本类不负责权限判断。</p>
  */
 @Component
+@Profile("!desktop")
 public class MinioFileObjectStorage implements FileObjectStorage, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(MinioFileObjectStorage.class);

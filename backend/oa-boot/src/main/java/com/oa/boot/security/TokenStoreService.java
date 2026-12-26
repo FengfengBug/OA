@@ -8,7 +8,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +34,13 @@ public class TokenStoreService {
 
     private final StringRedisTemplate redisTemplate;
 
+    private final Map<String, DesktopToken> desktopRefreshTokens = new ConcurrentHashMap<>();
+
+    private final Map<String, Instant> desktopBlacklist = new ConcurrentHashMap<>();
+
+    @Value("${oa.desktop.enabled:false}")
+    private boolean desktopMode;
+
     public TokenStoreService(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
     }
@@ -46,6 +56,11 @@ public class TokenStoreService {
         byte[] randomBytes = new byte[REFRESH_TOKEN_BYTES];
         SECURE_RANDOM.nextBytes(randomBytes);
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        if (desktopMode) {
+            desktopRefreshTokens.put(refreshKey(rawToken),
+                    new DesktopToken(String.valueOf(userId), Instant.now().plus(ttl)));
+            return rawToken;
+        }
         redisTemplate.opsForValue().set(refreshKey(rawToken), String.valueOf(userId), ttl);
         return rawToken;
     }
@@ -59,6 +74,17 @@ public class TokenStoreService {
     public Long consumeRefreshToken(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             return null;
+        }
+        if (desktopMode) {
+            DesktopToken entry = desktopRefreshTokens.remove(refreshKey(rawToken));
+            if (entry == null || entry.expiresAt().isBefore(Instant.now())) {
+                return null;
+            }
+            try {
+                return Long.valueOf(entry.value());
+            } catch (NumberFormatException ex) {
+                return null;
+            }
         }
         String value = redisTemplate.opsForValue().getAndDelete(refreshKey(rawToken));
         if (value == null) {
@@ -82,6 +108,13 @@ public class TokenStoreService {
             return;
         }
         String key = refreshKey(rawToken);
+        if (desktopMode) {
+            DesktopToken entry = desktopRefreshTokens.get(key);
+            if (entry != null && String.valueOf(expectedUserId).equals(entry.value())) {
+                desktopRefreshTokens.remove(key);
+            }
+            return;
+        }
         String value = redisTemplate.opsForValue().get(key);
         if (String.valueOf(expectedUserId).equals(value)) {
             redisTemplate.delete(key);
@@ -102,6 +135,10 @@ public class TokenStoreService {
         if (remaining.isZero() || remaining.isNegative()) {
             return;
         }
+        if (desktopMode) {
+            desktopBlacklist.put(blacklistKey(jti), expiresAt);
+            return;
+        }
         redisTemplate.opsForValue().set(blacklistKey(jti), "1", remaining);
     }
 
@@ -115,7 +152,22 @@ public class TokenStoreService {
         if (jti == null || jti.isBlank()) {
             return false;
         }
-        return Boolean.TRUE.equals(redisTemplate.hasKey(blacklistKey(jti)));
+        String key = blacklistKey(jti);
+        if (desktopMode) {
+            Instant expiresAt = desktopBlacklist.get(key);
+            if (expiresAt == null) {
+                return false;
+            }
+            if (expiresAt.isBefore(Instant.now())) {
+                desktopBlacklist.remove(key);
+                return false;
+            }
+            return true;
+        }
+        return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+    }
+
+    private record DesktopToken(String value, Instant expiresAt) {
     }
 
     private String refreshKey(String rawToken) {
